@@ -305,7 +305,7 @@ export class Expense {
     @Column({
         type: 'int',
         nullable: true,
-        comment: '采购来源渠道:1-淘宝,2-京东,3-拼多多,4-抖音,5-线下,99-其他',
+        comment: '采购来源渠道:1-淘宝,2-京东,3-1688,4-拼多多,5-抖音,6-线下,99-其他',
     })
     channel: number | null;
 
@@ -343,7 +343,7 @@ export class Expense {
     @Column({
         type: 'int',
         nullable: true,
-        comment: '付款方式:1-现金,2-微信,3-支付宝,4-银行转账,5-其他',
+        comment: '付款方式:1-借款代付,2-对公转账,3-个人代付,4-微信,5-支付宝,99-其他',
     })
     payment_method: number | null;
 

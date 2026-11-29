@@ -33,7 +33,8 @@
       "Read(//e/Work/Project/saleshub/saleshub_web/src/components/inventory/**)",
       "Bash(rm EditStockInModal.vue EditStockOutModal.vue)",
       "Bash(git stash:*)",
-      "Bash(npx vue-tsc:*)"
+      "Bash(npx vue-tsc:*)",
+      "Bash(npm run:*)"
     ]
   }
 }

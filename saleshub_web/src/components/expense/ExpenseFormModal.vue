@@ -302,10 +302,10 @@ const form = ref({
   expense_title: '',
   amount: null as number | null,
   expense_date: dayjs() as Dayjs | null,
-  category: undefined as number | undefined,
+  category: 3 as number | undefined, // 默认成本费
   payee: '',
-  payment_method: undefined as number | undefined,
-  channel: undefined as number | undefined,
+  payment_method: 3 as number | undefined, // 默认个人代付
+  channel: 1 as number | undefined, // 默认淘宝
   order_no: '',
   remark: '',
 });
@@ -716,10 +716,10 @@ const resetForm = () => {
     expense_title: '',
     amount: null,
     expense_date: dayjs(),
-    category: undefined,
+    category: 3, // 默认成本费
     payee: '',
-    payment_method: undefined,
-    channel: undefined,
+    payment_method: 3, // 默认个人代付
+    channel: 1, // 默认淘宝
     order_no: '',
     remark: '',
   };

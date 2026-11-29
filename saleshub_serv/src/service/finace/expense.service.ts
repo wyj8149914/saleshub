@@ -722,6 +722,66 @@ export class ExpenseService {
     }
 
     /**
+     * 支出费用单解绑发票(POST /expense/unbindInvoice)
+     * - 清除费用单的 invoice_id 关联,发票本身不变动,释放后可被其他费用单绑定
+     * - 仅类型1-有发票采购费用单可解绑;未关联发票时拒绝
+     *
+     * @param dto 费用单ID
+     */
+    async unbindInvoice(dto: ExpenseIdDto): Promise<ExpenseOpResult> {
+        try {
+            // 1. 校验费用单存在且为有发票采购类型
+            const expense = await this.expenseRepository.findOne({
+                where: { expense_id: dto.expense_id, status: STATUS_NORMAL },
+            });
+            if (!expense) {
+                return { result: 1, msg: '支出费用单不存在或已作废' };
+            }
+            if (expense.expense_type !== EXPENSE_TYPE_WITH_INVOICE) {
+                return { result: 1, msg: '仅类型1-有发票采购费用单可解绑发票' };
+            }
+
+            // 2. 未关联发票:拒绝解绑
+            if (!expense.invoice_id) {
+                return { result: 1, msg: '该费用单未关联发票' };
+            }
+
+            // 3. 清除发票关联
+            await this.expenseRepository.update(
+                { expense_id: dto.expense_id },
+                { invoice_id: null, update_time: new Date() }
+            );
+            this.logger.info('支出费用单解绑发票完成:', {
+                expense_id: dto.expense_id,
+                invoice_id: expense.invoice_id,
+            });
+
+            await recordOperation({
+                operationType: 'EXPENSE',
+                operationCode: 'unbind_invoice',
+                operationDesc: `支出费用单「${expense.expense_no}」解绑发票`,
+                targetType: 'expense',
+                targetId: expense.expense_id,
+                targetName: expense.expense_no,
+                oldValue: JSON.stringify({ invoice_id: expense.invoice_id }),
+                newValue: JSON.stringify({ invoice_id: null }),
+            });
+            return { result: 0, msg: 'success' };
+        } catch (error) {
+            this.logger.error('支出费用单解绑发票失败:', error);
+            await recordOperation({
+                operationType: 'EXPENSE',
+                operationCode: 'unbind_invoice',
+                operationDesc: '支出费用单解绑发票失败',
+                operationResult: 2,
+                errorMsg: (error as Error).message,
+                targetId: dto.expense_id,
+            });
+            return { result: 1, msg: '操作失败' };
+        }
+    }
+
+    /**
      * 支出费用单入库(POST /expense/stockIn)
      * - 按费用单采购明细整单入库:明细由后端读取,不经过前端传入,防止篡改
      * - 单事务内完成:行锁读取费用单(防并发重复入库)→ 校验入库状态与明细 →

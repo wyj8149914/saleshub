@@ -47,6 +47,14 @@ export const expenseApi = {
   },
 
   /**
+   * 支出费用单解绑发票:清除费用单的发票关联,发票本身不变动,释放后可被其他费用单绑定
+   * @param expense_id 费用单 ID
+   */
+  unbindInvoice(expense_id: string) {
+    return http.post('/saleshub/expense/unbindInvoice', { expense_id });
+  },
+
+  /**
    * 删除支出费用单(软删除,费用单与采购明细行同事务作废)
    * 类型1关联的发票随费用单作废自动释放,可再次被其他费用单选择
    * @param expense_id 费用单 ID
