@@ -180,17 +180,17 @@ const handleSubmit = async () => {
     if (isEdit.value && props.user) {
       await userApi.updateUser({
         user_id: props.user.user_id,
-        name: form.value.name,
-        phone: form.value.phone || undefined,
+        name: form.value.name.trim(),
+        phone: form.value.phone?.trim() || undefined,
         role: form.value.role,
       });
       message.success('用户修改成功');
     } else {
       await userApi.createUser({
-        username: form.value.username,
-        password: form.value.password,
-        name: form.value.name,
-        phone: form.value.phone || undefined,
+        username: form.value.username.trim(),
+        password: form.value.password.trim(),
+        name: form.value.name.trim(),
+        phone: form.value.phone?.trim() || undefined,
         role: form.value.role,
       });
       message.success('用户创建成功');

@@ -79,6 +79,7 @@ export interface ProductListQuery {
 
 export interface ProductCreatePayload {
   name: string;
+  model?: string;
   description?: string;
   image_id?: string;
   price?: number;
@@ -87,6 +88,7 @@ export interface ProductCreatePayload {
 
 export interface ProductUpdatePayload {
   product_id: string;
+  model?: string;
   name: string;
   description?: string;
   image_id?: string;
@@ -242,6 +244,7 @@ export interface ProductDetailModule {
 export interface ProductDetailProduct {
   product_id: string;
   name: string;
+  model: string;
   code: string;
   description: string | null;
   image_id: string | null;

@@ -14,6 +14,7 @@
         <div class="info-card">
           <div class="info-header">
             <div class="info-title">{{ detail.product.name }}</div>
+            <div class="info-model">{{ detail.product.model }}</div>
             <span class="info-code">{{ detail.product.code }}</span>
           </div>
           <a-descriptions :column="2" bordered size="small">
@@ -182,6 +183,12 @@ watch(
   font-size: 18px;
   font-weight: 600;
   color: #18181b;
+}
+
+.info-model {
+  font-size: 16px;
+  font-weight: 500;
+  color: #52525b;
 }
 
 .info-code {

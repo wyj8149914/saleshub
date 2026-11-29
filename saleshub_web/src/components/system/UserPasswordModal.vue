@@ -67,7 +67,7 @@ const validateConfirm = (_rule: unknown, value: string) => {
   if (!value) {
     return Promise.resolve();
   }
-  return value === form.value.password ? Promise.resolve() : Promise.reject('两次输入的密码不一致');
+  return value.trim() === form.value.password.trim() ? Promise.resolve() : Promise.reject('两次输入的密码不一致');
 };
 
 /** 适配 a-form validator 签名,复用密码强度校验 */
@@ -85,7 +85,7 @@ const handleSubmit = async () => {
   try {
     await userApi.updateUserPassword({
       user_id: props.user.user_id,
-      password: form.value.password,
+      password: form.value.password.trim(),
     });
     message.success('密码修改成功');
     emit('update:open', false);

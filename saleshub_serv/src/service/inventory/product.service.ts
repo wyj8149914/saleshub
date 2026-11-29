@@ -86,6 +86,9 @@ export class ProductService {
             if (dto.remark !== undefined) {
                 product.remark = dto.remark;
             }
+            if (dto.model !== undefined) {
+                product.model = dto.model;
+            }
             product.status = 1;
             product.create_time = now;
             product.update_time = now;
@@ -137,6 +140,7 @@ export class ProductService {
                     'product.image_id AS image_id',
                     'product.price AS price',
                     'product.remark AS remark',
+                    'product.model AS model',
                     'file.object_name AS image_object_name',
                 ])
                 .where('product.status = :status', { status: 1 });
@@ -208,6 +212,9 @@ export class ProductService {
             }
             if (dto.remark !== undefined) {
                 product.remark = dto.remark;
+            }
+            if (dto.model !== undefined) {
+                product.model = dto.model;
             }
             product.update_time = new Date();
 
@@ -978,6 +985,7 @@ export class ProductService {
                 select: [
                     'product_id',
                     'name',
+                    'model',
                     'code',
                     'description',
                     'image_id',

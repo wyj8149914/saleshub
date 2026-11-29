@@ -150,6 +150,14 @@ const columns = [
     ellipsis: true,
     align: 'center',
   },
+  {
+    title: '产品型号',
+    dataIndex: 'model',
+    key: 'model',
+    width: 200,
+    ellipsis: true,
+    align: 'center',
+  },
   { title: '产品编码', dataIndex: 'code', key: 'code', width: 140, align: 'center' },
   {
     title: '产品描述',

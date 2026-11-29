@@ -33,6 +33,10 @@ export class CreateProductDto {
     @IsOptional()
     @MaxLength(500, { message: '备注长度不能超过500' })
     remark?: string;
+
+    @IsOptional()
+    @MaxLength(40, { message: '产品型号长度不能超过40' })
+    model?: string;
 }
 
 export class UpdateProductDto extends CreateProductDto {

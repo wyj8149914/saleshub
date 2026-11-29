@@ -140,8 +140,8 @@ async function handleSubmit() {
   loading.value = true;
   try {
     await authStore.login({
-      username: form.username,
-      password: form.password,
+      username: form.username.trim(),
+      password: form.password.trim(),
     });
     message.success('登录成功');
     // 移动端跳转到零件列表，桌面端跳转到产品列表；若 URL 带 redirect 参数则优先跳该地址

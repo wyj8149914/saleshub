@@ -85,8 +85,8 @@ export class UserService {
 
             const user = new User();
             user.user_id = v7().replace(/-/g, '');
-            user.username = dto.username;
-            user.password_hash = await hashPassword(dto.password);
+            user.username = dto.username.trim();
+            user.password_hash = await hashPassword(dto.password.trim());
             user.name = dto.name;
             user.role = dto.role || 'user';
             if (dto.phone) {
@@ -276,7 +276,7 @@ export class UserService {
             if (!user) {
                 return { result: 1, msg: '用户不存在' };
             }
-
+            dto.password = dto.password.trim();
             const strength = validatePasswordStrength(dto.password);
             if (!strength.ok) {
                 return { result: 1, msg: strength.msg };

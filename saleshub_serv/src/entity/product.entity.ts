@@ -31,6 +31,9 @@ export class Product {
 
     @Column({ type: 'timestamp', comment: '更新时间' })
     update_time: Date;
+
+    @Column({ type: 'varchar', length: 40, nullable: true, comment: '产品型号' })
+    model: string;
 }
 
 @Entity({ schema: 'inventory', name: 'inventory_item' })

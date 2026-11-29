@@ -23,6 +23,10 @@
         <a-input v-model:value="form.name" placeholder="请输入产品名称" :maxlength="50" show-count />
       </a-form-item>
 
+      <a-form-item label="产品型号" name="model">
+        <a-input v-model:value="form.model" placeholder="请输入产品型号" :maxlength="40" show-count />
+      </a-form-item>
+
       <a-form-item label="产品价格" name="price">
         <a-input-number
           v-model:value="form.price"
@@ -119,6 +123,7 @@ const imageUrl = ref<string>('');
 /** 表单数据模型 */
 interface FormData {
   name: string;
+  model: string;
   code: string;
   description: string;
   /** 关联文件 ID，提交给后端存储 */
@@ -129,6 +134,7 @@ interface FormData {
 
 const form = reactive<FormData>({
   name: '',
+  model: '',
   code: '',
   description: '',
   image_id: undefined,
@@ -254,6 +260,7 @@ async function handleSubmit() {
       const payload: ProductUpdatePayload = {
         product_id: props.product!.product_id,
         name: form.name,
+        model: form.model,
         description: form.description || undefined,
         image_id: form.image_id,
         price: form.price,
@@ -264,6 +271,7 @@ async function handleSubmit() {
     } else {
       const payload: ProductCreatePayload = {
         name: form.name,
+        model: form.model || undefined,
         description: form.description || undefined,
         image_id: form.image_id,
         price: form.price,
