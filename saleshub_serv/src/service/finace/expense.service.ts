@@ -100,7 +100,7 @@ interface ExpenseDetailData {
         item_id: string;
         spec_id: string;
         quantity: number;
-        price: string;
+        price: string | null;
         remark: string | null;
     }[];
     invoice_number: string | null;
@@ -233,7 +233,7 @@ export class ExpenseService {
                             item_id: item.item_id,
                             spec_id: item.spec_id,
                             quantity: item.quantity,
-                            price: item.price.toFixed(2),
+                            price: item.price !== undefined ? item.price.toFixed(2) : null,
                             remark: item.remark ?? null,
                             status: STATUS_NORMAL,
                             create_time: now,
@@ -405,7 +405,7 @@ export class ExpenseService {
                             item_id: item.item_id,
                             spec_id: item.spec_id,
                             quantity: item.quantity,
-                            price: item.price.toFixed(2),
+                            price: item.price !== undefined ? item.price.toFixed(2) : null,
                             remark: item.remark ?? null,
                             status: STATUS_NORMAL,
                             create_time: now,

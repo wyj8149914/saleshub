@@ -26,7 +26,14 @@
       "Bash(node -e \"console.log\\(require.resolve\\(''globals''\\)\\)\")",
       "Bash(node -e \"console.log\\(require.resolve\\(''eslint-plugin-prettier/recommended''\\)\\)\")",
       "Bash(pnpm add:*)",
-      "Bash(pnpm exec:*)"
+      "Bash(pnpm exec:*)",
+      "Bash(npx vitest:*)",
+      "Bash(npx eslint:*)",
+      "Bash(cd:*)",
+      "Read(//e/Work/Project/saleshub/saleshub_web/src/components/inventory/**)",
+      "Bash(rm EditStockInModal.vue EditStockOutModal.vue)",
+      "Bash(git stash:*)",
+      "Bash(npx vue-tsc:*)"
     ]
   }
 }

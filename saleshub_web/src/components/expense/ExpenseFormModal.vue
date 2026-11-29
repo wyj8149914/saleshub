@@ -584,7 +584,7 @@ const validateItemRows = (rows: ItemRow[]): string | null => {
     if (!row.item_id) return `明细第 ${i + 1} 行未选择零件`;
     if (needsSpec(row) && !row.spec_id) return `明细第 ${i + 1} 行未选择规格`;
     if (!row.quantity || row.quantity < 1) return `明细第 ${i + 1} 行数量无效`;
-    if (row.price === null || row.price === undefined || row.price < 0) return `明细第 ${i + 1} 行单价无效`;
+    if (row.price !== null && row.price !== undefined && row.price < 0) return `明细第 ${i + 1} 行单价无效`;
   }
   const seen = new Set<string>();
   for (const row of rows) {
@@ -601,7 +601,7 @@ const buildItemsPayload = (rows: ItemRow[]) =>
     item_id: row.item_id,
     spec_id: row.spec_id,
     quantity: row.quantity,
-    price: row.price as number,
+    price: row.price ?? undefined,
     remark: row.remark || undefined,
   }));
 
@@ -619,7 +619,7 @@ const mapDetailRow = (detail: ExpenseDetailItem): ItemRow => {
   row.item_id = detail.item_id;
   row.spec_id = detail.spec_id;
   row.quantity = detail.quantity;
-  row.price = Number(detail.price);
+  row.price = detail.price !== null ? Number(detail.price) : null;
   row.remark = detail.remark || '';
   return row;
 };

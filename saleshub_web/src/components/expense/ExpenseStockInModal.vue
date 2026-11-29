@@ -58,7 +58,9 @@
             {{ record.spec_name || '默认' }}
           </template>
           <template v-else-if="column.key === 'quantity'"> {{ record.quantity }}{{ record.item_unit || '' }} </template>
-          <template v-else-if="column.key === 'price'"> ¥{{ record.price }} </template>
+          <template v-else-if="column.key === 'price'">
+            {{ record.price === null ? '-' : `¥${record.price}` }}
+          </template>
         </template>
       </a-table>
 

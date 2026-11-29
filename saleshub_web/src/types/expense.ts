@@ -86,8 +86,8 @@ export interface ExpenseItemPayload {
   spec_id: string;
   /** 采购数量,正整数 */
   quantity: number;
-  /** 采购单价,最多两位小数 */
-  price: number;
+  /** 采购单价,最多两位小数(可选,未传表示单价未确定) */
+  price?: number;
   /** 备注(可选) */
   remark?: string;
 }
@@ -230,8 +230,8 @@ export interface ExpenseDetailItem {
   spec_id: string;
   /** 采购数量 */
   quantity: number;
-  /** 采购单价,数字字符串 */
-  price: string;
+  /** 采购单价,数字字符串,未确定时为 null */
+  price: string | null;
   /** 零件名称(联查零件表),可能为 null */
   item_name: string | null;
   /** 零件单位(联查零件表),可能为 null */

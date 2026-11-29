@@ -108,6 +108,15 @@ export class InventoryItemService {
                 item.is_custom = dto.is_custom;
             }
 
+            // 同一零件规格重名校验
+            const specNameSet = new Set<string>();
+            for (const s of dto.specs ?? []) {
+                if (specNameSet.has(s.spec)) {
+                    return { result: 1, msg: `规格 "${s.spec}" 重名` };
+                }
+                specNameSet.add(s.spec);
+            }
+
             const specs = this.normalizeSpecs(dto.specs);
             const specRows: InventoryItemSpec[] = specs.map((specData) => {
                 const row = new InventoryItemSpec();
@@ -252,6 +261,10 @@ export class InventoryItemService {
                     current_stock: Number(row.current_stock),
                 });
             }
+            // 规格按名称排序
+            for (const specList of specMap.values()) {
+                specList.sort((a, b) => (a.spec ?? '').localeCompare(b.spec ?? '', 'zh-Hans-CN'));
+            }
 
             const datas = items.map((it) => {
                 // 构建完整类型名称
@@ -379,6 +392,15 @@ export class InventoryItemService {
             const existingSpecs = await this.inventoryItemSpecRepository.find({
                 where: { item_id: dto.item_id, status: 1 },
             });
+            // 同一零件规格重名校验(同步后规格名称即传入列表中的名称,不允许重复)
+            const specNameSet = new Set<string>();
+            for (const s of dto.specs ?? []) {
+                if (specNameSet.has(s.spec)) {
+                    return { result: 1, msg: `规格 "${s.spec}" 重名` };
+                }
+                specNameSet.add(s.spec);
+            }
+
             const newSpecsData = this.normalizeSpecs(dto.specs);
             // 已有规格按 spec_id 索引,用于修改时匹配
             const existingSpecMap = new Map(existingSpecs.map((s) => [s.spec_id, s]));
@@ -679,6 +701,8 @@ export class InventoryItemService {
                     unallocated_stock: unallocatedStock,
                 };
             });
+            // 规格按名称排序
+            datas.sort((a, b) => (a.spec ?? '').localeCompare(b.spec ?? '', 'zh-Hans-CN'));
 
             return { result: 0, msg: 'success', datas };
         } catch (error) {

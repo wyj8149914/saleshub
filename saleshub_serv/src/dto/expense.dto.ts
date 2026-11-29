@@ -41,11 +41,12 @@ export class ExpenseItemInputDto {
     @Min(1, { message: '采购数量必须大于0' })
     quantity: number;
 
-    /** 采购单价,最多两位小数 */
+    /** 采购单价,最多两位小数(可选,未传表示单价未确定) */
     @Type(() => Number)
     @IsNumber({ maxDecimalPlaces: 2 }, { message: '采购单价最多两位小数' })
     @Min(0, { message: '采购单价不能为负数' })
-    price: number;
+    @IsOptional()
+    price?: number;
 
     /** 备注(可选) */
     @IsString()

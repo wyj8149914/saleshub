@@ -395,8 +395,14 @@ export class ExpenseItem {
     @Column({ type: 'int', comment: '采购数量' })
     quantity: number;
 
-    @Column({ type: 'numeric', precision: 12, scale: 2, comment: '采购单价' })
-    price: string;
+    @Column({
+        type: 'numeric',
+        precision: 12,
+        scale: 2,
+        nullable: true,
+        comment: '采购单价(可选,未确定时为NULL)',
+    })
+    price: string | null;
 
     @Column({ type: 'varchar', length: 500, nullable: true, comment: '备注' })
     remark: string | null;

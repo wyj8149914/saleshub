@@ -262,8 +262,6 @@ pnpm run test
 
 ### N. 其他变更
 - 代码清理/优化说明
-
-Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>
 ```
 
 ### 提交类型 (Type)
@@ -291,10 +289,7 @@ Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>
     - 每个变更使用 `-` 列表
     - 具体说明变更内容和原因
 
-3. **Co-Authored-By**: 使用AI辅助开发时必须添加
-    ```
-    Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>
-    ```
+3. **禁止署名行**: 提交信息中不要添加 `Co-Authored-By` 等 AI 署名行
 
 ### 提交前检查清单
 
@@ -322,8 +317,6 @@ Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>
 ### 2. 区域用户微信登录支持
 - DistrictUser实体新增open_id和union_id字段,支持微信登录绑定
 - 微信登录接口(getGridBindInfo)新增区域用户登录支持
-
-Co-Authored-By: Claude Sonnet 4.5 <noreply@anthropic.com>
 ```
 
 **不好的提交示例:**

@@ -81,7 +81,9 @@
               <template v-else-if="column.key === 'quantity'">
                 {{ record.quantity }}{{ record.item_unit || '' }}
               </template>
-              <template v-else-if="column.key === 'price'"> ¥{{ record.price }} </template>
+              <template v-else-if="column.key === 'price'">
+                {{ record.price === null ? '-' : `¥${record.price}` }}
+              </template>
               <template v-else-if="column.key === 'row_amount'">
                 <span class="amount-text">¥{{ rowAmount(record) }}</span>
               </template>
@@ -167,14 +169,18 @@ const specLabel = (specId: string): string => {
   return specId.slice(0, 8);
 };
 
-/** 行小计 = 数量 × 单价(两位小数) */
+/** 行小计 = 数量 × 单价(两位小数),单价未确定时显示 - */
 const rowAmount = (record: ExpenseDetailItem): string => {
+  if (record.price === null) return '-';
   return (Math.round(record.quantity * Number(record.price) * 100) / 100).toFixed(2);
 };
 
-/** 明细合计 */
+/** 明细合计(单价未确定的行不计入) */
 const itemsTotal = computed(() => {
-  const total = (detail.value?.items || []).reduce((sum, item) => sum + item.quantity * Number(item.price), 0);
+  const total = (detail.value?.items || []).reduce(
+    (sum, item) => sum + (item.price === null ? 0 : item.quantity * Number(item.price)),
+    0
+  );
   return (Math.round(total * 100) / 100).toFixed(2);
 });
 

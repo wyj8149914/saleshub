@@ -4,7 +4,7 @@
     title="出库"
     :confirm-loading="loading"
     :mask-closable="false"
-    width="1000px"
+    width="1050px"
     ok-text="提交出库"
     cancel-text="取消"
     @ok="handleSubmit"
