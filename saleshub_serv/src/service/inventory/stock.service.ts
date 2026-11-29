@@ -25,6 +25,8 @@ import {
     StockCheckBatchDto,
     RevertStockInDto,
     RevertStockOutDto,
+    UpdateStockInDto,
+    UpdateStockOutDto,
 } from '../../dto/stock.dto';
 import { AppDataSource } from '../../config/database.config';
 import { EntityManager } from 'typeorm';
@@ -1491,6 +1493,133 @@ export class StockService {
                 );
             }
         });
+    }
+
+    /**
+     * 编辑入库记录
+     * 仅允许修改入库日期、照片、备注;已撤销(status=2)的记录不允许编辑
+     * photo_id/remark 传空字符串表示清空该字段,未传( undefined )表示不修改
+     */
+    async updateStockIn(dto: UpdateStockInDto) {
+        try {
+            const record = await this.stockInRepository.findOne({
+                where: { record_id: dto.record_id, status: 1 },
+            });
+            if (!record) {
+                return { result: 1, msg: '入库记录不存在' };
+            }
+
+            // 快照旧值用于操作日志
+            const oldValue = {
+                record_no: record.record_no,
+                date: record.date,
+                photo_id: record.photo_id,
+                remark: record.remark,
+            };
+
+            // 更新字段(不触碰零件/规格/数量/库存快照)
+            const now = new Date();
+            record.date = new Date(dto.date);
+            if (dto.photo_id !== undefined) {
+                record.photo_id = (dto.photo_id || null) as string;
+            }
+            if (dto.remark !== undefined) {
+                record.remark = (dto.remark || null) as string;
+            }
+            record.update_time = now;
+
+            await this.stockInRepository.save(record);
+
+            this.logger.info(`编辑入库记录 ${record.record_no}`);
+            await recordOperation({
+                operationType: 'STOCK',
+                operationCode: 'update_stock_in',
+                operationDesc: `编辑入库记录「${record.record_no}」`,
+                targetType: 'stock_in_record',
+                targetId: record.record_id,
+                targetName: record.record_no,
+                oldValue: JSON.stringify(oldValue),
+                newValue: JSON.stringify({
+                    record_no: record.record_no,
+                    date: record.date,
+                    photo_id: record.photo_id,
+                    remark: record.remark,
+                }),
+            });
+            return { result: 0, msg: '修改成功' };
+        } catch (error) {
+            this.logger.error('编辑入库记录失败:', error);
+            await recordOperation({
+                operationType: 'STOCK',
+                operationCode: 'update_stock_in',
+                operationDesc: '编辑入库记录失败',
+                operationResult: 2,
+                errorMsg: (error as Error).message,
+                targetId: dto.record_id,
+            });
+            return { result: 1, msg: '修改失败' };
+        }
+    }
+
+    /**
+     * 编辑出库记录
+     * 仅允许修改出库日期、备注;已撤销(status=2)的记录不允许编辑
+     * remark 传空字符串表示清空备注,未传( undefined )表示不修改
+     */
+    async updateStockOut(dto: UpdateStockOutDto) {
+        try {
+            const record = await this.stockOutRepository.findOne({
+                where: { record_id: dto.record_id, status: 1 },
+            });
+            if (!record) {
+                return { result: 1, msg: '出库记录不存在' };
+            }
+
+            // 快照旧值用于操作日志
+            const oldValue = {
+                record_no: record.record_no,
+                date: record.date,
+                remark: record.remark,
+            };
+
+            // 更新字段(不触碰零件/规格/数量/库存快照)
+            const now = new Date();
+            record.date = new Date(dto.date);
+            if (dto.remark !== undefined) {
+                record.remark = (dto.remark || null) as string;
+            }
+            record.update_time = now;
+
+            await this.stockOutRepository.save(record);
+
+            this.logger.info(`编辑出库记录 ${record.record_no}`);
+            await recordOperation({
+                operationType: 'STOCK',
+                operationCode: 'update_stock_out',
+                operationDesc: `编辑出库记录「${record.record_no}」`,
+                targetType: 'stock_out_record',
+                targetId: record.record_id,
+                targetName: record.record_no,
+                oldValue: JSON.stringify(oldValue),
+                newValue: JSON.stringify({
+                    record_no: record.record_no,
+                    date: record.date,
+                    remark: record.remark,
+                }),
+            });
+            return { result: 0, msg: '修改成功' };
+        } catch (error) {
+            this.logger.error('编辑出库记录失败:', error);
+            await recordOperation({
+                operationType: 'STOCK',
+                operationCode: 'update_stock_out',
+                operationDesc: '编辑出库记录失败',
+                operationResult: 2,
+                errorMsg: (error as Error).message,
+                targetId: dto.record_id,
+            });
+            return { result: 1, msg: '修改失败' };
+        }
     }
 
     /**

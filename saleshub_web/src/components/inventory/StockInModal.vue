@@ -4,7 +4,7 @@
     title="入库"
     :confirm-loading="loading"
     :mask-closable="false"
-    width="950px"
+    width="1050px"
     ok-text="提交入库"
     cancel-text="取消"
     @ok="handleSubmit"
@@ -113,14 +113,15 @@
 
         <a-form-item label="入库照片" name="photo_id">
           <a-upload
-            v-model:file-list="fileList"
             :before-upload="beforeUpload"
             :custom-request="handleUpload"
             :max-count="1"
             list-type="picture-card"
             :disabled="uploading"
+            :file-list="photoUrl ? [{ url: photoUrl, uid: '1' }] : []"
+            @remove="handleRemovePhoto"
           >
-            <div v-if="fileList.length < 1 && !uploading">
+            <div v-if="!photoUrl && !uploading">
               <plus-outlined />
               <div style="margin-top: 8px">上传照片</div>
             </div>
@@ -229,14 +230,15 @@
 
         <a-form-item label="入库照片" name="photo_id">
           <a-upload
-            v-model:file-list="fileList"
             :before-upload="beforeUpload"
             :custom-request="handleUpload"
             :max-count="1"
             list-type="picture-card"
             :disabled="uploading"
+            :file-list="photoUrl ? [{ url: photoUrl, uid: '1' }] : []"
+            @remove="handleRemovePhoto"
           >
-            <div v-if="fileList.length < 1 && !uploading">
+            <div v-if="!photoUrl && !uploading">
               <plus-outlined />
               <div style="margin-top: 8px">上传照片</div>
             </div>
@@ -260,7 +262,6 @@
 <script setup lang="ts">
 import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
-import type { UploadFile } from 'ant-design-vue/es/upload';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons-vue';
 import dayjs, { type Dayjs } from 'dayjs';
 import { inventoryApi, fileApi } from '@/api/inventory';
@@ -283,7 +284,8 @@ const loading = ref(false);
 const uploading = ref(false);
 
 const mode = ref<'single' | 'batch'>('single');
-const fileList = ref<UploadFile[]>([]);
+/** 当前已上传照片的展示地址;为空表示未上传(受控 file-list 依据它展示缩略图) */
+const photoUrl = ref<string>('');
 
 const form = reactive({
   warehouse_id: '',
@@ -543,14 +545,22 @@ const handleUpload = async (options: { file: File }) => {
   try {
     const data = await fileApi.uploadFile(file);
     form.photo_id = data.relation_id;
+    // 受控方式:设置 photoUrl 后 file-list 立即展示缩略图
+    photoUrl.value = data.url;
     message.success('照片上传成功');
   } catch (error) {
     console.error('照片上传失败:', error);
     message.error('照片上传失败');
-    fileList.value = [];
+    photoUrl.value = '';
   } finally {
     uploading.value = false;
   }
+};
+
+// 移除已上传照片
+const handleRemovePhoto = () => {
+  form.photo_id = '';
+  photoUrl.value = '';
 };
 
 // ========== 校验 ==========
@@ -660,7 +670,7 @@ const resetForm = () => {
   form.photo_id = '';
   form.remark = '';
   batchRows.value = [createEmptyRow()];
-  fileList.value = [];
+  photoUrl.value = '';
   formRef.value?.clearValidate();
 
   // 重置单条模式

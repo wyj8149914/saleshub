@@ -299,6 +299,46 @@ export class ListStockCheckRecordsDto extends PageDto {
     record_no?: string;
 }
 
+/**
+ * 编辑入库记录 DTO
+ * 仅允许修改入库日期、照片、备注,零件/规格/数量/仓库不可修改
+ */
+export class UpdateStockInDto {
+    @IsNotEmpty({ message: '入库记录ID不能为空' })
+    @MaxLength(32, { message: '入库记录ID长度不能超过32' })
+    record_id: string;
+
+    @IsNotEmpty({ message: '入库日期不能为空' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '入库日期格式不正确' })
+    date: string;
+
+    @IsOptional()
+    @MaxLength(32, { message: '照片ID长度不能超过32' })
+    photo_id?: string;
+
+    @IsOptional()
+    @MaxLength(500, { message: '备注长度不能超过500' })
+    remark?: string;
+}
+
+/**
+ * 编辑出库记录 DTO
+ * 仅允许修改出库日期、备注
+ */
+export class UpdateStockOutDto {
+    @IsNotEmpty({ message: '出库记录ID不能为空' })
+    @MaxLength(32, { message: '出库记录ID长度不能超过32' })
+    record_id: string;
+
+    @IsNotEmpty({ message: '出库日期不能为空' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '出库日期格式不正确' })
+    date: string;
+
+    @IsOptional()
+    @MaxLength(500, { message: '备注长度不能超过500' })
+    remark?: string;
+}
+
 export class RevertStockInDto {
     @IsNotEmpty({ message: '入库记录ID不能为空' })
     @MaxLength(32, { message: '入库记录ID长度不能超过32' })

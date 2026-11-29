@@ -398,6 +398,21 @@ export interface StockOutByProductPayload {
   remark?: string;
 }
 
+/** 编辑入库记录:仅允许修改日期、照片、备注(photo_id 传空字符串表示清空照片) */
+export interface UpdateStockInPayload {
+  record_id: string;
+  date: string;
+  photo_id?: string;
+  remark?: string;
+}
+
+/** 编辑出库记录:仅允许修改日期、备注 */
+export interface UpdateStockOutPayload {
+  record_id: string;
+  date: string;
+  remark?: string;
+}
+
 // ============ 盘点记录 ============
 export interface StockCheckRecord {
   check_id: string;

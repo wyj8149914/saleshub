@@ -17,6 +17,8 @@ import type {
   StockOutPayload,
   StockOutBatchPayload,
   StockOutByProductPayload,
+  UpdateStockInPayload,
+  UpdateStockOutPayload,
   StockCheckRecord,
   StockCheckPayload,
   StockCheckBatchPayload,
@@ -192,6 +194,16 @@ export const inventoryApi = {
 
   stockOutByProduct(payload: StockOutByProductPayload) {
     return http.post('/saleshub/inventory/stockOutByProduct', payload);
+  },
+
+  /** 编辑入库记录(仅日期/照片/备注) */
+  updateStockIn(payload: UpdateStockInPayload) {
+    return http.post('/saleshub/inventory/updateStockIn', payload);
+  },
+
+  /** 编辑出库记录(仅日期/备注) */
+  updateStockOut(payload: UpdateStockOutPayload) {
+    return http.post('/saleshub/inventory/updateStockOut', payload);
   },
 
   // ---- 盘点操作 ----

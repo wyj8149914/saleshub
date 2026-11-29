@@ -65,14 +65,15 @@
       <!-- 入库照片 -->
       <a-form-item label="入库照片（可选）" class="upload-item">
         <a-upload
-          v-model:file-list="fileList"
           :before-upload="beforeUpload"
           :custom-request="handleUpload"
           :max-count="1"
           list-type="picture-card"
           :disabled="uploading"
+          :file-list="photoUrl ? [{ url: photoUrl, uid: '1' }] : []"
+          @remove="handleRemovePhoto"
         >
-          <div v-if="fileList.length < 1 && !uploading">
+          <div v-if="!photoUrl && !uploading">
             <plus-outlined />
             <div style="margin-top: 8px">上传照片</div>
           </div>
@@ -94,7 +95,6 @@
  */
 import { ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
-import type { UploadFile } from 'ant-design-vue/es/upload';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import { PlusOutlined } from '@ant-design/icons-vue';
@@ -133,9 +133,10 @@ const items = ref<ExpenseDetailItem[]>([]);
 const warehouseId = ref<string | undefined>(undefined);
 const stockInDate = ref<Dayjs>(dayjs());
 const remark = ref('');
-const fileList = ref<UploadFile[]>([]);
 const uploading = ref(false);
 const photoId = ref('');
+/** 当前已上传照片的展示地址;为空表示未上传(受控 file-list 依据它展示缩略图) */
+const photoUrl = ref<string>('');
 
 /** 加载费用单详情(取采购明细,后端已联查零件/规格名称) */
 const loadDetail = async () => {
@@ -172,13 +173,21 @@ const handleUpload = async (options: { file: File }) => {
   try {
     const data = await fileApi.uploadFile(file);
     photoId.value = data.relation_id;
+    // 受控方式:设置 photoUrl 后 file-list 立即展示缩略图
+    photoUrl.value = data.url;
     message.success('照片上传成功');
   } catch {
     message.error('照片上传失败');
-    fileList.value = [];
+    photoUrl.value = '';
   } finally {
     uploading.value = false;
   }
+};
+
+// 移除已上传照片
+const handleRemovePhoto = () => {
+  photoId.value = '';
+  photoUrl.value = '';
 };
 
 // ============ 提交 ============
@@ -227,7 +236,7 @@ watch(
       warehouseId.value = undefined;
       stockInDate.value = dayjs();
       remark.value = '';
-      fileList.value = [];
+      photoUrl.value = '';
       photoId.value = '';
       items.value = [];
       loadDetail();

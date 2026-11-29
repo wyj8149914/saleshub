@@ -124,6 +124,7 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
+            <a-button type="link" size="small" @click="handleEdit(record)">编辑</a-button>
             <a-popconfirm
               title="确定要撤销此出库记录吗？"
               ok-text="确定"
@@ -138,6 +139,9 @@
     </a-card>
 
     <StockOutModal v-model:visible="modalVisible" @success="handleStockOutSuccess" />
+
+    <!-- 编辑出库记录弹窗 -->
+    <EditStockOutModal v-model:visible="editVisible" :record="editingRecord" @success="loadRecords" />
   </div>
 </template>
 
@@ -151,6 +155,7 @@ import type { TablePaginationConfig } from 'ant-design-vue/es/table';
 import { inventoryApi } from '@/api/inventory';
 import type { StockOutRecord, ItemTypeNode, InventoryItem, ItemSpec } from '@/types/inventory';
 import StockOutModal from '@/components/inventory/StockOutModal.vue';
+import EditStockOutModal from '@/components/inventory/EditStockOutModal.vue';
 
 const columns = [
   {
@@ -179,12 +184,16 @@ const columns = [
     width: 170,
     align: 'center' as const,
   },
-  { title: '操作', key: 'action', width: 100, align: 'center' as const },
+  { title: '操作', key: 'action', width: 120, align: 'center' as const },
 ];
 
 const loading = ref(false);
 const records = ref<StockOutRecord[]>([]);
 const modalVisible = ref(false);
+
+// 编辑出库记录
+const editVisible = ref(false);
+const editingRecord = ref<StockOutRecord | null>(null);
 
 const filters = reactive({
   record_no: '',
@@ -372,6 +381,12 @@ const handleTableChange = (pag: TablePaginationConfig) => {
 
 const handleStockOut = () => {
   modalVisible.value = true;
+};
+
+// 打开编辑弹窗
+const handleEdit = (record: StockOutRecord) => {
+  editingRecord.value = record;
+  editVisible.value = true;
 };
 
 const handleStockOutSuccess = () => {

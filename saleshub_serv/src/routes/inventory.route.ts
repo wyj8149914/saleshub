@@ -35,6 +35,8 @@ import {
     StockCheckBatchDto,
     RevertStockInDto,
     RevertStockOutDto,
+    UpdateStockInDto,
+    UpdateStockOutDto,
 } from '../dto/stock.dto';
 import {
     CreateItemTypeDto,
@@ -405,6 +407,30 @@ router.post(
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
         const dtoObj = plainToInstance(StockCheckBatchDto, req.body);
         const result = await stockService.stockCheckBatch(dtoObj);
+        res.locals.datas = result;
+        next();
+    })
+);
+
+// 编辑入库记录(仅日期/照片/备注)
+router.post(
+    '/updateStockIn',
+    validationMiddleware(UpdateStockInDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dtoObj = plainToInstance(UpdateStockInDto, req.body);
+        const result = await stockService.updateStockIn(dtoObj);
+        res.locals.datas = result;
+        next();
+    })
+);
+
+// 编辑出库记录(仅日期/备注)
+router.post(
+    '/updateStockOut',
+    validationMiddleware(UpdateStockOutDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dtoObj = plainToInstance(UpdateStockOutDto, req.body);
+        const result = await stockService.updateStockOut(dtoObj);
         res.locals.datas = result;
         next();
     })
