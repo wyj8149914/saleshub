@@ -67,7 +67,7 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
-    // 流程管理:全部为占位页
+    // 流程管理:流程预览为已实现的流程知识库,其余为占位页
     path: '/process',
     component: () => import('@/layouts/DefaultLayout.vue'),
     redirect: '/process/regulations',
@@ -82,7 +82,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'preview',
         name: 'ProcessPreview',
-        component: UnderConstruction,
+        component: () => import('@/views/process/ProcessPreview.vue'),
         meta: { title: '流程预览' },
       },
       {
