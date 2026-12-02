@@ -1,5 +1,5 @@
 <template>
-  <div class="app-layout" :class="{ 'is-mobile': isMobileDevice }">
+  <div class="app-layout" :class="{ 'is-mobile': isMobileDevice, 'is-collapsed': isSidebarCollapsed }">
     <!-- 移动端隐藏侧边栏 -->
     <aside v-if="!isMobileDevice" class="sidebar">
       <div class="sidebar-bg">
@@ -27,7 +27,8 @@
               class="menu-item menu-item-parent"
               :class="{ 'menu-item-contains-active': containsActive(item) }"
               :aria-expanded="expandedMap[item.label]"
-              @click="toggleExpand(item.label)"
+              :title="isSidebarCollapsed ? item.label : undefined"
+              @click="handleParentClick(item)"
             >
               <component :is="item.icon" v-if="item.icon" class="menu-icon" />
               <span class="menu-label">{{ item.label }}</span>
@@ -47,7 +48,13 @@
             </div>
           </template>
 
-          <router-link v-else :to="item.path!" class="menu-item" active-class="menu-item-active">
+          <router-link
+            v-else
+            :to="item.path!"
+            class="menu-item"
+            active-class="menu-item-active"
+            :title="isSidebarCollapsed ? item.label : undefined"
+          >
             <component :is="item.icon" v-if="item.icon" class="menu-icon" />
             <span class="menu-label">{{ item.label }}</span>
           </router-link>
@@ -61,7 +68,19 @@
     </aside>
 
     <header class="topbar">
-      <h1 class="page-title">{{ currentTitle }}</h1>
+      <div class="topbar-left">
+        <!-- 侧边栏收起/展开切换 -->
+        <button
+          type="button"
+          class="sidebar-toggle"
+          :title="isSidebarCollapsed ? '展开菜单' : '收起菜单'"
+          @click="toggleSidebar"
+        >
+          <MenuUnfoldOutlined v-if="isSidebarCollapsed" />
+          <MenuFoldOutlined v-else />
+        </button>
+        <h1 class="page-title">{{ currentTitle }}</h1>
+      </div>
 
       <div class="topbar-actions">
         <button type="button" class="version-badge" title="查看更新日志" @click="openChangelog">
@@ -138,6 +157,30 @@ import {
   TeamOutlined,
   CheckSquareOutlined,
   TagsOutlined,
+  ApartmentOutlined,
+  BookOutlined,
+  EyeOutlined,
+  BulbOutlined,
+  LineChartOutlined,
+  ExperimentOutlined,
+  NotificationOutlined,
+  ShoppingOutlined,
+  ProfileOutlined,
+  ToolOutlined,
+  BuildOutlined,
+  SafetyCertificateOutlined,
+  GiftOutlined,
+  UnorderedListOutlined,
+  CheckCircleOutlined,
+  ReconciliationOutlined,
+  FileProtectOutlined,
+  DollarOutlined,
+  WalletOutlined,
+  PropertySafetyOutlined,
+  FolderOutlined,
+  CustomerServiceOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
 } from '@ant-design/icons-vue';
 import { useAuthStore } from '@/stores/auth';
 import { APP_VERSION, CHANGELOG_EMBED_URL } from '@/constants/app';
@@ -182,7 +225,55 @@ function openChangelog() {
  * 「库存预警」路由保留（直接访问 URL 仍可用），但菜单不展示
  */
 const menuItems: MenuItem[] = [
+  {
+    label: '流程管理',
+    icon: ApartmentOutlined,
+    children: [
+      { path: '/process/regulations', label: '管理条例', icon: BookOutlined },
+      { path: '/process/preview', label: '流程预览', icon: EyeOutlined },
+      { path: '/process/experience', label: '经验记录', icon: BulbOutlined },
+    ],
+  },
+  { path: '/market-research', label: '市场调研', icon: LineChartOutlined },
+  { path: '/rd', label: '研发管理', icon: ExperimentOutlined },
+  { path: '/marketing', label: '营销管理', icon: NotificationOutlined },
   { path: '/inventory/products', label: '产品管理', icon: AppstoreOutlined },
+  {
+    label: '待办管理',
+    icon: CheckSquareOutlined,
+    children: [
+      { path: '/todo/list', label: '待办事项', icon: CheckSquareOutlined },
+      { path: '/todo/type', label: '待办类型', icon: TagsOutlined },
+    ],
+  },
+  {
+    label: '销售管理',
+    icon: ShoppingOutlined,
+    children: [
+      { path: '/sales/quote', label: '报价单', icon: ProfileOutlined },
+      { path: '/sales/order', label: '订单管理', icon: OrderedListOutlined },
+    ],
+  },
+  {
+    label: '生产管理',
+    icon: ToolOutlined,
+    children: [
+      { path: '/production/making', label: '生成制作', icon: BuildOutlined },
+      { path: '/production/inspection', label: '检验', icon: SafetyCertificateOutlined },
+      { path: '/production/packaging', label: '包装', icon: GiftOutlined },
+      { path: '/production/making-steps', label: '生成步骤', icon: UnorderedListOutlined },
+      { path: '/production/inspection-steps', label: '检验步骤', icon: CheckCircleOutlined },
+    ],
+  },
+  {
+    label: '业财管理',
+    icon: AccountBookOutlined,
+    children: [
+      { path: '/finance/expense', label: '支出费用', icon: PayCircleOutlined },
+      { path: '/finance/invoice', label: '进项发票', icon: FileDoneOutlined },
+      { path: '/finance/sales-invoice', label: '销项发票', icon: ReconciliationOutlined },
+    ],
+  },
   {
     label: '库存管理',
     icon: DatabaseOutlined,
@@ -196,22 +287,17 @@ const menuItems: MenuItem[] = [
     ],
   },
   {
-    label: '业财管理',
-    icon: AccountBookOutlined,
+    label: '合同管理',
+    icon: FileProtectOutlined,
     children: [
-      { path: '/finance/invoice', label: '发票管理', icon: FileDoneOutlined },
-      { path: '/finance/expense', label: '支出费用', icon: PayCircleOutlined },
-      { path: '/finance/sales-order', label: '销售订单', icon: OrderedListOutlined },
+      { path: '/contract/income', label: '收入合同', icon: DollarOutlined },
+      { path: '/contract/expense', label: '支出合同', icon: WalletOutlined },
+      { path: '/contract/labor', label: '人力合同', icon: TeamOutlined },
+      { path: '/contract/asset', label: '资产合同', icon: PropertySafetyOutlined },
+      { path: '/contract/other', label: '其他合同', icon: FolderOutlined },
     ],
   },
-  {
-    label: '待办管理',
-    icon: CheckSquareOutlined,
-    children: [
-      { path: '/todo/list', label: '待办事项', icon: CheckSquareOutlined },
-      { path: '/todo/type', label: '待办类型', icon: TagsOutlined },
-    ],
-  },
+  { path: '/after-sales', label: '售后管理', icon: CustomerServiceOutlined },
   {
     label: '系统管理',
     icon: SettingOutlined,
@@ -240,9 +326,7 @@ const routeTitleMap: Record<string, string> = {
 };
 
 // 默认展开「库存管理」，避免首次进入时用户看不到子项
-const expandedMap = reactive<Record<string, boolean>>({
-  库存管理: true,
-});
+const expandedMap = reactive<Record<string, boolean>>({});
 
 // 判断父级菜单是否包含激活的子项（用于父级文字高亮，区别于子项的 active 高亮）
 function containsActive(item: MenuItem): boolean {
@@ -251,6 +335,35 @@ function containsActive(item: MenuItem): boolean {
 
 function toggleExpand(label: string) {
   expandedMap[label] = !expandedMap[label];
+}
+
+// 侧边栏收起状态:持久化到 localStorage,刷新页面后保持
+const SIDEBAR_COLLAPSED_KEY = 'saleshub.sidebar.collapsed';
+const isSidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1');
+
+/** 更新收起状态并持久化 */
+function setSidebarCollapsed(value: boolean) {
+  isSidebarCollapsed.value = value;
+  localStorage.setItem(SIDEBAR_COLLAPSED_KEY, value ? '1' : '0');
+}
+
+/** 顶栏按钮:收起/展开整个侧边栏 */
+function toggleSidebar() {
+  setSidebarCollapsed(!isSidebarCollapsed.value);
+}
+
+/**
+ * 父级菜单点击:
+ * 展开状态下切换该分组展开/收起;
+ * 收起状态下子菜单不可见,点击图标先展开整个侧边栏并展开对应分组
+ */
+function handleParentClick(item: MenuItem) {
+  if (!isSidebarCollapsed.value) {
+    toggleExpand(item.label);
+    return;
+  }
+  setSidebarCollapsed(false);
+  expandedMap[item.label] = true;
 }
 
 // 路由切换时自动展开包含当前路由的父级，避免折叠状态下用户找不到当前位置
@@ -319,7 +432,8 @@ function handleLogout() {
   --radius-sm: 8px;
   --radius-md: 12px;
 
-  min-height: 100dvh;
+  /* 固定为视口高度:高度不随内容增长,侧边栏与内容区各自内部滚动,互不影响 */
+  height: 100dvh;
   display: grid;
   grid-template-columns: 240px 1fr;
   grid-template-rows: 64px 1fr;
@@ -345,6 +459,8 @@ function handleLogout() {
   display: flex;
   flex-direction: column;
   isolation: isolate;
+  /* 声明深色配色:浏览器原生控件(含滚动条)按深色主题渲染 */
+  color-scheme: dark;
 }
 
 .sidebar-bg {
@@ -411,6 +527,27 @@ function handleLogout() {
   flex-direction: column;
   gap: 4px;
   overflow-y: auto;
+  /* 深色滚动条(Firefox 标准属性):滑块半透明白,轨道透明 */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(244, 246, 251, 0.18) transparent;
+}
+
+/* Chrome/Edge 自定义滚动条:细滑块融入深色侧边栏 */
+.sidebar-menu::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sidebar-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sidebar-menu::-webkit-scrollbar-thumb {
+  background: rgba(244, 246, 251, 0.18);
+  border-radius: 3px;
+}
+
+.sidebar-menu::-webkit-scrollbar-thumb:hover {
+  background: rgba(244, 246, 251, 0.3);
 }
 
 .menu-item {
@@ -517,6 +654,39 @@ function handleLogout() {
   flex-shrink: 0;
 }
 
+/* ============ Sidebar 收起模式(整个侧边栏压缩为 72px 图标栏) ============ */
+.app-layout.is-collapsed {
+  grid-template-columns: 72px 1fr;
+}
+
+.app-layout.is-collapsed .sidebar-header {
+  padding: 0;
+  justify-content: center;
+}
+
+/* 收起时隐藏文字类元素,仅保留图标 */
+.app-layout.is-collapsed .logo-text,
+.app-layout.is-collapsed .menu-label,
+.app-layout.is-collapsed .menu-chevron,
+.app-layout.is-collapsed .menu-submenu,
+.app-layout.is-collapsed .sidebar-footer {
+  display: none !important;
+}
+
+.app-layout.is-collapsed .sidebar-menu {
+  padding: 16px 8px;
+  align-items: center;
+}
+
+.app-layout.is-collapsed .menu-item {
+  justify-content: center;
+  padding: 12px;
+}
+
+.app-layout.is-collapsed .menu-item-active::before {
+  left: -8px;
+}
+
 /* ============ Topbar ============ */
 .topbar {
   grid-area: topbar;
@@ -530,6 +700,39 @@ function handleLogout() {
   position: sticky;
   top: 0;
   z-index: 10;
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 侧边栏收起/展开切换按钮 */
+.sidebar-toggle {
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color 0.18s ease,
+    border-color 0.18s ease,
+    background 0.18s ease;
+  font-family: inherit;
+}
+
+.sidebar-toggle:hover {
+  color: var(--accent);
+  border-color: rgba(37, 99, 235, 0.35);
+  background: var(--accent-soft);
 }
 
 .page-title {
@@ -661,6 +864,8 @@ function handleLogout() {
   grid-area: content;
   padding: 32px;
   overflow-y: auto;
+  /* 允许网格项收缩到行高以内,使内部滚动条生效 */
+  min-height: 0;
 }
 
 .changelog-modal :deep(.ant-modal-content) {
@@ -725,6 +930,11 @@ function handleLogout() {
 
 .app-layout.is-mobile .page-title {
   font-size: 16px;
+}
+
+/* 移动端侧边栏整体隐藏,收起/展开按钮无意义,一并隐藏 */
+.app-layout.is-mobile .sidebar-toggle {
+  display: none;
 }
 
 .app-layout.is-mobile .version-badge {

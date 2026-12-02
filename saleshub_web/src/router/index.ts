@@ -2,6 +2,9 @@ import { createRouter, createWebHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 
+// 功能开发中占位页:未实现的菜单项统一复用,页面标题取路由 meta.title
+const UnderConstruction = () => import('@/views/placeholder/UnderConstruction.vue');
+
 const routes: RouteRecordRaw[] = [
   {
     path: '/login',
@@ -64,6 +67,136 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
+    // 流程管理:全部为占位页
+    path: '/process',
+    component: () => import('@/layouts/DefaultLayout.vue'),
+    redirect: '/process/regulations',
+    meta: { requiresAuth: true, title: '流程管理' },
+    children: [
+      {
+        path: 'regulations',
+        name: 'RegulationList',
+        component: UnderConstruction,
+        meta: { title: '管理条例' },
+      },
+      {
+        path: 'preview',
+        name: 'ProcessPreview',
+        component: UnderConstruction,
+        meta: { title: '流程预览' },
+      },
+      {
+        path: 'experience',
+        name: 'ExperienceList',
+        component: UnderConstruction,
+        meta: { title: '经验记录' },
+      },
+    ],
+  },
+  {
+    // 市场调研:占位页
+    path: '/market-research',
+    component: () => import('@/layouts/DefaultLayout.vue'),
+    meta: { requiresAuth: true, title: '市场调研' },
+    children: [
+      {
+        path: '',
+        name: 'MarketResearch',
+        component: UnderConstruction,
+        meta: { title: '市场调研' },
+      },
+    ],
+  },
+  {
+    // 研发管理:占位页
+    path: '/rd',
+    component: () => import('@/layouts/DefaultLayout.vue'),
+    meta: { requiresAuth: true, title: '研发管理' },
+    children: [
+      {
+        path: '',
+        name: 'RdManagement',
+        component: UnderConstruction,
+        meta: { title: '研发管理' },
+      },
+    ],
+  },
+  {
+    // 营销管理:占位页
+    path: '/marketing',
+    component: () => import('@/layouts/DefaultLayout.vue'),
+    meta: { requiresAuth: true, title: '营销管理' },
+    children: [
+      {
+        path: '',
+        name: 'MarketingManagement',
+        component: UnderConstruction,
+        meta: { title: '营销管理' },
+      },
+    ],
+  },
+  {
+    // 销售管理:订单管理复用原业财管理下的销售订单页面
+    path: '/sales',
+    component: () => import('@/layouts/DefaultLayout.vue'),
+    redirect: '/sales/quote',
+    meta: { requiresAuth: true, title: '销售管理' },
+    children: [
+      {
+        path: 'quote',
+        name: 'QuoteList',
+        component: UnderConstruction,
+        meta: { title: '报价单' },
+      },
+      {
+        path: 'order',
+        name: 'SalesOrderList',
+        component: () => import('@/views/finance/SalesOrderList.vue'),
+        meta: { title: '订单管理' },
+      },
+    ],
+  },
+  {
+    // 生产管理:全部为占位页
+    path: '/production',
+    component: () => import('@/layouts/DefaultLayout.vue'),
+    redirect: '/production/making',
+    meta: { requiresAuth: true, title: '生产管理' },
+    children: [
+      {
+        path: 'making',
+        name: 'ProductionMaking',
+        component: UnderConstruction,
+        meta: { title: '生成制作' },
+      },
+      {
+        path: 'inspection',
+        name: 'ProductionInspection',
+        component: UnderConstruction,
+        meta: { title: '检验' },
+      },
+      {
+        path: 'packaging',
+        name: 'ProductionPackaging',
+        component: UnderConstruction,
+        meta: { title: '包装' },
+      },
+      {
+        path: 'making-steps',
+        name: 'ProductionMakingSteps',
+        component: UnderConstruction,
+        meta: { title: '生成步骤' },
+      },
+      {
+        path: 'inspection-steps',
+        name: 'ProductionInspectionSteps',
+        component: UnderConstruction,
+        meta: { title: '检验步骤' },
+      },
+    ],
+  },
+  {
+    // 业财管理:进项发票即原发票管理,销项发票为占位页
     path: '/finance',
     component: () => import('@/layouts/DefaultLayout.vue'),
     redirect: '/finance/invoice',
@@ -73,7 +206,7 @@ const routes: RouteRecordRaw[] = [
         path: 'invoice',
         name: 'InvoiceList',
         component: () => import('@/views/finance/InvoiceList.vue'),
-        meta: { title: '发票管理' },
+        meta: { title: '进项发票' },
       },
       {
         path: 'expense',
@@ -82,10 +215,10 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '支出费用' },
       },
       {
-        path: 'sales-order',
-        name: 'SalesOrderList',
-        component: () => import('@/views/finance/SalesOrderList.vue'),
-        meta: { title: '销售订单' },
+        path: 'sales-invoice',
+        name: 'SalesInvoiceList',
+        component: UnderConstruction,
+        meta: { title: '销项发票' },
       },
     ],
   },
@@ -106,6 +239,59 @@ const routes: RouteRecordRaw[] = [
         name: 'TodoTypeList',
         component: () => import('@/views/todo/TodoTypeList.vue'),
         meta: { title: '待办类型' },
+      },
+    ],
+  },
+  {
+    // 合同管理:全部为占位页
+    path: '/contract',
+    component: () => import('@/layouts/DefaultLayout.vue'),
+    redirect: '/contract/income',
+    meta: { requiresAuth: true, title: '合同管理' },
+    children: [
+      {
+        path: 'income',
+        name: 'IncomeContractList',
+        component: UnderConstruction,
+        meta: { title: '收入合同' },
+      },
+      {
+        path: 'expense',
+        name: 'ExpenseContractList',
+        component: UnderConstruction,
+        meta: { title: '支出合同' },
+      },
+      {
+        path: 'labor',
+        name: 'LaborContractList',
+        component: UnderConstruction,
+        meta: { title: '人力合同' },
+      },
+      {
+        path: 'asset',
+        name: 'AssetContractList',
+        component: UnderConstruction,
+        meta: { title: '资产合同' },
+      },
+      {
+        path: 'other',
+        name: 'OtherContractList',
+        component: UnderConstruction,
+        meta: { title: '其他合同' },
+      },
+    ],
+  },
+  {
+    // 售后管理:占位页
+    path: '/after-sales',
+    component: () => import('@/layouts/DefaultLayout.vue'),
+    meta: { requiresAuth: true, title: '售后管理' },
+    children: [
+      {
+        path: '',
+        name: 'AfterSales',
+        component: UnderConstruction,
+        meta: { title: '售后管理' },
       },
     ],
   },
