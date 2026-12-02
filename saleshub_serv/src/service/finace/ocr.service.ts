@@ -279,10 +279,10 @@ export class InvoiceOcrService {
                             // 单文件结果中的 relation_id 已上提为条目字段,不重复下发
                             datas: ocrResult.datas
                                 ? {
-                                    invoices: ocrResult.datas.invoices,
-                                    existed: ocrResult.datas.existed,
-                                    failed: ocrResult.datas.failed,
-                                }
+                                      invoices: ocrResult.datas.invoices,
+                                      existed: ocrResult.datas.existed,
+                                      failed: ocrResult.datas.failed,
+                                  }
                                 : undefined,
                         } satisfies InvoiceFileResult;
                     } catch (error) {
@@ -367,7 +367,9 @@ export class InvoiceOcrService {
                     where: { invoice_number: invoice.invoice_number },
                 });
                 if (winner) {
-                    this.logger.info('发票入库冲突,回查已有记录:', { invoice_number: invoice.invoice_number });
+                    this.logger.info('发票入库冲突,回查已有记录:', {
+                        invoice_number: invoice.invoice_number,
+                    });
                     return toSaveItem(winner, true);
                 }
             }

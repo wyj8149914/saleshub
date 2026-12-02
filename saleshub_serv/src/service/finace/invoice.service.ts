@@ -419,7 +419,8 @@ export class InvoiceService {
             this.logger.error('发票报税操作失败:', error);
             await recordOperation({
                 operationType: 'INVOICE',
-                operationCode: dto.is_tax_filed === 2 ? 'tax_file_invoice' : 'cancel_tax_file_invoice',
+                operationCode:
+                    dto.is_tax_filed === 2 ? 'tax_file_invoice' : 'cancel_tax_file_invoice',
                 operationDesc: '批量报税操作失败',
                 operationResult: 2,
                 errorMsg: (error as Error).message,

@@ -487,7 +487,10 @@ export class SalesOrderService {
                     received_amount: order.received_amount,
                     pay_status: order.pay_status,
                 }),
-                newValue: JSON.stringify({ received_amount: newReceivedStr, pay_status: payStatus }),
+                newValue: JSON.stringify({
+                    received_amount: newReceivedStr,
+                    pay_status: payStatus,
+                }),
             });
             return {
                 result: 0,
