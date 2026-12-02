@@ -333,3 +333,13 @@ tmp
 3. **提交消息语言**:
     - 使用中文编写提交消息
     - 技术术语可以保留英文(如: JWT, TypeORM, API等)
+
+## Agent skills
+
+### Issue tracker
+
+Issue 与 spec 以 markdown 文件形式存放在本仓库 `.scratch/<feature-slug>/` 目录下。详见 `docs/agents/issue-tracker.md`。
+
+### Domain docs
+
+单上下文（single-context）布局：根目录 `GLOSSARY.md` + `docs/adr/`。详见 `docs/agents/domain.md`。
