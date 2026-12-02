@@ -105,6 +105,23 @@ router.post(
 );
 
 /**
+ * POST /unbindInvoice
+ * 支出费用单解绑发票:清除费用单的 invoice_id 关联,发票本身不变动,
+ * 释放后可被其他费用单绑定;仅类型1-有发票采购费用单可解绑
+ * Body: expense_id-费用单ID(必填)
+ */
+router.post(
+    '/unbindInvoice',
+    validationMiddleware(ExpenseIdDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = req.body as ExpenseIdDto;
+        const result = await expenseService.unbindInvoice(dto);
+        res.locals.datas = result;
+        next();
+    })
+);
+
+/**
  * POST /delete
  * 删除支出费用单(软删除):费用单作废,采购明细行同步停用,关联发票自动释放可再绑定
  * Body: expense_id-费用单ID(必填)

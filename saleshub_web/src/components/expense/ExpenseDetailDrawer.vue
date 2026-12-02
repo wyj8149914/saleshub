@@ -11,7 +11,7 @@
             </a-tag>
           </a-descriptions-item>
           <a-descriptions-item label="费用名称">{{ detail.expense_title || '-' }}</a-descriptions-item>
-          <a-descriptions-item label="支出金额">
+          <a-descriptions-item label="支出总额">
             <span class="amount-text">¥{{ detail.amount }}</span>
           </a-descriptions-item>
           <a-descriptions-item label="支出日期">{{ formatDatePart(detail.expense_date) }}</a-descriptions-item>
@@ -34,12 +34,23 @@
         <!-- 关联发票摘要 -->
         <a-descriptions
           v-if="detail.expense_type === ExpenseType.WITH_INVOICE"
-          title="关联发票"
           :column="2"
           size="small"
           bordered
           class="section-gap"
         >
+          <template #title>
+            <div class="invoice-title-row">
+              <span>关联发票</span>
+              <a-popconfirm
+                v-if="detail.invoice_id"
+                title="确定解绑该发票吗?解绑后发票可被其他费用单绑定"
+                @confirm="handleUnbind"
+              >
+                <a-button size="small" :loading="unbinding">解绑发票</a-button>
+              </a-popconfirm>
+            </div>
+          </template>
           <a-descriptions-item label="发票号码">{{ detail.invoice_number || '未关联' }}</a-descriptions-item>
           <a-descriptions-item label="发票类型">{{ detail.sub_type_desc || '-' }}</a-descriptions-item>
           <a-descriptions-item label="开票日期">{{ formatDatePart(detail.invoice_date) }}</a-descriptions-item>
@@ -113,6 +124,7 @@
  * 展示费用单全部业务字段、采购明细行(零件/规格名称由库存数据映射)与关联发票摘要(含原文件预览)
  */
 import { computed, ref, watch } from 'vue';
+import { message } from 'ant-design-vue';
 import { expenseApi } from '@/api/expense';
 import { inventoryApi } from '@/api/inventory';
 import {
@@ -134,6 +146,8 @@ interface Props {
 
 interface Emits {
   (e: 'update:open', value: boolean): void;
+  /** 解绑发票成功后通知父级刷新列表 */
+  (e: 'success'): void;
 }
 
 const props = defineProps<Props>();
@@ -179,7 +193,7 @@ const rowAmount = (record: ExpenseDetailItem): string => {
 const itemsTotal = computed(() => {
   const total = (detail.value?.items || []).reduce(
     (sum, item) => sum + (item.price === null ? 0 : item.quantity * Number(item.price)),
-    0
+    0,
   );
   return (Math.round(total * 100) / 100).toFixed(2);
 });
@@ -221,6 +235,23 @@ const loadDetail = async () => {
   }
 };
 
+/** 解绑发票:清除费用单的发票关联,成功后刷新详情并通知列表刷新 */
+const unbinding = ref(false);
+const handleUnbind = async () => {
+  if (!detail.value) return;
+  unbinding.value = true;
+  try {
+    const res = await expenseApi.unbindInvoice(detail.value.expense_id);
+    if (res.result === 0) {
+      message.success('解绑成功');
+      await loadDetail();
+      emit('success');
+    }
+  } finally {
+    unbinding.value = false;
+  }
+};
+
 watch(
   () => [props.open, props.expenseId],
   ([open]) => {
@@ -250,5 +281,12 @@ watch(
 
 .invoice-preview {
   border-radius: 4px;
+}
+
+/* 关联发票标题行:标题与解绑按钮两端对齐 */
+.invoice-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 </style>

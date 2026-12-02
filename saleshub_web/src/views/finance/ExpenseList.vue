@@ -151,6 +151,16 @@
               >
                 {{ record.invoice_id ? '换绑发票' : '关联发票' }}
               </a-button>
+              <!-- 解绑发票:已关联发票时展示,解绑后发票可被其他费用单绑定 -->
+              <a-popconfirm
+                v-if="record.expense_type === ExpenseType.WITH_INVOICE && record.invoice_id"
+                title="确定解绑该发票吗？解绑后发票可被其他费用单绑定"
+                ok-text="解绑"
+                cancel-text="取消"
+                @confirm="handleUnbind(record)"
+              >
+                <a-button type="link" size="small">解绑发票</a-button>
+              </a-popconfirm>
               <!-- 删除:行内二次确认;作废后关联发票自动释放 -->
               <a-popconfirm
                 title="确定要删除此费用单吗？"
@@ -171,7 +181,7 @@
     <ExpenseFormModal v-model:open="formOpen" :expense="formTarget" @success="loadList" />
 
     <!-- 详情抽屉 -->
-    <ExpenseDetailDrawer v-model:open="detailOpen" :expense-id="detailId" />
+    <ExpenseDetailDrawer v-model:open="detailOpen" :expense-id="detailId" @success="loadList" />
 
     <!-- 关联/换绑发票弹窗 -->
     <ExpenseBindInvoiceModal v-model:open="bindOpen" :expense="bindTarget" @success="loadList" />
@@ -212,13 +222,13 @@ const columns = [
   { title: '发票号码', key: 'invoice_number', width: 190 },
   { title: '渠道', key: 'channel', width: 80 },
   { title: '电商订单号', key: 'order_no', width: 130, ellipsis: true },
-  { title: '支出金额', dataIndex: 'amount', key: 'amount', width: 110, align: 'right' as const },
+  { title: '支出总额', dataIndex: 'amount', key: 'amount', width: 110, align: 'right' as const },
   { title: '支出日期', key: 'expense_date', width: 110 },
   { title: '支出分类', key: 'category', width: 110 },
   { title: '收款方', key: 'payee', width: 140, ellipsis: true },
   { title: '付款方式', key: 'payment_method', width: 100 },
   { title: '备注', key: 'remark', ellipsis: true },
-  { title: '操作', key: 'action', width: 300, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 360, fixed: 'right' as const },
 ];
 
 // ============ 列表状态 ============
@@ -377,6 +387,17 @@ const handleDelete = async (record: Expense) => {
     if (records.value.length === 1 && pageIndex.value > 1) {
       pageIndex.value -= 1;
     }
+    loadList();
+  } catch {
+    // 错误已由全局拦截器提示
+  }
+};
+
+/** 解绑发票:清除费用单的发票关联,成功后刷新列表 */
+const handleUnbind = async (record: Expense) => {
+  try {
+    await expenseApi.unbindInvoice(record.expense_id);
+    message.success('解绑成功');
     loadList();
   } catch {
     // 错误已由全局拦截器提示

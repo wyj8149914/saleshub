@@ -28,9 +28,10 @@ export enum ExpenseStockInStatus {
 export const EXPENSE_CHANNEL_LABELS: Record<number, string> = {
   1: '淘宝',
   2: '京东',
-  3: '拼多多',
-  4: '抖音',
-  5: '线下',
+  3: '1688',
+  4: '拼多多',
+  5: '抖音',
+  6: '线下',
   99: '其他',
 };
 
@@ -47,11 +48,12 @@ export const EXPENSE_CATEGORY_LABELS: Record<number, string> = {
 
 /** 付款方式中文标签 */
 export const EXPENSE_PAYMENT_METHOD_LABELS: Record<number, string> = {
-  1: '现金',
-  2: '微信',
-  3: '支付宝',
-  4: '银行转账',
-  5: '其他',
+  1: '借款代付',
+  2: '对公转账',
+  3: '个人代付',
+  4: '微信',
+  5: '支付宝',
+  99: '其他',
 };
 
 // ============ 请求类型 ============

@@ -10,9 +10,12 @@ import { Request, Response, NextFunction } from 'express';
 import { JwtUtil } from '../utils/jwt.util';
 import { appConfig } from '../config/env.config';
 import { setRequestHttpMeta, setUserId } from '../context/requestContext';
+import { getClientIp } from '../utils/util';
 
 export async function jwtValidator(req: Request, res: Response, next: NextFunction): Promise<void> {
-    const ip = getClientIP(req);
+    // 与登录日志统一取真实客户端IP(优先X-Forwarded-For),去掉IPv6映射前缀
+    const rawIp = getClientIp(req);
+    const ip = rawIp.startsWith('::ffff:') ? rawIp.slice(7) : rawIp;
     res.locals.ipAddress = ip;
     setRequestHttpMeta({
         ipAddress: ip,
@@ -40,24 +43,4 @@ export async function jwtValidator(req: Request, res: Response, next: NextFuncti
     } catch (error) {
         next(error);
     }
-}
-
-function getClientIP(req: Request) {
-    // 优先级顺序
-    let ip = // 1. 标准 Express 属性
-        req.ip ||
-        // 2. 代理链 IP 列表的第一个 IP
-        (req.ips?.length > 0 && req.ips[0]) ||
-        // 3. X-Forwarded-For 的第一个 IP
-        req.headers['x-forwarded-for']?.toString().split(',')[0]?.trim() ||
-        // 4. 直接连接 IP
-        req.socket?.remoteAddress ||
-        // 5. 旧版 connection 对象
-        req.connection?.remoteAddress ||
-        'unknown';
-
-    if (ip.startsWith('::ffff:')) {
-        ip = ip.slice(7);
-    }
-    return ip;
 }
