@@ -6,6 +6,7 @@ import { LogData } from '../../interface/log.interface';
 import { AppDataSource } from '../../config/database.config';
 import { getRequestContext, getRequestMeta } from '../../context/requestContext';
 import { getLogger } from '../../utils/logger.util';
+import { checkAdmin } from '../common';
 
 const logger = getLogger('LOG_SERV');
 const MAX_VALUE_LEN = 8000;
@@ -92,20 +93,8 @@ async function resolveOperator(userId: string): Promise<{ name: string; role: st
     return operator;
 }
 
-/** 校验查询者是否为管理员,非管理员返回错误信息,管理员返回null */
-async function checkAdmin(requesterId: string): Promise<string | null> {
-    const user = await AppDataSource.getRepository(User).findOne({
-        where: { user_id: requesterId },
-        select: ['role'],
-    });
-    if (!user) {
-        return '用户不存在';
-    }
-    if (user.role !== 'admin') {
-        return '无权限访问操作日志';
-    }
-    return null;
-}
+/** 非管理员查询操作日志的拒绝文案 */
+const LOG_ADMIN_DENY_MSG = '无权限访问操作日志';
 
 export class OperationLogService {
     private logRepository = AppDataSource.getRepository(OperationLog);
@@ -121,7 +110,7 @@ export class OperationLogService {
      */
     async list(dto: QueryOperationLogListDto): Promise<OperationLogListResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, LOG_ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }
@@ -214,7 +203,7 @@ export class OperationLogService {
      */
     async detail(dto: QueryOperationLogDetailDto): Promise<OperationLogDetailResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, LOG_ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }

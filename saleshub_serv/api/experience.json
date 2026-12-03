@@ -1,0 +1,263 @@
+{
+    "/saleshub/experience/create": {
+        "method": "POST",
+        "summary": "新建经验记录",
+        "description": "新建一条经验记录，所有人可操作。分类必须是正常状态的经验分类（category_type=2），否则 result=1、msg 为「经验分类不存在或已停用」或「所选分类不是经验分类,请选择经验分类」。记录人取 user_id（当前登录用户），记录时间取创建时间。图片先通过文件上传接口获取 relation_id 再传入。参数校验失败时 result=1，msg 为具体校验提示。",
+        "request_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "user_id": {
+                    "type": "string",
+                    "description": "记录人用户 ID（当前登录用户）"
+                },
+                "category_id": {
+                    "type": "string",
+                    "description": "经验分类 ID（必填，须为 category_type=2 的正常状态分类）"
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "描述信息（必填）"
+                },
+                "image_id": {
+                    "type": "string",
+                    "description": "现场图片 relation_id（单张，可选；先通过文件上传接口获取）"
+                }
+            },
+            "required": [
+                "user_id",
+                "category_id",
+                "description"
+            ]
+        },
+        "example_request": {
+            "user_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3f",
+            "category_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3a",
+            "description": "装配前须确认扭矩，避免滑丝",
+            "image_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3c"
+        },
+        "response_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "number",
+                    "description": "结果码：0-创建成功，1-分类不存在、分类类型不符、参数校验失败或写入失败"
+                },
+                "msg": {
+                    "type": "string",
+                    "description": "提示信息，如「创建成功」「经验分类不存在或已停用」「新建失败」"
+                },
+                "datas": {
+                    "type": "object",
+                    "description": "新建结果。失败时无此字段",
+                    "properties": {
+                        "experience_id": {
+                            "type": "string",
+                            "description": "经验记录主键 UUID（无连字符，32 位）"
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/saleshub/experience/update": {
+        "method": "POST",
+        "summary": "修改经验记录",
+        "description": "修改经验记录的分类、描述或图片，所有人可操作，仅正常状态记录可修改。业务字段可选，仅更新传入字段；image_id 传入空串表示清空图片；更换分类时校验目标分类为正常状态经验分类。记录人与记录时间不变（记录人始终为创建人）。",
+        "request_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "user_id": {
+                    "type": "string",
+                    "description": "操作人用户 ID"
+                },
+                "experience_id": {
+                    "type": "string",
+                    "description": "经验记录 ID"
+                },
+                "category_id": {
+                    "type": "string",
+                    "description": "经验分类 ID（可选，须为 category_type=2 的正常状态分类）"
+                },
+                "description": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "描述信息（可选）"
+                },
+                "image_id": {
+                    "type": "string",
+                    "description": "现场图片 relation_id（单张，可选，空串表示清空）"
+                }
+            },
+            "required": [
+                "user_id",
+                "experience_id"
+            ]
+        },
+        "example_request": {
+            "user_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3f",
+            "experience_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3b",
+            "description": "装配前须确认扭矩并复查垫片"
+        },
+        "response_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "number",
+                    "description": "结果码：0-成功，1-记录不存在、分类不存在、分类类型不符或失败"
+                },
+                "msg": {
+                    "type": "string",
+                    "description": "提示信息，如「success」「经验记录不存在或已停用」「经验分类不存在或已停用」「修改失败」"
+                }
+            }
+        }
+    },
+    "/saleshub/experience/delete": {
+        "method": "POST",
+        "summary": "删除经验记录（软删除）",
+        "description": "删除经验记录，status 置为 2，列表不再展示。所有人可操作。",
+        "request_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "user_id": {
+                    "type": "string",
+                    "description": "操作人用户 ID"
+                },
+                "experience_id": {
+                    "type": "string",
+                    "description": "经验记录 ID"
+                }
+            },
+            "required": [
+                "user_id",
+                "experience_id"
+            ]
+        },
+        "example_request": {
+            "user_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3f",
+            "experience_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3b"
+        },
+        "response_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "number",
+                    "description": "结果码：0-成功，1-记录不存在或失败"
+                },
+                "msg": {
+                    "type": "string",
+                    "description": "提示信息，如「success」「经验记录不存在或已停用」「删除失败」"
+                }
+            }
+        }
+    },
+    "/saleshub/experience/list": {
+        "method": "GET",
+        "summary": "经验记录列表",
+        "description": "分页查询经验记录列表，只查正常状态，按创建时间（记录时间）降序。支持分类筛选与描述关键字模糊搜索。返回条目含分类名称、图片预览 URL 与记录人姓名。",
+        "request_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "pageIndex": {
+                    "type": "number",
+                    "description": "分页索引，从 1 开始（Query 参数，必填）"
+                },
+                "pageSize": {
+                    "type": "number",
+                    "description": "分页大小（Query 参数，必填）"
+                },
+                "category_id": {
+                    "type": "string",
+                    "description": "经验分类 ID（Query 参数，可选）"
+                },
+                "keyword": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "description": "关键字，对描述信息模糊匹配（Query 参数，可选）"
+                }
+            },
+            "required": [
+                "pageIndex",
+                "pageSize"
+            ]
+        },
+        "example_request": {
+            "pageIndex": 1,
+            "pageSize": 10,
+            "keyword": "扭矩"
+        },
+        "response_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "number",
+                    "description": "结果码：0-成功，1-查询失败"
+                },
+                "msg": {
+                    "type": "string",
+                    "description": "提示信息"
+                },
+                "datas": {
+                    "type": "object",
+                    "description": "分页数据",
+                    "properties": {
+                        "total": {
+                            "type": "number",
+                            "description": "总条数"
+                        },
+                        "items": {
+                            "type": "array",
+                            "description": "经验记录列表，按记录时间降序",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "experience_id": {
+                                        "type": "string",
+                                        "description": "经验记录 ID"
+                                    },
+                                    "category_id": {
+                                        "type": "string",
+                                        "description": "经验分类 ID"
+                                    },
+                                    "category_name": {
+                                        "type": "string",
+                                        "description": "分类名称，分类已删除时为 null"
+                                    },
+                                    "description": {
+                                        "type": "string",
+                                        "description": "描述信息"
+                                    },
+                                    "image_id": {
+                                        "type": "string",
+                                        "description": "现场图片 relation_id（单张），可为 null；编辑回填用"
+                                    },
+                                    "image_url": {
+                                        "type": "string",
+                                        "description": "图片预览 URL，文件缺失或无图时为空串"
+                                    },
+                                    "recorder": {
+                                        "type": "string",
+                                        "description": "记录人姓名，用户不存在时为 null"
+                                    },
+                                    "create_time": {
+                                        "type": "string",
+                                        "description": "记录时间（创建时间），格式 YYYY-MM-DD HH:mm:ss"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

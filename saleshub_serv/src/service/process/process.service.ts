@@ -3,25 +3,21 @@ import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
 import { generateFileUrl } from '../../config/minio.config';
 import { MinioFile } from '../../entity/file.entity';
-import { User } from '../../entity/user.entity';
 import { Process, ProcessCategory, ProcessNode } from '../../entity/process.entity';
 import {
-    CreateProcessCategoryDto,
     CreateProcessDto,
     CreateProcessNodeDto,
-    ListProcessCategoryDto,
     ListProcessDto,
     MoveProcessNodeDto,
     NODE_MOVE_UP,
-    ProcessCategoryIdDto,
     ProcessDetailDto,
     ProcessIdDto,
     ProcessNodeIdDto,
-    UpdateProcessCategoryDto,
     UpdateProcessDto,
     UpdateProcessNodeDto,
 } from '../../dto/process.dto';
 import { getLogger } from '../../utils/logger.util';
+import { checkAdmin, resolveIncludeStopped } from '../common';
 import { recordOperation } from '../log';
 
 // ============ 常量 ============
@@ -31,72 +27,10 @@ const STATUS_NORMAL = 1;
 /** 停用状态(软删除) */
 const STATUS_STOPPED = 2;
 
-/**
- * 校验操作者是否为管理员,非管理员返回错误信息,管理员返回null
- * 沿用操作日志服务的权限校验模式(按请求者ID查角色,不抛异常)
- *
- * @param requesterId 操作者用户ID
- */
-async function checkAdmin(requesterId: string): Promise<string | null> {
-    const user = await AppDataSource.getRepository(User).findOne({
-        where: { user_id: requesterId },
-        select: ['role'],
-    });
-    if (!user) {
-        return '用户不存在';
-    }
-    if (user.role !== 'admin') {
-        return '无权限操作,仅管理员可维护流程资料';
-    }
-    return null;
-}
-
-/**
- * 解析"是否包含已停用"标记
- * 仅管理员生效;普通用户传入时静默忽略,仍只查正常状态
- *
- * @returns true-包含停用数据
- */
-async function resolveIncludeStopped(
-    userId: string | undefined,
-    includeStopped?: number
-): Promise<boolean> {
-    if (includeStopped !== 1 || !userId) {
-        return false;
-    }
-    const denyMsg = await checkAdmin(userId);
-    return !denyMsg;
-}
+/** 非管理员操作流程资料的拒绝文案 */
+const ADMIN_DENY_MSG = '无权限操作,仅管理员可维护流程资料';
 
 // ============ 响应结构定义 ============
-
-/** 分类列表条目 */
-interface CategoryListItem {
-    category_id: string;
-    category_name: string;
-    status: number;
-    create_time: string;
-}
-
-/** 分类列表响应 */
-interface CategoryListResult {
-    result: number;
-    msg: string;
-    datas?: { items: CategoryListItem[] };
-}
-
-/** 分类创建响应 */
-interface CategoryCreateResult {
-    result: number;
-    msg: string;
-    datas?: { category_id: string };
-}
-
-/** 分类操作类响应(修改/删除) */
-interface CategoryOpResult {
-    result: number;
-    msg: string;
-}
 
 /** 流程列表条目 */
 interface ProcessListItem {
@@ -165,283 +99,6 @@ interface NodeCreateResult {
 
 // ============ 服务实现 ============
 
-export class ProcessCategoryService {
-    private categoryRepository = AppDataSource.getRepository(ProcessCategory);
-    private processRepository = AppDataSource.getRepository(Process);
-    private logger = getLogger('PROCESS_SERV');
-
-    /**
-     * 新建流程分类(POST /process/category/create)
-     * - 仅管理员可操作
-     * - 分类名在正常状态范围内唯一,重名返回错误
-     *
-     * @param dto 新建参数
-     */
-    async create(dto: CreateProcessCategoryDto): Promise<CategoryCreateResult> {
-        try {
-            const denyMsg = await checkAdmin(dto.user_id);
-            if (denyMsg) {
-                return { result: 1, msg: denyMsg };
-            }
-
-            const dup = await this.categoryRepository.findOne({
-                where: { category_name: dto.category_name, status: STATUS_NORMAL },
-            });
-            if (dup) {
-                return { result: 1, msg: '分类名称已存在' };
-            }
-
-            const now = new Date();
-            const categoryId = v7().replace(/-/g, '');
-            await this.categoryRepository.save(
-                this.categoryRepository.create({
-                    category_id: categoryId,
-                    category_name: dto.category_name,
-                    user_id: dto.user_id,
-                    status: STATUS_NORMAL,
-                    create_time: now,
-                    update_time: now,
-                })
-            );
-            this.logger.info('流程分类新建完成:', {
-                category_id: categoryId,
-                category_name: dto.category_name,
-            });
-
-            await recordOperation({
-                operationType: 'PROCESS',
-                operationCode: 'create_process_category',
-                operationDesc: `新建流程分类「${dto.category_name}」`,
-                operatorId: dto.user_id,
-                targetType: 'process_category',
-                targetId: categoryId,
-                targetName: dto.category_name,
-            });
-            return { result: 0, msg: '创建成功', datas: { category_id: categoryId } };
-        } catch (error) {
-            this.logger.error('流程分类新建失败:', error);
-            await recordOperation({
-                operationType: 'PROCESS',
-                operationCode: 'create_process_category',
-                operationDesc: '新建流程分类失败',
-                operationResult: 2,
-                errorMsg: (error as Error).message,
-                operatorId: dto.user_id,
-                targetName: dto.category_name,
-            });
-            return { result: 1, msg: '新建失败' };
-        }
-    }
-
-    /**
-     * 修改流程分类(POST /process/category/update)
-     * - 仅管理员可操作;仅正常状态分类可修改
-     * - 改名后与自身之外的其他正常分类重名时返回错误
-     *
-     * @param dto 修改参数
-     */
-    async update(dto: UpdateProcessCategoryDto): Promise<CategoryOpResult> {
-        try {
-            const denyMsg = await checkAdmin(dto.user_id);
-            if (denyMsg) {
-                return { result: 1, msg: denyMsg };
-            }
-
-            const category = await this.categoryRepository.findOne({
-                where: { category_id: dto.category_id, status: STATUS_NORMAL },
-            });
-            if (!category) {
-                return { result: 1, msg: '流程分类不存在或已停用' };
-            }
-
-            const dup = await this.categoryRepository.findOne({
-                where: { category_name: dto.category_name, status: STATUS_NORMAL },
-            });
-            if (dup && dup.category_id !== dto.category_id) {
-                return { result: 1, msg: '分类名称已存在' };
-            }
-
-            await this.categoryRepository.update(
-                { category_id: dto.category_id },
-                { category_name: dto.category_name, update_time: new Date() }
-            );
-            this.logger.info('流程分类修改完成:', {
-                category_id: dto.category_id,
-                category_name: dto.category_name,
-            });
-
-            await recordOperation({
-                operationType: 'PROCESS',
-                operationCode: 'update_process_category',
-                operationDesc: `修改流程分类「${category.category_name}」为「${dto.category_name}」`,
-                operatorId: dto.user_id,
-                targetType: 'process_category',
-                targetId: dto.category_id,
-                targetName: dto.category_name,
-                oldValue: JSON.stringify({ category_name: category.category_name }),
-                newValue: JSON.stringify({ category_name: dto.category_name }),
-            });
-            return { result: 0, msg: 'success' };
-        } catch (error) {
-            this.logger.error('流程分类修改失败:', error);
-            await recordOperation({
-                operationType: 'PROCESS',
-                operationCode: 'update_process_category',
-                operationDesc: '修改流程分类失败',
-                operationResult: 2,
-                errorMsg: (error as Error).message,
-                operatorId: dto.user_id,
-                targetId: dto.category_id,
-            });
-            return { result: 1, msg: '修改失败' };
-        }
-    }
-
-    /**
-     * 停用流程分类(POST /process/category/delete,软删除)
-     * - 仅管理员可操作
-     * - 分类下存在正常状态流程时阻止停用,避免流程失去归属
-     *
-     * @param dto 分类ID与操作人
-     */
-    async delete(dto: ProcessCategoryIdDto): Promise<CategoryOpResult> {
-        try {
-            const denyMsg = await checkAdmin(dto.user_id);
-            if (denyMsg) {
-                return { result: 1, msg: denyMsg };
-            }
-
-            const category = await this.categoryRepository.findOne({
-                where: { category_id: dto.category_id, status: STATUS_NORMAL },
-            });
-            if (!category) {
-                return { result: 1, msg: '流程分类不存在或已停用' };
-            }
-
-            const usingProcess = await this.processRepository.findOne({
-                where: { category_id: dto.category_id, status: STATUS_NORMAL },
-            });
-            if (usingProcess) {
-                return { result: 1, msg: '该分类下存在正常状态的流程,无法停用' };
-            }
-
-            await this.categoryRepository.update(
-                { category_id: dto.category_id },
-                { status: STATUS_STOPPED, update_time: new Date() }
-            );
-            this.logger.info('流程分类停用完成:', { category_id: dto.category_id });
-
-            await recordOperation({
-                operationType: 'PROCESS',
-                operationCode: 'delete_process_category',
-                operationDesc: `停用流程分类「${category.category_name}」`,
-                operatorId: dto.user_id,
-                targetType: 'process_category',
-                targetId: dto.category_id,
-                targetName: category.category_name,
-            });
-            return { result: 0, msg: 'success' };
-        } catch (error) {
-            this.logger.error('流程分类停用失败:', error);
-            await recordOperation({
-                operationType: 'PROCESS',
-                operationCode: 'delete_process_category',
-                operationDesc: '停用流程分类失败',
-                operationResult: 2,
-                errorMsg: (error as Error).message,
-                operatorId: dto.user_id,
-                targetId: dto.category_id,
-            });
-            return { result: 1, msg: '删除失败' };
-        }
-    }
-
-    /**
-     * 恢复已停用的流程分类(POST /process/category/restore)
-     * - 仅管理员可操作
-     * - 已是正常状态时幂等成功,不重复更新
-     *
-     * @param dto 分类ID与操作人
-     */
-    async restore(dto: ProcessCategoryIdDto): Promise<CategoryOpResult> {
-        try {
-            const denyMsg = await checkAdmin(dto.user_id);
-            if (denyMsg) {
-                return { result: 1, msg: denyMsg };
-            }
-
-            const category = await this.categoryRepository.findOne({
-                where: { category_id: dto.category_id },
-            });
-            if (!category) {
-                return { result: 1, msg: '流程分类不存在' };
-            }
-            if (category.status === STATUS_NORMAL) {
-                return { result: 0, msg: 'success' };
-            }
-
-            await this.categoryRepository.update(
-                { category_id: dto.category_id },
-                { status: STATUS_NORMAL, update_time: new Date() }
-            );
-            this.logger.info('流程分类恢复完成:', { category_id: dto.category_id });
-
-            await recordOperation({
-                operationType: 'PROCESS',
-                operationCode: 'restore_process_category',
-                operationDesc: `恢复流程分类「${category.category_name}」`,
-                operatorId: dto.user_id,
-                targetType: 'process_category',
-                targetId: dto.category_id,
-                targetName: category.category_name,
-            });
-            return { result: 0, msg: 'success' };
-        } catch (error) {
-            this.logger.error('流程分类恢复失败:', error);
-            await recordOperation({
-                operationType: 'PROCESS',
-                operationCode: 'restore_process_category',
-                operationDesc: '恢复流程分类失败',
-                operationResult: 2,
-                errorMsg: (error as Error).message,
-                operatorId: dto.user_id,
-                targetId: dto.category_id,
-            });
-            return { result: 1, msg: '恢复失败' };
-        }
-    }
-
-    /**
-     * 查询流程分类列表(GET /process/category/list)
-     * - 不分页(分类数量少),按创建时间降序
-     * - 默认只返回正常状态;管理员传 include_stopped=1 时返回含停用的全部分类
-     * - 普通用户传 include_stopped 静默忽略,仍只返回正常状态
-     *
-     * @param dto 查询参数
-     */
-    async list(dto: ListProcessCategoryDto): Promise<CategoryListResult> {
-        try {
-            const includeStopped = await resolveIncludeStopped(dto.user_id, dto.include_stopped);
-
-            const categories = await this.categoryRepository.find({
-                where: includeStopped ? {} : { status: STATUS_NORMAL },
-                order: { create_time: 'DESC' },
-            });
-
-            const items: CategoryListItem[] = categories.map((category) => ({
-                category_id: category.category_id,
-                category_name: category.category_name,
-                status: category.status,
-                create_time: category.create_time.toISOString().replace('T', ' ').slice(0, 19),
-            }));
-            return { result: 0, msg: 'success', datas: { items } };
-        } catch (error) {
-            this.logger.error('查询流程分类列表失败:', error);
-            return { result: 1, msg: '查询失败' };
-        }
-    }
-}
-
 export class ProcessService {
     private processRepository = AppDataSource.getRepository(Process);
     private categoryRepository = AppDataSource.getRepository(ProcessCategory);
@@ -457,7 +114,7 @@ export class ProcessService {
      */
     async create(dto: CreateProcessDto): Promise<ProcessCreateResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }
@@ -521,7 +178,7 @@ export class ProcessService {
      */
     async update(dto: UpdateProcessDto): Promise<ProcessOpResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }
@@ -594,7 +251,7 @@ export class ProcessService {
      */
     async delete(dto: ProcessIdDto): Promise<ProcessOpResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }
@@ -646,7 +303,7 @@ export class ProcessService {
      */
     async restore(dto: ProcessIdDto): Promise<ProcessOpResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }
@@ -819,7 +476,7 @@ export class ProcessService {
      */
     async createNode(dto: CreateProcessNodeDto): Promise<NodeCreateResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }
@@ -894,7 +551,7 @@ export class ProcessService {
      */
     async updateNode(dto: UpdateProcessNodeDto): Promise<ProcessOpResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }
@@ -963,7 +620,7 @@ export class ProcessService {
      */
     async deleteNode(dto: ProcessNodeIdDto): Promise<ProcessOpResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }
@@ -1015,7 +672,7 @@ export class ProcessService {
      */
     async moveNode(dto: MoveProcessNodeDto): Promise<ProcessOpResult> {
         try {
-            const denyMsg = await checkAdmin(dto.user_id);
+            const denyMsg = await checkAdmin(dto.user_id, ADMIN_DENY_MSG);
             if (denyMsg) {
                 return { result: 1, msg: denyMsg };
             }

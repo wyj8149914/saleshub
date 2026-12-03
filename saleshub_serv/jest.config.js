@@ -1,6 +1,8 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
+  // 装饰器元数据依赖,须在所有测试模块加载前引入(生产入口 server.ts 已引入)
+  setupFiles: ['reflect-metadata'],
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.ts', '**/?(*.)+(spec|test).ts'],
   transform: {

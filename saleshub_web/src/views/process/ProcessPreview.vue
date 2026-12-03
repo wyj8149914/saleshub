@@ -116,6 +116,7 @@ import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined, AppstoreOutlined } from '@ant-design/icons-vue';
 import { processApi, processCategoryApi } from '@/api/process';
+import { CATEGORY_TYPE_PROCESS } from '@/constants/category';
 import { useAuthStore } from '@/stores/auth';
 import type { ProcessCategory, ProcessListItem } from '@/types/process';
 import ProcessFormModal from '@/components/process/ProcessFormModal.vue';
@@ -127,7 +128,8 @@ const authStore = useAuthStore();
 const isAdmin = computed(() => authStore.isAdmin);
 
 const columns = [
-  { title: '分类', dataIndex: 'category_name', key: 'category_name', width: 140 },
+  // fixed left 列须从第 0 列开始连续(antd 校验),分类与流程名称一同固定
+  { title: '分类', dataIndex: 'category_name', key: 'category_name', width: 140, fixed: 'left' as const },
   {
     title: '流程名称',
     dataIndex: 'process_name',
@@ -152,10 +154,10 @@ const categoryTabKey = computed<string>({
   },
 });
 
-/** 加载分类下拉选项(只取正常状态,列表筛选与新建流程共用) */
+/** 加载分类下拉选项(只取正常状态的流程分类,列表筛选与新建流程共用) */
 const loadCategories = async () => {
   try {
-    const res = await processCategoryApi.list();
+    const res = await processCategoryApi.list({ category_type: CATEGORY_TYPE_PROCESS });
     categories.value = res.datas.items || [];
   } catch {
     // 错误已由全局拦截器提示

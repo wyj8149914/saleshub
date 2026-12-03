@@ -2,7 +2,7 @@
     "/saleshub/process/category/create": {
         "method": "POST",
         "summary": "新建流程分类",
-        "description": "新建一个流程分类（如研发、生产），仅管理员可操作（按 user_id 查角色，非管理员 result=1、msg 为「无权限操作,仅管理员可维护流程资料」）。分类名在正常状态范围内唯一（uk_process_category_name 部分唯一索引），重名时 result=1、msg 为「分类名称已存在」。参数校验失败时 result=1，msg 为具体校验提示。",
+        "description": "新建一个分类（如研发、生产），仅管理员可操作（按 user_id 查角色，非管理员 result=1、msg 为「无权限操作,仅管理员可维护流程资料」）。通过 category_type 区分用途：1-流程分类（默认），2-经验分类。分类名在正常状态且同类型范围内唯一（uk_process_category_name 部分唯一索引），重名时 result=1、msg 为「分类名称已存在」。排序号自动追加到同类型正常分类末尾（不可指定，可通过 /category/move 调整顺序）。参数校验失败时 result=1，msg 为具体校验提示。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -14,7 +14,11 @@
                 "category_name": {
                     "type": "string",
                     "maxLength": 50,
-                    "description": "分类名称，正常状态下唯一"
+                    "description": "分类名称，正常状态下同类型内唯一"
+                },
+                "category_type": {
+                    "type": "number",
+                    "description": "分类类型：1-流程分类（默认），2-经验分类（可选）"
                 }
             },
             "required": [
@@ -24,7 +28,8 @@
         },
         "example_request": {
             "user_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3f",
-            "category_name": "研发"
+            "category_name": "研发",
+            "category_type": 1
         },
         "response_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
@@ -102,7 +107,7 @@
     "/saleshub/process/category/delete": {
         "method": "POST",
         "summary": "停用流程分类（软删除）",
-        "description": "停用流程分类，status 置为 2，不再出现在默认列表中。仅管理员可操作。分类下存在正常状态流程时阻止停用（result=1、msg 为「该分类下存在正常状态的流程,无法停用」），先停用或迁移流程后再停用分类。",
+        "description": "停用分类，status 置为 2，不再出现在默认列表中。仅管理员可操作。按分类类型检查归层数据：流程分类下存在正常状态流程时阻止停用（msg 为「该分类下存在正常状态的流程,无法停用」）；经验分类下存在正常状态经验记录时阻止停用（msg 为「该分类下存在正常状态的经验记录,无法停用」），先停用或迁移数据后再停用分类。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -181,10 +186,57 @@
             }
         }
     },
+    "/saleshub/process/category/move": {
+        "method": "POST",
+        "summary": "移动流程分类",
+        "description": "上移/下移分类，仅管理员可操作。与相邻的同类型正常分类交换排序号；已在最前/最后时 result=1，msg 为「分类已在最前,无法上移」或「分类已在最后,无法下移」。用于调整分类 tab 等展示顺序。",
+        "request_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "user_id": {
+                    "type": "string",
+                    "description": "操作人用户 ID，须为管理员"
+                },
+                "category_id": {
+                    "type": "string",
+                    "description": "流程分类 ID"
+                },
+                "direction": {
+                    "type": "number",
+                    "description": "移动方向：1-上移，2-下移"
+                }
+            },
+            "required": [
+                "user_id",
+                "category_id",
+                "direction"
+            ]
+        },
+        "example_request": {
+            "user_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3f",
+            "category_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3a",
+            "direction": 1
+        },
+        "response_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "number",
+                    "description": "结果码：0-成功，1-无权限、分类不存在、已在边界或失败"
+                },
+                "msg": {
+                    "type": "string",
+                    "description": "提示信息，如「success」「流程分类不存在或已停用」「分类已在最前,无法上移」「分类已在最后,无法下移」「操作失败」"
+                }
+            }
+        }
+    },
     "/saleshub/process/category/list": {
         "method": "GET",
         "summary": "流程分类列表",
-        "description": "查询流程分类列表，不分页（分类数量少），按创建时间降序。默认只返回正常状态（status=1）分类；管理员传 include_stopped=1 时返回含停用的全部分类；普通用户传该参数会被静默忽略，仍只返回正常状态。",
+        "description": "查询分类列表，不分页（分类数量少），按排序号升序（同排序号按创建时间降序）。默认只返回正常状态（status=1）分类；管理员传 include_stopped=1 时返回含停用的全部分类；普通用户传该参数会被静默忽略。可通过 category_type 过滤类型（1-流程分类，2-经验分类），不传则返回全部类型。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -196,12 +248,17 @@
                 "include_stopped": {
                     "type": "number",
                     "description": "是否包含已停用：1-包含（仅管理员生效）（Query 参数，可选）"
+                },
+                "category_type": {
+                    "type": "number",
+                    "description": "分类类型过滤：1-流程分类，2-经验分类（Query 参数，可选，不传返回全部类型）"
                 }
             }
         },
         "example_request": {
             "user_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3f",
-            "include_stopped": 1
+            "include_stopped": 1,
+            "category_type": 1
         },
         "response_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
@@ -232,6 +289,10 @@
                                     "category_name": {
                                         "type": "string",
                                         "description": "分类名称"
+                                    },
+                                    "category_type": {
+                                        "type": "number",
+                                        "description": "分类类型：1-流程分类，2-经验分类"
                                     },
                                     "status": {
                                         "type": "number",

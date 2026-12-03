@@ -4,6 +4,7 @@ import expenseRouter from './expense.route';
 import salesOrderRouter from './salesOrder.route';
 import todoRouter from './todo.route';
 import processRouter from './process.route';
+import experienceRouter from './experience.route';
 import fileRouter from './file.route';
 import userRouter from './user.route';
 import inventoryRouter from './inventory.route';
@@ -37,6 +38,7 @@ export function initializeRoutes(app: Application): void {
     app.use(`${apiPrefix}/order`, salesOrderRouter);
     app.use(`${apiPrefix}/todo`, todoRouter);
     app.use(`${apiPrefix}/process`, processRouter);
+    app.use(`${apiPrefix}/experience`, experienceRouter);
     app.use(`${apiPrefix}/log`, logRouter);
 
     logger.info('✅ 路由初始化完成');

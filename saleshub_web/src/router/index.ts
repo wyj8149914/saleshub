@@ -67,7 +67,7 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
-    // 流程管理:流程预览为已实现的流程知识库,其余为占位页
+    // 流程管理:流程预览/经验记录已实现,其余为占位页
     path: '/process',
     component: () => import('@/layouts/DefaultLayout.vue'),
     redirect: '/process/regulations',
@@ -88,7 +88,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'experience',
         name: 'ExperienceList',
-        component: UnderConstruction,
+        component: () => import('@/views/process/ExperienceRecord.vue'),
         meta: { title: '经验记录' },
       },
     ],

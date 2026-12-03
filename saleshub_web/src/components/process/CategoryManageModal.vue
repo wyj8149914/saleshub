@@ -41,10 +41,12 @@
 
         <template v-else-if="column.key === 'action'">
           <a-space :size="0">
+            <a-button type="link" size="small" @click="handleMove(record, 1)">上移</a-button>
+            <a-button type="link" size="small" @click="handleMove(record, 2)">下移</a-button>
             <a-button type="link" size="small" @click="openRename(record)">编辑</a-button>
             <a-popconfirm
               v-if="record.status === 1"
-              title="删除后流程列表中不可再选,确定删除吗？"
+              title="删除后不可再选,确定删除吗？"
               ok-text="删除"
               cancel-text="取消"
               placement="left"
@@ -75,8 +77,9 @@
 
 <script setup lang="ts">
 /**
- * 流程分类管理弹窗(仅管理员入口)
- * 新增/改名/停用;停用分类被正常流程引用时后端阻止
+ * 分类管理弹窗(仅管理员入口)
+ * 新增/改名/停用;通过 categoryType 区分管理流程分类(1)或经验分类(2),
+ * 停用分类被正常数据(流程/经验记录)引用时后端阻止
  */
 import { ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
@@ -87,6 +90,8 @@ import type { ProcessCategory } from '@/types/process';
 interface Props {
   /** 弹窗可见性(v-model:open) */
   open: boolean;
+  /** 管理的分类类型:1-流程分类(默认),2-经验分类 */
+  categoryType?: number;
 }
 
 interface Emits {
@@ -94,7 +99,9 @@ interface Emits {
   (e: 'success'): void;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  categoryType: 1,
+});
 const emit = defineEmits<Emits>();
 
 const authStore = useAuthStore();
@@ -102,7 +109,7 @@ const authStore = useAuthStore();
 const columns = [
   { title: '分类名称', dataIndex: 'category_name', key: 'category_name', ellipsis: true },
   { title: '状态', dataIndex: 'status', key: 'status', width: 90, align: 'center' as const },
-  { title: '操作', key: 'action', width: 160 },
+  { title: '操作', key: 'action', width: 240 },
 ];
 
 const loading = ref(false);
@@ -118,13 +125,13 @@ const renaming = ref(false);
 const renameTarget = ref<ProcessCategory | null>(null);
 const renameValue = ref('');
 
-/** 拉取含停用的全部分类(仅管理员能打开此弹窗) */
+/** 拉取本类型的含停用全部分类(仅管理员能打开此弹窗) */
 const loadList = async () => {
   const userId = authStore.user?.user_id;
   if (!userId) return;
   loading.value = true;
   try {
-    const res = await processCategoryApi.list({ user_id: userId });
+    const res = await processCategoryApi.list({ user_id: userId, category_type: props.categoryType });
     categories.value = res.datas.items || [];
   } catch {
     // 错误已由全局拦截器提示
@@ -147,7 +154,11 @@ const handleAdd = async () => {
   }
   adding.value = true;
   try {
-    await processCategoryApi.create({ user_id: userId, category_name: name });
+    await processCategoryApi.create({
+      user_id: userId,
+      category_name: name,
+      category_type: props.categoryType,
+    });
     message.success('新增成功');
     newName.value = '';
     loadList();
@@ -190,6 +201,19 @@ const handleRename = async () => {
     // 重名等错误已由全局拦截器提示
   } finally {
     renaming.value = false;
+  }
+};
+
+/** 上移/下移分类(direction: 1-上移,2-下移,与相邻同类型正常分类交换排序号),成功后刷新列表 */
+const handleMove = async (item: ProcessCategory, direction: number) => {
+  const userId = authStore.user?.user_id;
+  if (!userId) return;
+  try {
+    await processCategoryApi.move({ user_id: userId, category_id: item.category_id, direction });
+    loadList();
+    emit('success');
+  } catch {
+    // 已在边界等错误已由全局拦截器提示
   }
 };
 

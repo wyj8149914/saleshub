@@ -8,6 +8,7 @@ import {
     CreateProcessNodeDto,
     ListProcessCategoryDto,
     ListProcessDto,
+    MoveProcessCategoryDto,
     MoveProcessNodeDto,
     ProcessCategoryIdDto,
     ProcessDetailDto,
@@ -90,8 +91,25 @@ router.post(
 );
 
 /**
+ * POST /category/move
+ * 移动流程分类:仅管理员可操作,上移/下移与相邻的同类型正常分类交换排序号,
+ * 已在最前/最后时返回错误;用于调整 tab 等展示顺序
+ * Body: category_id-分类ID(必填), direction-1-上移/2-下移(必填), user_id-操作人(必填)
+ */
+router.post(
+    '/category/move',
+    validationMiddleware(MoveProcessCategoryDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = req.body as MoveProcessCategoryDto;
+        const result = await processCategoryService.move(dto);
+        res.locals.datas = result;
+        next();
+    })
+);
+
+/**
  * GET /category/list
- * 查询流程分类列表:不分页(分类数量少),按创建时间倒序。
+ * 查询流程分类列表:不分页(分类数量少),按排序号升序(同排序号按创建时间倒序)。
  * 默认只返回正常状态;管理员传 include_stopped=1 时返回含停用的全部分类,
  * 普通用户传该参数会被静默忽略
  * Query: user_id-请求者用户ID(可选), include_stopped-1-包含已停用(可选)

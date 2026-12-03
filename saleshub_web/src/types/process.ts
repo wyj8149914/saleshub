@@ -7,6 +7,8 @@
 export interface ProcessCategory {
   category_id: string;
   category_name: string;
+  /** 分类类型：1-流程分类，2-经验分类 */
+  category_type: number;
   /** 状态：1-正常，2-停用 */
   status: number;
   create_time: string;

@@ -7,13 +7,13 @@ import type { ProcessCategoryListData, ProcessDetailData, ProcessPageData } from
  * 写操作仅管理员可用(后端按 user_id 校验角色)
  */
 export const processCategoryApi = {
-  /** 查询分类列表(不分页;include_stopped=1 仅管理员生效,返回含停用的全部分类) */
-  list(params?: { user_id?: string; include_stopped?: number }) {
+  /** 查询分类列表(不分页;include_stopped=1 仅管理员生效;category_type 过滤类型,不传返回全部) */
+  list(params?: { user_id?: string; include_stopped?: number; category_type?: number }) {
     return http.get<ProcessCategoryListData>('/saleshub/process/category/list', { params });
   },
 
-  /** 新建分类(分类名在正常状态范围内唯一,重名时后端返回「分类名称已存在」) */
-  create(payload: { user_id: string; category_name: string }) {
+  /** 新建分类(同类型内分类名唯一,重名时后端返回「分类名称已存在」;category_type 不传默认流程分类) */
+  create(payload: { user_id: string; category_name: string; category_type?: number }) {
     return http.post<{ category_id: string }>('/saleshub/process/category/create', payload);
   },
 
@@ -25,6 +25,11 @@ export const processCategoryApi = {
   /** 停用分类(软删除;分类下存在正常状态流程时后端阻止) */
   delete(payload: { user_id: string; category_id: string }) {
     return http.post('/saleshub/process/category/delete', payload);
+  },
+
+  /** 移动分类(direction: 1-上移,2-下移,与相邻同类型正常分类交换排序号,调整展示顺序) */
+  move(payload: { user_id: string; category_id: string; direction: number }) {
+    return http.post('/saleshub/process/category/move', payload);
   },
 
   /** 恢复已停用的分类(已是正常状态时后端幂等成功) */

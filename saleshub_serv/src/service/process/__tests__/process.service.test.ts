@@ -1,5 +1,6 @@
 import { generateFileUrl } from '../../../config/minio.config';
 import {
+    CATEGORY_TYPE_EXPERIENCE,
     CreateProcessCategoryDto,
     CreateProcessDto,
     CreateProcessNodeDto,
@@ -14,7 +15,8 @@ import {
     UpdateProcessDto,
     UpdateProcessNodeDto,
 } from '../../../dto/process.dto';
-import { ProcessCategoryService, ProcessService } from '../process.service';
+import { ProcessCategoryService } from '../category.service';
+import { ProcessService } from '../process.service';
 
 // ==================== Mock 基础设施 ====================
 
@@ -263,7 +265,7 @@ describe('ProcessCategoryService.delete', () => {
 });
 
 describe('ProcessCategoryService.list', () => {
-    test('默认只返回正常状态分类,按创建时间倒序', async () => {
+    test('默认只返回正常状态分类,按排序号升序排列', async () => {
         repo('ProcessCategory').find.mockResolvedValue([
             { category_id: 'c2', category_name: '生产', status: 1, create_time: new Date() },
         ]);
@@ -275,7 +277,7 @@ describe('ProcessCategoryService.list', () => {
         expect(repo('ProcessCategory').find).toHaveBeenCalledWith(
             expect.objectContaining({
                 where: { status: 1 },
-                order: { create_time: 'DESC' },
+                order: { sort: 'ASC', create_time: 'DESC' },
             })
         );
         expect(result.datas?.items).toHaveLength(1);
@@ -1013,5 +1015,281 @@ describe('ProcessService.moveNode', () => {
 
         expect(result.result).toBe(1);
         expect(result.msg).toBe('节点已在最后,无法下移');
+    });
+});
+
+// ==================== 分类类型(category_type) ====================
+
+describe('流程分类类型(category_type)', () => {
+    test('新建分类默认为流程分类', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValue(null);
+
+        const result = await categoryService.create({
+            user_id: 'admin1',
+            category_name: '研发',
+        });
+
+        expect(result.result).toBe(0);
+        expect(repo('ProcessCategory').save).toHaveBeenCalledWith(
+            expect.objectContaining({ category_type: 1 })
+        );
+    });
+
+    test('新建分类可指定为经验分类', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValue(null);
+
+        const result = await categoryService.create({
+            user_id: 'admin1',
+            category_name: '装配技巧',
+            category_type: CATEGORY_TYPE_EXPERIENCE,
+        });
+
+        expect(result.result).toBe(0);
+        expect(repo('ProcessCategory').save).toHaveBeenCalledWith(
+            expect.objectContaining({ category_type: CATEGORY_TYPE_EXPERIENCE })
+        );
+    });
+
+    test('重名校验限定在同类型范围内', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValue(null);
+
+        await categoryService.create({
+            user_id: 'admin1',
+            category_name: '生产',
+            category_type: CATEGORY_TYPE_EXPERIENCE,
+        });
+
+        expect(repo('ProcessCategory').findOne).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({
+                    status: 1,
+                    category_type: CATEGORY_TYPE_EXPERIENCE,
+                }),
+            })
+        );
+    });
+
+    test('改名重名校验按自身类型', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory')
+            .findOne.mockResolvedValueOnce({
+                category_id: 'c1',
+                category_name: '研发',
+                category_type: 2,
+            })
+            .mockResolvedValueOnce(null);
+
+        const result = await categoryService.update({
+            user_id: 'admin1',
+            category_id: 'c1',
+            category_name: '生产',
+        });
+
+        expect(result.result).toBe(0);
+        const dupWhere = repo('ProcessCategory').findOne.mock.calls[1][0].where;
+        expect(dupWhere.category_type).toBe(2);
+    });
+
+    test('停用经验分类时分类下存在正常经验记录则阻止', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValue({
+            category_id: 'c2',
+            category_name: '装配技巧',
+            category_type: CATEGORY_TYPE_EXPERIENCE,
+        });
+        repo('ExperienceRecord').findOne.mockResolvedValue({ experience_id: 'e1' });
+
+        const result = await categoryService.delete({ user_id: 'admin1', category_id: 'c2' });
+
+        expect(result.result).toBe(1);
+        expect(result.msg).toBe('该分类下存在正常状态的经验记录,无法停用');
+    });
+
+    test('停用经验分类只检查经验记录不检查流程', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValue({
+            category_id: 'c2',
+            category_name: '装配技巧',
+            category_type: CATEGORY_TYPE_EXPERIENCE,
+        });
+        repo('ExperienceRecord').findOne.mockResolvedValue(null);
+        repo('Process').findOne.mockResolvedValue({ process_id: 'p1' });
+
+        const result = await categoryService.delete({ user_id: 'admin1', category_id: 'c2' });
+
+        expect(result.result).toBe(0);
+        expect(repo('Process').findOne).not.toHaveBeenCalled();
+    });
+
+    test('分类列表可按类型过滤', async () => {
+        repo('ProcessCategory').find.mockResolvedValue([
+            {
+                category_id: 'c2',
+                category_name: '装配技巧',
+                category_type: 2,
+                status: 1,
+                create_time: new Date(),
+            },
+        ]);
+
+        const result = await categoryService.list({ category_type: CATEGORY_TYPE_EXPERIENCE });
+
+        expect(result.result).toBe(0);
+        expect(repo('ProcessCategory').find).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({ category_type: CATEGORY_TYPE_EXPERIENCE }),
+            })
+        );
+    });
+
+    test('分类列表条目包含类型字段', async () => {
+        repo('ProcessCategory').find.mockResolvedValue([
+            {
+                category_id: 'c1',
+                category_name: '研发',
+                category_type: 1,
+                status: 1,
+                create_time: new Date(),
+            },
+        ]);
+
+        const result = await categoryService.list({});
+
+        expect(result.result).toBe(0);
+        expect(result.datas?.items[0].category_type).toBe(1);
+    });
+});
+
+// ==================== 分类排序值(sort) ====================
+
+describe('流程分类排序值(sort)', () => {
+    test('新分类排序号追加到同类型正常分类末尾', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory')
+            .findOne.mockResolvedValueOnce(null) // 重名校验通过
+            .mockResolvedValueOnce({ category_id: 'c9', sort: 3 }); // 同类型末尾分类
+
+        const result = await categoryService.create({
+            user_id: 'admin1',
+            category_name: '质量',
+            category_type: CATEGORY_TYPE_EXPERIENCE,
+        });
+
+        expect(result.result).toBe(0);
+        const saved = repo('ProcessCategory').save.mock.calls[0][0];
+        expect(saved.sort).toBe(4);
+    });
+
+    test('排序号查询限定在同类型正常分类内', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+
+        await categoryService.create({ user_id: 'admin1', category_name: '研发' });
+
+        // 第二次 findOne 是排序号查询:条件含类型与正常状态,按排序号倒序取末尾
+        const lastCall = repo('ProcessCategory').findOne.mock.calls[1][0];
+        expect(lastCall.where).toEqual(expect.objectContaining({ status: 1, category_type: 1 }));
+        expect(lastCall.order).toEqual({ sort: 'DESC' });
+    });
+});
+
+// ==================== 分类移动(move) ====================
+
+describe('ProcessCategoryService.move', () => {
+    /** 构造移动 dto */
+    const makeDto = (direction: number) => ({
+        user_id: 'admin1',
+        category_id: 'c2',
+        direction,
+    });
+
+    test('非管理员移动分类被拒绝', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'user' });
+
+        const result = await categoryService.move(makeDto(1));
+
+        expect(result.result).toBe(1);
+        expect(result.msg).toContain('无权限');
+        expect(repo('ProcessCategory').update).not.toHaveBeenCalled();
+    });
+
+    test('分类不存在或已停用返回错误', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValue(null);
+
+        const result = await categoryService.move(makeDto(1));
+
+        expect(result.result).toBe(1);
+        expect(result.msg).toBe('流程分类不存在或已停用');
+    });
+
+    test('上移与前一同类型正常分类交换排序号', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValue({
+            category_id: 'c2',
+            category_name: '生产',
+            sort: 2,
+            category_type: 1,
+        });
+        repo('ProcessCategory').find.mockResolvedValue([
+            { category_id: 'c1', sort: 1 },
+            { category_id: 'c2', sort: 2 },
+            { category_id: 'c3', sort: 3 },
+        ]);
+
+        const result = await categoryService.move(makeDto(1));
+
+        expect(result.result).toBe(0);
+        // 移动查询限定在同类型正常分类内
+        expect(repo('ProcessCategory').find).toHaveBeenCalledWith(
+            expect.objectContaining({
+                where: expect.objectContaining({ status: 1, category_type: 1 }),
+            })
+        );
+        const updates = repo('ProcessCategory').update.mock.calls;
+        expect(updates).toHaveLength(2);
+        expect(updates[0]).toEqual([{ category_id: 'c2' }, expect.objectContaining({ sort: 1 })]);
+        expect(updates[1]).toEqual([{ category_id: 'c1' }, expect.objectContaining({ sort: 2 })]);
+    });
+
+    test('已在最前时上移返回错误', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValue({
+            category_id: 'c1',
+            category_name: '研发',
+            sort: 1,
+            category_type: 1,
+        });
+        repo('ProcessCategory').find.mockResolvedValue([
+            { category_id: 'c1', sort: 1 },
+            { category_id: 'c2', sort: 2 },
+        ]);
+
+        const result = await categoryService.move(makeDto(1));
+
+        expect(result.result).toBe(1);
+        expect(result.msg).toBe('分类已在最前,无法上移');
+    });
+
+    test('已在最后时下移返回错误', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessCategory').findOne.mockResolvedValue({
+            category_id: 'c3',
+            category_name: '质量',
+            sort: 3,
+            category_type: 1,
+        });
+        repo('ProcessCategory').find.mockResolvedValue([
+            { category_id: 'c1', sort: 1 },
+            { category_id: 'c3', sort: 3 },
+        ]);
+
+        const result = await categoryService.move(makeDto(2));
+
+        expect(result.result).toBe(1);
+        expect(result.msg).toBe('分类已在最后,无法下移');
     });
 });

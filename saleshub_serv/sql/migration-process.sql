@@ -15,6 +15,8 @@
 CREATE TABLE IF NOT EXISTS inventory.process_category (
     category_id VARCHAR(32) NOT NULL,
     category_name VARCHAR(50) NOT NULL,
+    category_type INT NOT NULL DEFAULT 1,
+    sort INT NOT NULL DEFAULT 1,
     user_id VARCHAR(32) NOT NULL,
     status INT NOT NULL DEFAULT 1,
     create_time TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -26,15 +28,17 @@ CREATE TABLE IF NOT EXISTS inventory.process_category (
 COMMENT ON TABLE inventory.process_category IS '流程分类表';
 
 COMMENT ON COLUMN inventory.process_category.category_id IS '流程分类主键ID';
-COMMENT ON COLUMN inventory.process_category.category_name IS '分类名称,正常状态下唯一(uk_process_category_name)';
+COMMENT ON COLUMN inventory.process_category.category_name IS '分类名称,正常状态下同类型内唯一(uk_process_category_name)';
+COMMENT ON COLUMN inventory.process_category.category_type IS '分类类型:1-流程分类,2-经验分类';
+COMMENT ON COLUMN inventory.process_category.sort IS '排序号,同类型内升序排列,新增分类追加到末尾';
 COMMENT ON COLUMN inventory.process_category.user_id IS '创建人用户ID';
 COMMENT ON COLUMN inventory.process_category.status IS '状态:1-正常,2-停用';
 COMMENT ON COLUMN inventory.process_category.create_time IS '创建时间';
 COMMENT ON COLUMN inventory.process_category.update_time IS '更新时间';
 
--- 分类名正常状态范围内唯一(部分唯一索引,停用后可重名复用)
+-- 分类名正常状态且同类型范围内唯一(部分唯一索引,停用后可重名复用)
 CREATE UNIQUE INDEX IF NOT EXISTS uk_process_category_name
-    ON inventory.process_category (category_name)
+    ON inventory.process_category (category_name, category_type)
     WHERE status = 1;
 COMMENT ON INDEX inventory.uk_process_category_name IS '分类名称唯一约束(仅正常状态)';
 
@@ -73,7 +77,7 @@ CREATE INDEX IF NOT EXISTS idx_process_status ON inventory.process (status);
 COMMENT ON INDEX inventory.idx_process_status IS '流程状态索引';
 
 -- ============================================
--- 3. 流程节点表(流程中的一个步骤:名称+可选说明+多张参考图)
+-- 3. 流程节点表(流程中的一个步骤:名称+可选说明+单张参考图)
 -- ============================================
 CREATE TABLE IF NOT EXISTS inventory.process_node (
     node_id VARCHAR(32) NOT NULL,
