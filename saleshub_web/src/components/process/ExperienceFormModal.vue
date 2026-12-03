@@ -29,7 +29,7 @@
           show-count
         />
       </a-form-item>
-      <a-form-item label="现场图片">
+      <a-form-item label="图片">
         <div class="image-area">
           <template v-if="imageUrl">
             <a-image :src="imageUrl" :width="120" :height="90" style="object-fit: cover" />

@@ -4,7 +4,7 @@
     title="订单收款"
     :confirm-loading="loading"
     :mask-closable="false"
-    width="480px"
+    width="640px"
     ok-text="确认收款"
     cancel-text="取消"
     @ok="handleSubmit"

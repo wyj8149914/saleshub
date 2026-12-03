@@ -283,7 +283,7 @@ const formState = reactive<{
   tag?: string;
 }>({});
 
-// 已选文件:单个模式 1 个,批量模式最多 50 个
+// 已选文件:单个模式 1 个,批量模式最多 100 个
 const selectedFile = ref<File | null>(null);
 const selectedFiles = ref<File[]>([]);
 

@@ -178,7 +178,7 @@
     "/saleshub/invoice/uploadBatch": {
         "method": "POST",
         "summary": "批量上传并识别发票",
-        "description": "一次提交多个图片或 PDF（表单字段名 files，最多 50 个），服务端最多 4 路并发逐文件执行与 /upload 相同的存文件加识别入库流程。单个文件失败不影响其他文件。所有文件共用同一组 user_id、invoice_direction（进销项方向）；进项发票（invoice_direction=1）须提供 invoice_nature 与 invoice_purpose，销项发票（invoice_direction=2）不收集、入库强制留空。单文件最大 5MB。类型不符的文件不中断请求，作为失败条目并入 datas.results（relation_id 为 null，msg 为「仅支持图片或PDF文件」）。只要请求里有文件（含全部被类型过滤），整体 result 恒为 0、msg 为「识别完成」，成败看每条 result 以及 success_count、fail_count。未选择任何文件时 result=1、msg 为「请选择要上传的文件」。超过 50 个文件时 result=1、msg 为「单次最多上传50个文件」。超过 5MB 时整单失败，msg 为「单个文件大小不能超过5MB」。",
+        "description": "一次提交多个图片或 PDF（表单字段名 files，最多 100 个），服务端最多 4 路并发逐文件执行与 /upload 相同的存文件加识别入库流程。单个文件失败不影响其他文件。所有文件共用同一组 user_id、invoice_direction（进销项方向）；进项发票（invoice_direction=1）须提供 invoice_nature 与 invoice_purpose，销项发票（invoice_direction=2）不收集、入库强制留空。单文件最大 5MB。类型不符的文件不中断请求，作为失败条目并入 datas.results（relation_id 为 null，msg 为「仅支持图片或PDF文件」）。只要请求里有文件（含全部被类型过滤），整体 result 恒为 0、msg 为「识别完成」，成败看每条 result 以及 success_count、fail_count。未选择任何文件时 result=1、msg 为「请选择要上传的文件」。超过 100 个文件时 result=1、msg 为「单次最多上传100个文件」。超过 5MB 时整单失败，msg 为「单个文件大小不能超过5MB」。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -186,7 +186,7 @@
             "properties": {
                 "files": {
                     "type": "array",
-                    "description": "待识别文件列表，表单字段名必须为 files，可重复追加，最多 50 个，每个最大 5MB",
+                    "description": "待识别文件列表，表单字段名必须为 files，可重复追加，最多 100 个，每个最大 5MB",
                     "items": {
                         "type": "string",
                         "format": "binary"

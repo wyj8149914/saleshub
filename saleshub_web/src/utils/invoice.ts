@@ -12,7 +12,7 @@ export const INVOICE_ACCEPT = 'image/*,application/pdf';
 export const INVOICE_MAX_FILE_SIZE_MB = 5;
 
 /** 批量识别最多文件数,与后端一致 */
-export const INVOICE_MAX_BATCH_COUNT = 50;
+export const INVOICE_MAX_BATCH_COUNT = 100;
 
 /** 单次批量报税最多发票数,与后端一致 */
 export const INVOICE_MAX_TAX_COUNT = 200;

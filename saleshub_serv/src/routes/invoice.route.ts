@@ -132,8 +132,8 @@ router.post(
 
 /**
  * POST /uploadBatch
- * 批量上传识别:前端选择文件夹后逐个提交文件(最多 50 个),有限并发识别入库
- * form-data: files-文件列表, 其余字段同 /upload(所有文件共用同一发票性质/用途)
+ * 批量上传识别:前端选择文件夹后逐个提交文件(最多 100 个),有限并发识别入库
+ * form-data: files-文件列表, 其余字段同 /upload(所有文件共用同一进销项方向/性质/用途)
  */
 router.post(
     '/uploadBatch',
