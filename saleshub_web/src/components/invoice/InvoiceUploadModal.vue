@@ -22,20 +22,35 @@
     <!-- 表单与上传区 -->
     <div v-if="phase === 'form'" class="upload-form">
       <a-form layout="vertical">
-        <a-form-item label="发票性质" required>
-          <a-radio-group v-model:value="formState.invoice_nature" :disabled="submitting || fixedNature != null">
-            <a-radio :value="InvoiceNature.ACTUAL">实开</a-radio>
-            <a-radio :value="InvoiceNature.DEDUCTION">进项抵扣</a-radio>
+        <a-form-item v-if="fixedDirection == null" label="进销项" required>
+          <a-radio-group v-model:value="formState.invoice_direction" :disabled="submitting">
+            <a-radio :value="InvoiceDirection.INPUT">进项发票</a-radio>
+            <a-radio :value="InvoiceDirection.OUTPUT">销项发票</a-radio>
           </a-radio-group>
         </a-form-item>
-        <a-form-item label="发票用途" required>
-          <a-select
-            v-model:value="formState.invoice_purpose"
-            placeholder="请选择发票用途"
-            :options="purposeOptions"
-            :disabled="submitting"
-          />
-        </a-form-item>
+        <template v-if="isInputInvoice">
+          <a-form-item label="发票性质" required>
+            <a-radio-group v-model:value="formState.invoice_nature" :disabled="submitting || fixedNature != null">
+              <a-radio :value="InvoiceNature.ACTUAL">实开</a-radio>
+              <a-radio :value="InvoiceNature.DEDUCTION">进项抵扣</a-radio>
+            </a-radio-group>
+          </a-form-item>
+          <a-form-item label="发票用途" required>
+            <a-select
+              v-model:value="formState.invoice_purpose"
+              placeholder="请选择发票用途"
+              :options="purposeOptions"
+              :disabled="submitting"
+            />
+          </a-form-item>
+        </template>
+        <a-alert
+          v-else
+          type="info"
+          show-icon
+          class="output-tip"
+          message="销项发票仅识别记录留档,无需选择发票性质、发票用途,也不支持报税与报销"
+        />
         <a-form-item label="发票标签">
           <a-input v-model:value="formState.tag" placeholder="请输入发票标签" :disabled="submitting" />
         </a-form-item>
@@ -209,7 +224,8 @@
 <script setup lang="ts">
 /**
  * 发票识别弹窗:单个/批量上传识别共用组件,通过 mode 区分
- * - 表单:发票性质 + 发票用途(所有文件共用),user_id 自动取当前登录用户
+ * - 表单:进销项方向(默认进项,固定方向时隐藏单选)+ 发票性质/用途(仅进项发票收集,所有文件共用)
+ * - user_id 自动取当前登录用户
  * - 文件在前端先做类型/大小/数量校验(后端超限会整单拒绝,必须前置拦截)
  * - 批量模式选择文件夹上传,自动忽略隐藏文件与不支持的文件(聚合提示);超过 50 个有效文件整批拒绝,不允许识别
  * - 提交后展示识别结果(新入库/已存在/失败),有关闭时通知列表页刷新
@@ -219,7 +235,7 @@ import { message } from 'ant-design-vue';
 import { FileTextOutlined, InboxOutlined } from '@ant-design/icons-vue';
 import { useAuthStore } from '@/stores/auth';
 import { invoiceApi } from '@/api/invoice';
-import { INVOICE_PURPOSE_LABELS, InvoiceNature } from '@/types/invoice';
+import { INVOICE_PURPOSE_LABELS, InvoiceDirection, InvoiceNature } from '@/types/invoice';
 import type { InvoiceBatchFileResult, InvoiceUploadBatchResult, InvoiceUploadResult } from '@/types/invoice';
 import {
   INVOICE_ACCEPT,
@@ -236,6 +252,8 @@ interface Props {
   open: boolean;
   /** 识别模式:single-单文件,batch-批量 */
   mode: 'single' | 'batch';
+  /** 固定进销项方向:传入时隐藏方向单选并按该方向识别(进项页/销项页/费用与订单关联场景各自固定) */
+  fixedDirection?: number;
   /** 固定发票性质:传入时性质预填且不可修改(如支出费用场景固定实开) */
   fixedNature?: number;
 }
@@ -259,6 +277,7 @@ const submitting = ref(false);
 
 // 表单状态(识别参数所有文件共用)
 const formState = reactive<{
+  invoice_direction?: number;
   invoice_nature?: number;
   invoice_purpose?: number;
   tag?: string;
@@ -275,6 +294,9 @@ const batchResult = ref<InvoiceUploadBatchResult | null>(null);
 const hasNewInvoices = ref(false);
 
 const isSingle = computed(() => props.mode === 'single');
+
+/** 当前识别方向是否为进项发票(进项收集性质/用途,销项跳过) */
+const isInputInvoice = computed(() => formState.invoice_direction !== InvoiceDirection.OUTPUT);
 
 // 发票用途下拉选项
 const purposeOptions = Object.entries(INVOICE_PURPOSE_LABELS).map(([value, label]) => ({
@@ -296,6 +318,8 @@ watch(
 /** 重置到表单初始状态 */
 function resetState() {
   phase.value = 'form';
+  // 固定进销项方向时按指定方向识别,否则默认进项(表单带方向单选)
+  formState.invoice_direction = props.fixedDirection ?? InvoiceDirection.INPUT;
   // 固定发票性质时预填,否则留空由用户选择
   formState.invoice_nature = props.fixedNature;
   formState.invoice_purpose = undefined;
@@ -422,15 +446,19 @@ function clearBatchFiles() {
 
 /**
  * 提交识别:校验表单与文件后调用对应接口,成功切换到结果展示
+ * 进项发票须选择性质与用途;销项发票跳过这两项校验(后端入库强制留空)
  */
 async function handleSubmit() {
-  if (!formState.invoice_nature) {
-    message.warning('请选择发票性质');
-    return;
-  }
-  if (!formState.invoice_purpose) {
-    message.warning('请选择发票用途');
-    return;
+  const direction = formState.invoice_direction ?? InvoiceDirection.INPUT;
+  if (isInputInvoice.value) {
+    if (!formState.invoice_nature) {
+      message.warning('请选择发票性质');
+      return;
+    }
+    if (!formState.invoice_purpose) {
+      message.warning('请选择发票用途');
+      return;
+    }
   }
   // 识别用户自动取当前登录用户
   const userId = authStore.user?.user_id;
@@ -451,12 +479,13 @@ async function handleSubmit() {
       const res = await invoiceApi.upload(
         file,
         userId,
+        direction,
         formState.invoice_nature,
         formState.invoice_purpose,
         formState.tag,
       );
       singleResult.value = res.datas;
-      // 通知调用方识别结果(如支出费用关联场景选取发票)
+      // 通知调用方识别结果(如支出费用/销售订单关联场景选取发票)
       emit('uploaded', res.datas);
       if (res.datas.invoices.length > 0) {
         hasNewInvoices.value = true;
@@ -483,6 +512,7 @@ async function handleSubmit() {
       const res = await invoiceApi.uploadBatch(
         valid,
         userId,
+        direction,
         formState.invoice_nature,
         formState.invoice_purpose,
         formState.tag,
@@ -531,6 +561,11 @@ const batchRowKey = (_record: InvoiceBatchFileResult, index: number): number => 
 
 <style scoped lang="scss">
 .upload-form {
+  /* 销项提示条:与下方上传区留出间距 */
+  .output-tip {
+    margin-bottom: 16px;
+  }
+
   .upload-icon {
     font-size: 40px;
     color: #2563eb;

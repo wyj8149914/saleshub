@@ -32,26 +32,47 @@ export const invoiceApi = {
   },
 
   /**
-   * 查询未绑定支出费用单的实开发票列表(不分页,无 total)
-   * 供支出费用单关联发票时下拉/表格选择;已作废费用单占用的发票会重新出现在列表中
+   * 查询未绑定支出费用单的实开进项发票列表(不分页,无 total)
+   * 供支出费用单关联发票时下拉/表格选择(仅进项发票);已作废费用单占用的发票会重新出现在列表中
    */
   listUnbound() {
     return http.get<UnboundInvoiceListData>('/saleshub/invoice/unboundList');
   },
 
   /**
+   * 查询未绑定销售订单的销项发票列表(不分页,无 total)
+   * 供销售订单关联销项发票时下拉/表格选择;已停用订单占用的发票会重新出现在列表中
+   */
+  listUnboundOrder() {
+    return http.get<UnboundInvoiceListData>('/saleshub/invoice/unboundOrderList');
+  },
+
+  /**
    * 单文件上传并识别发票
    * @param file 待识别文件(图片或 PDF,最大 5MB)
    * @param userId 识别用户 ID
-   * @param invoiceNature 发票性质:1-实开,2-进项抵扣
-   * @param invoicePurpose 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费
+   * @param invoiceDirection 进销项方向:1-进项发票,2-销项发票
+   * @param invoiceNature 发票性质:1-实开,2-进项抵扣(仅进项发票必传,销项不传)
+   * @param invoicePurpose 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(仅进项发票必传,销项不传)
    */
-  upload(file: File, userId: string, invoiceNature: number, invoicePurpose: number, tag?: string) {
+  upload(
+    file: File,
+    userId: string,
+    invoiceDirection: number,
+    invoiceNature?: number,
+    invoicePurpose?: number,
+    tag?: string,
+  ) {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('user_id', userId);
-    formData.append('invoice_nature', String(invoiceNature));
-    formData.append('invoice_purpose', String(invoicePurpose));
+    formData.append('invoice_direction', String(invoiceDirection));
+    if (invoiceNature) {
+      formData.append('invoice_nature', String(invoiceNature));
+    }
+    if (invoicePurpose) {
+      formData.append('invoice_purpose', String(invoicePurpose));
+    }
     if (tag) {
       formData.append('tag', tag);
     }
@@ -65,16 +86,29 @@ export const invoiceApi = {
    * 批量上传并识别发票(最多 50 个文件,所有文件共用同一组识别参数)
    * @param files 待识别文件列表(每个最大 5MB)
    * @param userId 识别用户 ID
-   * @param invoiceNature 发票性质:1-实开,2-进项抵扣
-   * @param invoicePurpose 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费
+   * @param invoiceDirection 进销项方向:1-进项发票,2-销项发票
+   * @param invoiceNature 发票性质:1-实开,2-进项抵扣(仅进项发票必传,销项不传)
+   * @param invoicePurpose 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(仅进项发票必传,销项不传)
    */
-  uploadBatch(files: File[], userId: string, invoiceNature: number, invoicePurpose: number, tag?: string) {
+  uploadBatch(
+    files: File[],
+    userId: string,
+    invoiceDirection: number,
+    invoiceNature?: number,
+    invoicePurpose?: number,
+    tag?: string,
+  ) {
     const formData = new FormData();
     // 表单字段名必须为 files,可重复追加
     files.forEach((file) => formData.append('files', file));
     formData.append('user_id', userId);
-    formData.append('invoice_nature', String(invoiceNature));
-    formData.append('invoice_purpose', String(invoicePurpose));
+    formData.append('invoice_direction', String(invoiceDirection));
+    if (invoiceNature) {
+      formData.append('invoice_nature', String(invoiceNature));
+    }
+    if (invoicePurpose) {
+      formData.append('invoice_purpose', String(invoicePurpose));
+    }
     if (tag) {
       formData.append('tag', tag);
     }

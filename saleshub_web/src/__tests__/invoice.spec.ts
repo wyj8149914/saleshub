@@ -48,6 +48,7 @@ function makeInvoice(isTaxFiled: number, isReimbursed = 1): Invoice {
     total_amount: null,
     seller_name: null,
     buyer_name: null,
+    invoice_direction: 1,
     invoice_nature: null,
     invoice_purpose: null,
     is_tax_filed: isTaxFiled,

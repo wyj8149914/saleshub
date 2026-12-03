@@ -16,7 +16,7 @@ import { ocrService, UploadFileItem, invoiceService } from '../service/finace';
 const router = Router();
 
 /** 批量上传单次最多文件数 */
-const MAX_BATCH_FILES = 50;
+const MAX_BATCH_FILES = 100;
 
 /** 单文件大小上限 5MB(转 base64 后小于腾讯云 OCR 7MB 限制) */
 const MAX_FILE_SIZE = 1024 * 1024 * 5;
@@ -198,14 +198,30 @@ router.get(
 
 /**
  * GET /unboundList
- * 查询未绑定支出费用单的实开发票列表:只查正常状态且发票性质为实开(invoice_nature=1)的发票,
- * 排除已被正常状态费用单关联的发票(已作废费用单不占用),不分页,按创建时间降序
+ * 查询未绑定支出费用单的实开进项发票列表:只查正常状态、进项方向(invoice_direction=1)
+ * 且发票性质为实开(invoice_nature=1)的发票,排除已被正常状态费用单关联的发票
+ * (已作废费用单不占用),不分页,按创建时间降序
  * 供新建支出费用单(有发票采购)时下拉选择发票,无查询参数
  */
 router.get(
     '/unboundList',
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
         const result = await invoiceService.listUnbound();
+        res.locals.datas = result;
+        next();
+    })
+);
+
+/**
+ * GET /unboundOrderList
+ * 查询未绑定销售订单的销项发票列表:只查正常状态且进销项方向为销项(invoice_direction=2)的发票,
+ * 排除已被正常状态订单关联的发票(已停用订单不占用),不分页,按创建时间降序
+ * 供销售订单关联销项发票时下拉选择发票,无查询参数
+ */
+router.get(
+    '/unboundOrderList',
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const result = await invoiceService.listUnboundOrder();
         res.locals.datas = result;
         next();
     })

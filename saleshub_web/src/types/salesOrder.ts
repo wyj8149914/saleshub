@@ -85,6 +85,10 @@ export interface SalesOrder {
   remark: string | null;
   /** 合同文件 ID(minio_file.relation_id),可能为 null */
   contract_file_id: string | null;
+  /** 关联销项发票 ID,未关联时为 null */
+  invoice_id: string | null;
+  /** 关联销项发票号码(联查),未关联时为 null */
+  invoice_number: string | null;
   /** 状态:1-正常 */
   status: number;
   /** 创建时间,YYYY-MM-DD HH24:MI:SS 格式字符串 */
@@ -162,4 +166,14 @@ export interface SalesOrderReceiveResult {
 export interface SalesOrderUpdateStatusPayload {
   order_id: string;
   order_status: number;
+}
+
+/** 销售订单关联销项发票请求参数(发票与订单 1:1,仅销项发票;换绑自动释放旧发票) */
+export interface SalesOrderBindInvoicePayload {
+  /** 操作人用户 ID */
+  user_id: string;
+  /** 销售订单 ID */
+  order_id: string;
+  /** 销项发票 ID */
+  invoice_id: string;
 }

@@ -1,10 +1,39 @@
 import dayjs from 'dayjs';
-import { ListInvoiceDto, InvoiceIdDto } from '../../../dto/invoice.dto';
+import {
+    ListInvoiceDto,
+    InvoiceIdDto,
+    TaxFileInvoiceDto,
+    ReimburseInvoiceDto,
+} from '../../../dto/invoice.dto';
 import { generateFileUrl } from '../../../config/minio.config';
+import { Expense, SalesOrder } from '../../../entity/finance.entity';
 import { InvoiceService } from '../invoice.service';
 
-/** 被测服务实例(服务类在模块加载时通过 mocked AppDataSource 获取仓储) */
-const invoiceService = new InvoiceService();
+// ==================== Mock 基础设施 ====================
+
+/** 审计日志 mock,避免测试触发真实日志写入(工厂内惰性转发,规避变量提升 TDZ) */
+const mockRecordOperation = jest.fn().mockResolvedValue(undefined);
+
+jest.mock('../../log', () => ({
+    recordOperation: (...args: unknown[]) => mockRecordOperation(...args),
+}));
+
+/** NOT EXISTS 子查询用的子 QueryBuilder mock:subQuery().select()...getQuery() 链式 */
+function makeSubQueryBuilder() {
+    const sub: Record<string, jest.Mock> = {
+        select: jest.fn(),
+        from: jest.fn(),
+        where: jest.fn(),
+        andWhere: jest.fn(),
+        getQuery: jest.fn(() => 'SUB_SQL'),
+    };
+    // 子查询回调内可继续嵌套 subQuery,返回自身
+    sub.subQuery = jest.fn(() => sub);
+    for (const m of [sub.select, sub.from, sub.where, sub.andWhere]) {
+        m.mockReturnValue(sub);
+    }
+    return sub;
+}
 
 /** 链式 QueryBuilder mock:select/leftJoin/where 等返回自身,聚合方法按用例配置 */
 const mockQueryBuilder = {
@@ -12,6 +41,7 @@ const mockQueryBuilder = {
     leftJoin: jest.fn(),
     where: jest.fn(),
     andWhere: jest.fn(),
+    subQuery: jest.fn(() => makeSubQueryBuilder()),
     orderBy: jest.fn(),
     limit: jest.fn(),
     offset: jest.fn(),
@@ -20,31 +50,68 @@ const mockQueryBuilder = {
     getRawOne: jest.fn(),
 };
 
+/** andWhere 收到的条件记录(区分字符串条件与子查询回调,供 NOT EXISTS 断言) */
+let andWhereCalls: Array<[unknown, unknown]> = [];
+
+/** 各实体仓储 mock,按实体类名路由 */
+const mockRepos = new Map<string, Record<string, jest.Mock>>();
+
+function getMockRepo(entityName: string): Record<string, jest.Mock> {
+    if (!mockRepos.has(entityName)) {
+        mockRepos.set(entityName, {
+            findOne: jest.fn(),
+            find: jest.fn(),
+            update: jest.fn(),
+            save: jest.fn(),
+            // 仅发票仓储真正使用 QueryBuilder,其余实体给出同款实现保持路由简单
+            createQueryBuilder: jest.fn(() => mockQueryBuilder),
+        });
+    }
+    return mockRepos.get(entityName)!;
+}
+
 // 服务模块加载时即通过 AppDataSource.getRepository 获取仓储,须在导入前完成 mock
 jest.mock('../../../config/database.config', () => ({
     AppDataSource: {
-        getRepository: () => ({ createQueryBuilder: () => mockQueryBuilder }),
+        getRepository: (entity: { name: string }) => getMockRepo(entity.name),
     },
 }));
+
+/** 取某实体仓储 mock */
+function repo(entityName: string): Record<string, jest.Mock> {
+    return getMockRepo(entityName);
+}
+
+/** 被测服务实例(mock 基础设施就绪后再实例化,类字段初始化时获取仓储) */
+const invoiceService = new InvoiceService();
 
 describe('InvoiceService', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        andWhereCalls = [];
         // 链式方法默认返回自身,聚合方法给出默认空结果
         for (const chainMethod of [
             mockQueryBuilder.select,
             mockQueryBuilder.leftJoin,
             mockQueryBuilder.where,
-            mockQueryBuilder.andWhere,
             mockQueryBuilder.orderBy,
             mockQueryBuilder.limit,
             mockQueryBuilder.offset,
         ]) {
             (chainMethod as jest.Mock).mockReturnValue(mockQueryBuilder);
         }
+        mockQueryBuilder.andWhere.mockImplementation((condition: unknown, params?: unknown) => {
+            andWhereCalls.push([condition, params]);
+            return mockQueryBuilder;
+        });
         mockQueryBuilder.getCount.mockResolvedValue(0);
         mockQueryBuilder.getRawMany.mockResolvedValue([]);
         mockQueryBuilder.getRawOne.mockResolvedValue(null);
+        // 仓储方法默认值:findOne 查不到、find 返回空,避免用例遗漏 mock 时崩溃
+        for (const r of mockRepos.values()) {
+            r.findOne.mockResolvedValue(null);
+            r.find.mockResolvedValue([]);
+        }
     });
 
     describe('list', () => {
@@ -77,10 +144,11 @@ describe('InvoiceService', () => {
             expect(mockQueryBuilder.offset).toHaveBeenCalledWith(20);
         });
 
-        test('全部筛选条件:性质/用途/日期区间/关键字 均正确拼装', async () => {
+        test('全部筛选条件:方向/性质/用途/日期区间/关键字 均正确拼装', async () => {
             const dto = {
                 pageIndex: 1,
                 pageSize: 10,
+                invoice_direction: 1,
                 invoice_nature: 1,
                 invoice_purpose: 2,
                 start_date: '2026-01-01',
@@ -91,8 +159,12 @@ describe('InvoiceService', () => {
 
             await invoiceService.list(dto);
 
-            // andWhere 共追加 6 个条件,逐一断言参数
-            expect(mockQueryBuilder.andWhere).toHaveBeenCalledTimes(6);
+            // andWhere 共追加 7 个条件,逐一断言参数
+            expect(mockQueryBuilder.andWhere).toHaveBeenCalledTimes(7);
+            expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+                'invoice.invoice_direction = :invoiceDirection',
+                { invoiceDirection: 1 }
+            );
             expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
                 'invoice.invoice_nature = :invoiceNature',
                 { invoiceNature: 1 }
@@ -132,6 +204,63 @@ describe('InvoiceService', () => {
             expect(result.result).toBe(1);
             expect(result.msg).toBe('查询失败');
             expect(result.datas).toBeUndefined();
+        });
+    });
+
+    describe('listUnbound(未绑定支出费用单的进项发票)', () => {
+        test('只查正常状态实开进项发票,并排除已被费用单关联的发票', async () => {
+            mockQueryBuilder.getRawMany.mockResolvedValue([{ invoice_id: 'a' }]);
+
+            const result = await invoiceService.listUnbound();
+
+            expect(mockQueryBuilder.where).toHaveBeenCalledWith('invoice.status = :status', {
+                status: 1,
+            });
+            const conditions = andWhereCalls.map(([condition]) => String(condition));
+            expect(conditions).toContain('invoice.invoice_nature = :invoiceNature');
+            // 仅进项发票可供支出费用关联(销项发票走销售订单关联)
+            expect(conditions).toContain('invoice.invoice_direction = :invoiceDirection');
+            expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+                'invoice.invoice_direction = :invoiceDirection',
+                { invoiceDirection: 1 }
+            );
+            // NOT EXISTS 子查询基于支出费用单表
+            const subQueryCallback = andWhereCalls.find(
+                ([condition]) => typeof condition === 'function'
+            )?.[0] as (qb: unknown) => string;
+            const sub = makeSubQueryBuilder();
+            const sql = subQueryCallback(sub);
+            expect(sub.from).toHaveBeenCalledWith(Expense, 'expense');
+            expect(sql).toContain('NOT EXISTS');
+            expect(result.datas?.items).toEqual([{ invoice_id: 'a' }]);
+        });
+    });
+
+    describe('listUnboundOrder(未绑定销售订单的销项发票)', () => {
+        test('只查正常状态销项发票,并排除已被订单关联的发票', async () => {
+            mockQueryBuilder.getRawMany.mockResolvedValue([{ invoice_id: 'b' }]);
+
+            const result = await invoiceService.listUnboundOrder();
+
+            expect(mockQueryBuilder.where).toHaveBeenCalledWith('invoice.status = :status', {
+                status: 1,
+            });
+            const conditions = andWhereCalls.map(([condition]) => String(condition));
+            // 仅销项发票可供销售订单关联
+            expect(conditions).toContain('invoice.invoice_direction = :invoiceDirection');
+            expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+                'invoice.invoice_direction = :invoiceDirection',
+                { invoiceDirection: 2 }
+            );
+            // NOT EXISTS 子查询基于销售订单表
+            const subQueryCallback = andWhereCalls.find(
+                ([condition]) => typeof condition === 'function'
+            )?.[0] as (qb: unknown) => string;
+            const sub = makeSubQueryBuilder();
+            const sql = subQueryCallback(sub);
+            expect(sub.from).toHaveBeenCalledWith(SalesOrder, 'order');
+            expect(sql).toContain('NOT EXISTS');
+            expect(result.datas?.items).toEqual([{ invoice_id: 'b' }]);
         });
     });
 
@@ -179,6 +308,129 @@ describe('InvoiceService', () => {
             const result = await invoiceService.detail({ invoice_id: 'not-exist' });
 
             expect(result).toEqual({ result: 1, msg: '发票不存在' });
+        });
+    });
+
+    describe('taxFile(报税仅限进项发票)', () => {
+        const dto: TaxFileInvoiceDto = {
+            invoice_ids: ['inv1', 'inv2'],
+            is_tax_filed: 2,
+            user_id: 'u1',
+        };
+
+        test('校验与更新条件均限定进项发票,销项发票不满足条件', async () => {
+            repo('Invoice').find.mockResolvedValue([
+                { invoice_id: 'inv1', invoice_number: 'N1' },
+                { invoice_id: 'inv2', invoice_number: 'N2' },
+            ]);
+            repo('Invoice').update.mockResolvedValue({ affected: 2 });
+
+            await invoiceService.taxFile(dto);
+
+            const expectedWhere = {
+                invoice_id: expect.anything(),
+                status: 1,
+                invoice_direction: 1,
+                is_tax_filed: 1,
+            };
+            expect(repo('Invoice').find).toHaveBeenCalledWith({
+                where: expectedWhere,
+                select: ['invoice_id', 'invoice_number'],
+            });
+            expect(repo('Invoice').update).toHaveBeenCalledWith(
+                expectedWhere,
+                expect.objectContaining({ is_tax_filed: 2 })
+            );
+        });
+
+        test('勾选含销项发票:整批拒绝且不做任何更新', async () => {
+            // 销项发票不满足 invoice_direction=1,find 查不到即视为无效
+            repo('Invoice').find.mockResolvedValue([{ invoice_id: 'inv1', invoice_number: 'N1' }]);
+
+            const result = await invoiceService.taxFile(dto);
+
+            expect(result.result).toBe(1);
+            expect(result.msg).toContain('不符合报税条件');
+            expect(repo('Invoice').update).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('reimburse(报销仅限进项发票)', () => {
+        const dto: ReimburseInvoiceDto = {
+            invoice_ids: ['inv1'],
+            is_reimbursed: 2,
+            user_id: 'u1',
+        };
+
+        test('校验与更新条件均限定进项发票,正常报销写入操作人与时间', async () => {
+            repo('Invoice').find.mockResolvedValue([{ invoice_id: 'inv1', invoice_number: 'N1' }]);
+            repo('Invoice').update.mockResolvedValue({ affected: 1 });
+
+            const result = await invoiceService.reimburse(dto);
+
+            const expectedWhere = {
+                invoice_id: expect.anything(),
+                status: 1,
+                invoice_direction: 1,
+                is_reimbursed: 1,
+            };
+            expect(repo('Invoice').find).toHaveBeenCalledWith({
+                where: expectedWhere,
+                select: ['invoice_id', 'invoice_number'],
+            });
+            expect(repo('Invoice').update).toHaveBeenCalledWith(
+                expectedWhere,
+                expect.objectContaining({ is_reimbursed: 2 })
+            );
+            expect(result.result).toBe(0);
+        });
+    });
+
+    describe('delete(销项发票被订单关联时不允许删除)', () => {
+        const invoice = {
+            invoice_id: 'inv1',
+            invoice_number: 'N1',
+            total_amount: '100.00',
+            seller_name: '销售方',
+            status: 1,
+        };
+
+        test('已被支出费用单关联:拒绝删除并提示费用单编号', async () => {
+            repo('Invoice').findOne.mockResolvedValue(invoice);
+            repo('Expense').findOne.mockResolvedValue({ expense_no: 'ZC000001' });
+
+            const result = await invoiceService.delete({ invoice_id: 'inv1' });
+
+            expect(result.result).toBe(1);
+            expect(result.msg).toContain('ZC000001');
+            expect(repo('Invoice').update).not.toHaveBeenCalled();
+        });
+
+        test('已被销售订单关联:拒绝删除并提示订单编号', async () => {
+            repo('Invoice').findOne.mockResolvedValue(invoice);
+            repo('Expense').findOne.mockResolvedValue(null);
+            repo('SalesOrder').findOne.mockResolvedValue({ order_no: 'XS000002' });
+
+            const result = await invoiceService.delete({ invoice_id: 'inv1' });
+
+            expect(result.result).toBe(1);
+            expect(result.msg).toContain('XS000002');
+            expect(repo('Invoice').update).not.toHaveBeenCalled();
+        });
+
+        test('无关联占用:软删除成功(status 置为2)', async () => {
+            repo('Invoice').findOne.mockResolvedValue(invoice);
+            repo('Expense').findOne.mockResolvedValue(null);
+            repo('SalesOrder').findOne.mockResolvedValue(null);
+
+            const result = await invoiceService.delete({ invoice_id: 'inv1' });
+
+            expect(result).toEqual({ result: 0, msg: 'success' });
+            expect(repo('Invoice').update).toHaveBeenCalledWith(
+                { invoice_id: 'inv1' },
+                expect.objectContaining({ status: 2 })
+            );
+            expect(mockRecordOperation).toHaveBeenCalled();
         });
     });
 });

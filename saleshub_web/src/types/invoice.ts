@@ -1,5 +1,13 @@
 // ============ 发票枚举 ============
 
+/** 进销项方向:1-进项发票,2-销项发票 */
+export enum InvoiceDirection {
+  /** 进项发票(收票,原发票管理全部功能) */
+  INPUT = 1,
+  /** 销项发票(开票,仅识别记录) */
+  OUTPUT = 2,
+}
+
 /** 发票性质:1-实开,2-进项抵扣 */
 export enum InvoiceNature {
   /** 实开 */
@@ -39,6 +47,12 @@ export enum InvoiceReimburseStatus {
 }
 
 // ============ 标签映射 ============
+
+/** 进销项方向中文标签映射 */
+export const INVOICE_DIRECTION_LABELS: Record<number, string> = {
+  [InvoiceDirection.INPUT]: '进项',
+  [InvoiceDirection.OUTPUT]: '销项',
+};
 
 /** 发票性质中文标签映射 */
 export const INVOICE_NATURE_LABELS: Record<number, string> = {
@@ -89,6 +103,8 @@ export const INVOICE_REIMBURSE_STATUS_LABELS: Record<number, string> = {
 export interface InvoiceListQuery {
   pageIndex: number;
   pageSize: number;
+  /** 进销项方向:1-进项,2-销项(可选;进项/销项独立页面各自固定传入) */
+  invoice_direction?: number;
   /** 发票性质:1-实开,2-进项抵扣(可选) */
   invoice_nature?: number;
   /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选) */
@@ -141,6 +157,8 @@ export interface Invoice {
   seller_name: string | null;
   /** 购买方名称,可能为 null */
   buyer_name: string | null;
+  /** 进销项方向:1-进项发票,2-销项发票 */
+  invoice_direction: number;
   /** 发票性质:1-实开,2-进项抵扣,可能为 null */
   invoice_nature: number | null;
   /** 发票用途,可能为 null */

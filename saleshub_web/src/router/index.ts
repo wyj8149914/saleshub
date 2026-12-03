@@ -217,7 +217,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'sales-invoice',
         name: 'SalesInvoiceList',
-        component: UnderConstruction,
+        component: () => import('@/views/finance/SalesInvoiceList.vue'),
         meta: { title: '销项发票' },
       },
     ],

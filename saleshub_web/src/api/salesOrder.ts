@@ -1,5 +1,6 @@
 import { http } from '@/utils/request';
 import type {
+  SalesOrderBindInvoicePayload,
   SalesOrderCreatePayload,
   SalesOrderDetail,
   SalesOrderListQuery,
@@ -48,6 +49,14 @@ export const salesOrderApi = {
   /** 删除销售订单(软删除,已删除订单不再展示) */
   delete(order_id: string) {
     return http.post('/saleshub/order/delete', { order_id });
+  },
+
+  /**
+   * 关联销项发票(发票与订单 1:1,仅销项发票)
+   * 已被其他订单关联时服务端拒绝;换绑自动释放旧发票;重复关联同一发票幂等成功
+   */
+  bindInvoice(payload: SalesOrderBindInvoicePayload) {
+    return http.post('/saleshub/order/bindInvoice', payload);
   },
 };
 

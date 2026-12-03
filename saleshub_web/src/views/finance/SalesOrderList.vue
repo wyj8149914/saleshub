@@ -84,6 +84,10 @@
             {{ formatDatePart(record.delivery_date) }}
           </template>
 
+          <template v-else-if="column.key === 'invoice_number'">
+            {{ record.invoice_number || '-' }}
+          </template>
+
           <template v-else-if="column.key === 'create_time'">
             {{ record.create_time }}
           </template>
@@ -92,6 +96,15 @@
             <a-space :size="0">
               <a-button type="link" size="small" @click="openDetail(record)">详情</a-button>
               <a-button type="link" size="small" @click="openForm(record)">修改</a-button>
+              <!-- 关联销项发票:已取消订单不可关联 -->
+              <a-button
+                v-if="record.order_status !== OrderStatus.CANCELLED"
+                type="link"
+                size="small"
+                @click="openBindInvoice(record)"
+              >
+                关联发票
+              </a-button>
               <!-- 收款:已收款或已取消订单不可再收款 -->
               <a-button
                 v-if="record.pay_status !== PayStatus.PAID && record.order_status !== OrderStatus.CANCELLED"
@@ -136,14 +149,17 @@
 
     <!-- 变更状态弹窗 -->
     <SalesOrderStatusModal v-model:open="statusOpen" :order="statusTarget" @success="loadList" />
+
+    <!-- 关联销项发票弹窗 -->
+    <SalesOrderBindInvoiceModal v-model:open="bindInvoiceOpen" :order="bindInvoiceTarget" @success="loadList" />
   </div>
 </template>
 
 <script setup lang="ts">
 /**
  * 销售订单列表页:分页查询 + 订单状态 tab 切换 + 筛选(收款状态/交货日期区间/关键字)
- * 入口:新建/修改(弹窗,合同文件上传)、详情(抽屉,合同预览)、收款、变更状态、删除
- * 业务规则:已取消订单为终态(不可收款/变更状态);已收款订单隐藏收款入口
+ * 入口:新建/修改(弹窗,合同文件上传)、详情(抽屉,合同预览)、关联销项发票、收款、变更状态、删除
+ * 业务规则:已取消订单为终态(不可收款/变更状态/关联发票);已收款订单隐藏收款入口
  */
 import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
@@ -155,6 +171,7 @@ import SalesOrderFormModal from '@/components/order/SalesOrderFormModal.vue';
 import SalesOrderDetailDrawer from '@/components/order/SalesOrderDetailDrawer.vue';
 import SalesOrderReceiveModal from '@/components/order/SalesOrderReceiveModal.vue';
 import SalesOrderStatusModal from '@/components/order/SalesOrderStatusModal.vue';
+import SalesOrderBindInvoiceModal from '@/components/order/SalesOrderBindInvoiceModal.vue';
 
 /** 订单状态标签颜色 */
 const ORDER_STATUS_COLORS: Record<number, string> = {
@@ -181,8 +198,9 @@ const columns = [
   { title: '收款状态', key: 'pay_status', width: 110 },
   { title: '订单状态', key: 'order_status', width: 100 },
   { title: '交货日期', key: 'delivery_date', width: 110 },
+  { title: '关联发票', dataIndex: 'invoice_number', key: 'invoice_number', width: 180, ellipsis: true },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
-  { title: '操作', key: 'action', width: 260, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 320, fixed: 'right' as const },
 ];
 
 // ============ 列表状态 ============
@@ -310,6 +328,15 @@ const statusTarget = ref<SalesOrder | null>(null);
 const openStatus = (record: SalesOrder) => {
   statusTarget.value = record;
   statusOpen.value = true;
+};
+
+// ============ 关联销项发票弹窗 ============
+const bindInvoiceOpen = ref(false);
+const bindInvoiceTarget = ref<SalesOrder | null>(null);
+
+const openBindInvoice = (record: SalesOrder) => {
+  bindInvoiceTarget.value = record;
+  bindInvoiceOpen.value = true;
 };
 
 /**

@@ -3,6 +3,7 @@ import { plainToInstance } from 'class-transformer';
 import { validationMiddleware } from '../middleware/paramsValidator';
 import { asyncHandler } from '../middleware/errorHandler.middleware';
 import {
+    BindOrderInvoiceDto,
     CreateOrderDto,
     ListOrderDto,
     OrderIdDto,
@@ -128,6 +129,24 @@ router.post(
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
         const dto = req.body as OrderIdDto;
         const result = await salesOrderService.delete(dto);
+        res.locals.datas = result;
+        next();
+    })
+);
+
+/**
+ * POST /bindInvoice
+ * 销售订单关联销项发票:发票与订单 1:1,仅可关联销项发票,
+ * 已被其他订单关联时拒绝,换绑自动释放旧发票,重复关联同一发票幂等成功
+ * Body: order_id-订单ID(必填), invoice_id-销项发票ID(必填), user_id-操作人用户ID(必填)
+ */
+router.post(
+    '/bindInvoice',
+    validationMiddleware(BindOrderInvoiceDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        // validationMiddleware 已将校验通过的 DTO 回写到 req.body
+        const dto = req.body as BindOrderInvoiceDto;
+        const result = await salesOrderService.bindInvoice(dto);
         res.locals.datas = result;
         next();
     })

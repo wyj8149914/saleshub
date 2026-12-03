@@ -2,7 +2,7 @@
     "/saleshub/invoice/upload": {
         "method": "POST",
         "summary": "单文件上传并识别发票",
-        "description": "上传一张图片或 PDF，先存入 MinIO 并在 public.minio_file 登记（SHA-256 去重，逻辑同 /saleshub/file/upload），再调用腾讯云混合发票识别并写入 inventory.invoice。请求体为 multipart/form-data（非 JSON）。字段 file 必填，单文件，最大 5MB，仅支持 image/* 或 application/pdf。user_id、invoice_nature、invoice_purpose 为表单文本字段且必填。同一文件（如多页 PDF）可识别出多张发票，每张各存一条记录；发票号码唯一，重复识别不重复入库，已有记录进入 datas.existed。识别或 OCR 调用失败时仍保留已上传文件，datas.relation_id 可供后续关联。文件类型不符时 HTTP 400，result=9001，msg 为「仅支持图片或PDF文件」。未选文件、超过 5MB、表单字段校验失败时 result=1。MinIO 上传失败时 result=1 且无 datas。OCR 未识别到发票时 result=1、msg 为「未识别到发票」，datas 仍返回 relation_id 与空列表。识别流程完成（含部分发票失败）时 result=0、msg 为「识别完成」。",
+        "description": "上传一张图片或 PDF，先存入 MinIO 并在 public.minio_file 登记（SHA-256 去重，逻辑同 /saleshub/file/upload），再调用腾讯云混合发票识别并写入 inventory.invoice。请求体为 multipart/form-data（非 JSON）。字段 file 必填，单文件，最大 5MB，仅支持 image/* 或 application/pdf。user_id、invoice_direction 为表单文本字段且必填；进项发票（invoice_direction=1）须提供 invoice_nature 与 invoice_purpose（服务端校验），销项发票（invoice_direction=2）不收集，入库时性质/用途强制留空。同一文件（如多页 PDF）可识别出多张发票，每张各存一条记录；发票号码唯一，重复识别不重复入库，已有记录进入 datas.existed。识别或 OCR 调用失败时仍保留已上传文件，datas.relation_id 可供后续关联。文件类型不符时 HTTP 400，result=9001，msg 为「仅支持图片或PDF文件」。未选文件、超过 5MB、表单字段校验失败、进项发票缺少性质或用途时 result=1。MinIO 上传失败时 result=1 且无 datas。OCR 未识别到发票时 result=1、msg 为「未识别到发票」，datas 仍返回 relation_id 与空列表。识别流程完成（含部分发票失败）时 result=0、msg 为「识别完成」。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -17,13 +17,21 @@
                     "type": "string",
                     "description": "识别用户 ID，最长 32 字符"
                 },
+                "invoice_direction": {
+                    "type": "number",
+                    "enum": [
+                        1,
+                        2
+                    ],
+                    "description": "进销项方向：1-进项发票（收票，原发票管理全部功能），2-销项发票（开票，仅识别记录）"
+                },
                 "invoice_nature": {
                     "type": "number",
                     "enum": [
                         1,
                         2
                     ],
-                    "description": "发票性质：1-实开，2-进项抵扣"
+                    "description": "发票性质：1-实开，2-进项抵扣；仅进项发票必填，销项发票不传（入库强制留空）"
                 },
                 "invoice_purpose": {
                     "type": "number",
@@ -34,20 +42,20 @@
                         4,
                         5
                     ],
-                    "description": "发票用途：1-办公资产费，2-差旅费，3-成本费，4-接待费，5-快递费"
+                    "description": "发票用途：1-办公资产费，2-差旅费，3-成本费，4-接待费，5-快递费；仅进项发票必填，销项发票不传（入库强制留空）"
                 }
             },
             "required": [
                 "file",
                 "user_id",
-                "invoice_nature",
-                "invoice_purpose"
+                "invoice_direction"
             ]
         },
         "example_request": {
-            "_note": "实际为 multipart/form-data。curl 示例：curl -F \"file=@invoice.pdf\" -F \"user_id=用户ID\" -F \"invoice_nature=1\" -F \"invoice_purpose=2\" http://host/saleshub/invoice/upload",
+            "_note": "实际为 multipart/form-data。curl 示例：curl -F \"file=@invoice.pdf\" -F \"user_id=用户ID\" -F \"invoice_direction=1\" -F \"invoice_nature=1\" -F \"invoice_purpose=2\" http://host/saleshub/invoice/upload",
             "file": "<binary>",
             "user_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3f",
+            "invoice_direction": 1,
             "invoice_nature": 1,
             "invoice_purpose": 2
         },
@@ -170,7 +178,7 @@
     "/saleshub/invoice/uploadBatch": {
         "method": "POST",
         "summary": "批量上传并识别发票",
-        "description": "一次提交多个图片或 PDF（表单字段名 files，最多 50 个），服务端最多 4 路并发逐文件执行与 /upload 相同的存文件加识别入库流程。单个文件失败不影响其他文件。所有文件共用同一组 user_id、invoice_nature、invoice_purpose。单文件最大 5MB。类型不符的文件不中断请求，作为失败条目并入 datas.results（relation_id 为 null，msg 为「仅支持图片或PDF文件」）。只要请求里有文件（含全部被类型过滤），整体 result 恒为 0、msg 为「识别完成」，成败看每条 result 以及 success_count、fail_count。未选择任何文件时 result=1、msg 为「请选择要上传的文件」。超过 50 个文件时 result=1、msg 为「单次最多上传50个文件」。超过 5MB 时整单失败，msg 为「单个文件大小不能超过5MB」。",
+        "description": "一次提交多个图片或 PDF（表单字段名 files，最多 50 个），服务端最多 4 路并发逐文件执行与 /upload 相同的存文件加识别入库流程。单个文件失败不影响其他文件。所有文件共用同一组 user_id、invoice_direction（进销项方向）；进项发票（invoice_direction=1）须提供 invoice_nature 与 invoice_purpose，销项发票（invoice_direction=2）不收集、入库强制留空。单文件最大 5MB。类型不符的文件不中断请求，作为失败条目并入 datas.results（relation_id 为 null，msg 为「仅支持图片或PDF文件」）。只要请求里有文件（含全部被类型过滤），整体 result 恒为 0、msg 为「识别完成」，成败看每条 result 以及 success_count、fail_count。未选择任何文件时 result=1、msg 为「请选择要上传的文件」。超过 50 个文件时 result=1、msg 为「单次最多上传50个文件」。超过 5MB 时整单失败，msg 为「单个文件大小不能超过5MB」。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -188,13 +196,21 @@
                     "type": "string",
                     "description": "识别用户 ID，所有文件共用"
                 },
+                "invoice_direction": {
+                    "type": "number",
+                    "enum": [
+                        1,
+                        2
+                    ],
+                    "description": "进销项方向：1-进项发票，2-销项发票，所有文件共用"
+                },
                 "invoice_nature": {
                     "type": "number",
                     "enum": [
                         1,
                         2
                     ],
-                    "description": "发票性质：1-实开，2-进项抵扣，所有文件共用"
+                    "description": "发票性质：1-实开，2-进项抵扣，所有文件共用；仅进项发票必填，销项发票不传"
                 },
                 "invoice_purpose": {
                     "type": "number",
@@ -205,25 +221,23 @@
                         4,
                         5
                     ],
-                    "description": "发票用途：1-办公资产费，2-差旅费，3-成本费，4-接待费，5-快递费，所有文件共用"
+                    "description": "发票用途：1-办公资产费，2-差旅费，3-成本费，4-接待费，5-快递费，所有文件共用；仅进项发票必填，销项发票不传"
                 }
             },
             "required": [
                 "files",
                 "user_id",
-                "invoice_nature",
-                "invoice_purpose"
+                "invoice_direction"
             ]
         },
         "example_request": {
-            "_note": "实际为 multipart/form-data。curl 示例：curl -F \"files=@a.pdf\" -F \"files=@b.jpg\" -F \"user_id=用户ID\" -F \"invoice_nature=2\" -F \"invoice_purpose=3\" http://host/saleshub/invoice/uploadBatch",
+            "_note": "实际为 multipart/form-data。curl 示例：curl -F \"files=@a.pdf\" -F \"files=@b.jpg\" -F \"user_id=用户ID\" -F \"invoice_direction=2\" http://host/saleshub/invoice/uploadBatch",
             "files": [
                 "<binary>",
                 "<binary>"
             ],
             "user_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3f",
-            "invoice_nature": 2,
-            "invoice_purpose": 3
+            "invoice_direction": 2
         },
         "response_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
@@ -319,6 +333,14 @@
                 "pageSize": {
                     "type": "number",
                     "description": "每页条数（Query 参数）"
+                },
+                "invoice_direction": {
+                    "type": "number",
+                    "enum": [
+                        1,
+                        2
+                    ],
+                    "description": "进销项方向：1-进项发票，2-销项发票（Query 参数，可选；进项/销项独立页面各自固定传入）"
                 },
                 "invoice_nature": {
                     "type": "number",
@@ -540,6 +562,14 @@
                                         "type": "number",
                                         "description": "状态：1-正常"
                                     },
+                                    "invoice_direction": {
+                                        "type": "number",
+                                        "enum": [
+                                            1,
+                                            2
+                                        ],
+                                        "description": "进销项方向：1-进项发票，2-销项发票"
+                                    },
                                     "create_time": {
                                         "type": "string",
                                         "description": "入库时间，YYYY-MM-DD HH24:MI:SS 格式字符串"
@@ -554,8 +584,8 @@
     },
     "/saleshub/invoice/unboundList": {
         "method": "GET",
-        "summary": "查询未绑定支出费用单的实开发票列表",
-        "description": "查询未被支出费用单绑定的发票列表，供新建支出费用单（有发票采购）时下拉选择发票。只查正常状态（status=1）且发票性质为实开（invoice_nature=1）的发票，通过 NOT EXISTS 子查询排除已被正常状态（status=1）费用单关联的发票（已作废费用单不占用发票，其关联的发票会重新出现在本列表中）。不分页，一次性返回全部结果，无 total 字段。按创建时间降序。返回轻量票面字段，字段结构同 /saleshub/invoice/list 的 items，不含明细 items 等大字段。无查询参数。",
+        "summary": "查询未绑定支出费用单的实开进项发票列表",
+        "description": "查询未被支出费用单绑定的进项发票列表，供新建支出费用单（有发票采购）时下拉选择发票（支出费用只可关联进项发票）。只查正常状态（status=1）、进销项方向为进项（invoice_direction=1）且发票性质为实开（invoice_nature=1）的发票，通过 NOT EXISTS 子查询排除已被正常状态（status=1）费用单关联的发票（已作废费用单不占用发票，其关联的发票会重新出现在本列表中）。不分页，一次性返回全部结果，无 total 字段。按创建时间降序。返回轻量票面字段，字段结构同 /saleshub/invoice/list 的 items，不含明细 items 等大字段。无查询参数。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -581,7 +611,7 @@
                     "properties": {
                         "items": {
                             "type": "array",
-                            "description": "未绑定费用单的实开发票列表，字段结构同 /saleshub/invoice/list 的 items",
+                            "description": "未绑定费用单的实开进项发票列表，字段结构同 /saleshub/invoice/list 的 items",
                             "items": {
                                 "type": "object",
                                 "properties": {
@@ -714,6 +744,139 @@
                                     "status": {
                                         "type": "number",
                                         "description": "状态：1-正常"
+                                    },
+                                    "invoice_direction": {
+                                        "type": "number",
+                                        "enum": [
+                                            1,
+                                            2
+                                        ],
+                                        "description": "进销项方向：本列表恒为 1-进项发票"
+                                    },
+                                    "create_time": {
+                                        "type": "string",
+                                        "description": "入库时间，YYYY-MM-DD HH24:MI:SS 格式字符串"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    },
+    "/saleshub/invoice/unboundOrderList": {
+        "method": "GET",
+        "summary": "查询未绑定销售订单的销项发票列表",
+        "description": "查询未被销售订单绑定的销项发票列表，供销售订单关联销项发票时下拉选择发票（销售订单只可关联销项发票）。只查正常状态（status=1）且进销项方向为销项（invoice_direction=2）的发票，通过 NOT EXISTS 子查询排除已被正常状态（status=1）订单关联的发票（已停用订单不占用发票，其关联的发票会重新出现在本列表中）。不分页，一次性返回全部结果，无 total 字段。按创建时间降序。返回轻量票面字段，字段结构同 /saleshub/invoice/list 的 items，不含明细 items 等大字段。无查询参数。",
+        "request_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {},
+            "description": "无查询参数"
+        },
+        "example_request": {},
+        "response_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "number",
+                    "description": "结果码：0-成功，1-查询失败"
+                },
+                "msg": {
+                    "type": "string",
+                    "description": "提示信息"
+                },
+                "datas": {
+                    "type": "object",
+                    "description": "查询结果。失败时无此字段",
+                    "properties": {
+                        "items": {
+                            "type": "array",
+                            "description": "未绑定订单的销项发票列表，字段结构同 /saleshub/invoice/list 的 items（销项发票的 invoice_nature/invoice_purpose 恒为 null）",
+                            "items": {
+                                "type": "object",
+                                "properties": {
+                                    "invoice_id": {
+                                        "type": "string",
+                                        "description": "发票主键 UUID（无连字符，32 位）"
+                                    },
+                                    "tag": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "标签，可能为 null"
+                                    },
+                                    "user_id": {
+                                        "type": "string",
+                                        "description": "识别用户 ID"
+                                    },
+                                    "file_id": {
+                                        "type": "string",
+                                        "description": "原始文件 ID（minio_file.relation_id）"
+                                    },
+                                    "invoice_type": {
+                                        "type": "number",
+                                        "description": "发票类型，见腾讯云 MixedInvoiceOCR 文档（如 16-全电发票）"
+                                    },
+                                    "sub_type": {
+                                        "type": "string",
+                                        "description": "发票详细类型，如 VatElectronicInvoiceFull"
+                                    },
+                                    "sub_type_desc": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "发票详细类型描述，如「电子发票(普通发票)」，可能为 null"
+                                    },
+                                    "invoice_number": {
+                                        "type": "string",
+                                        "description": "发票号码"
+                                    },
+                                    "invoice_date": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "开票日期，ISO 日期时间字符串，可能为 null"
+                                    },
+                                    "total_amount": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "价税合计，数字字符串，可能为 null"
+                                    },
+                                    "seller_name": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "销售方名称，可能为 null"
+                                    },
+                                    "buyer_name": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "购买方名称，可能为 null"
+                                    },
+                                    "item_names": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "购买的产品名称（明细条目名称合并，逗号分隔），可能为 null"
+                                    },
+                                    "invoice_direction": {
+                                        "type": "number",
+                                        "enum": [
+                                            2
+                                        ],
+                                        "description": "进销项方向：本列表恒为 2-销项发票"
                                     },
                                     "create_time": {
                                         "type": "string",
@@ -976,7 +1139,7 @@
     "/saleshub/invoice/taxFile": {
         "method": "POST",
         "summary": "批量报税/取消报税",
-        "description": "列表多选发票后批量设置报税状态。先校验后更新：任一发票不符合条件（不存在/已作废，或已处于目标报税状态）时整批拒绝，不做任何更新，result=1，msg 为「以下发票不符合报税(或取消报税)条件(不存在/已作废或状态已符合):…」并列出不合规发票 ID（最多展示 5 个，超出以「等N条」提示）。报税（is_tax_filed=2）只允许操作未报税发票，成功后写入报税时间与操作人；取消报税（is_tax_filed=1）只允许操作已报税发票，同时清空报税时间与操作人。单次最多 200 条。校验与更新之间状态被并发修改时，更新条件兜底过滤，updated_count 为实际变更条数。",
+        "description": "列表多选发票后批量设置报税状态（仅限进项发票，销项发票不支持报税）。先校验后更新：任一发票不符合条件（不存在/已作废/为销项发票，或已处于目标报税状态）时整批拒绝，不做任何更新，result=1，msg 为「以下发票不符合报税(或取消报税)条件(不存在/已作废或状态已符合):…」并列出不合规发票 ID（最多展示 5 个，超出以「等N条」提示）。报税（is_tax_filed=2）只允许操作未报税发票，成功后写入报税时间与操作人；取消报税（is_tax_filed=1）只允许操作已报税发票，同时清空报税时间与操作人。单次最多 200 条。校验与更新之间状态被并发修改时，更新条件兜底过滤，updated_count 为实际变更条数。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -1045,7 +1208,7 @@
     "/saleshub/invoice/delete": {
         "method": "POST",
         "summary": "删除发票",
-        "description": "软删除单张发票：将发票状态置为已作废（status=2），作废后不再出现在列表/详情/报税等查询中，不做物理删除。先校验后删除：发票不存在或已作废时 result=1、msg 为「发票不存在或已作废」；已被正常状态（status=1）支出费用单关联的发票不允许删除，result=1、msg 为「该发票已被支出费用单关联,费用单编号:xxx」，需先删除关联的费用单（发票与费用单 1:1，费用单作废后发票自动释放，届时可删除）。删除成功返回 result=0，无 datas 字段。",
+        "description": "软删除单张发票：将发票状态置为已作废（status=2），作废后不再出现在列表/详情/报税等查询中，不做物理删除。先校验后删除：发票不存在或已作废时 result=1、msg 为「发票不存在或已作废」；已被正常状态（status=1）支出费用单关联的发票不允许删除，result=1、msg 为「该发票已被支出费用单关联,费用单编号:xxx」；已被正常状态销售订单关联的销项发票不允许删除，msg 为「该发票已被销售订单关联,订单编号:xxx」，需先删除关联单据（发票与费用单/订单均 1:1，单据作废后发票自动释放，届时可删除）。删除成功返回 result=0，无 datas 字段。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",

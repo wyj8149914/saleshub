@@ -188,8 +188,13 @@
       </a-table>
     </a-card>
 
-    <!-- 单个/批量识别弹窗 -->
-    <InvoiceUploadModal v-model:open="uploadOpen" :mode="uploadMode" @success="loadList" />
+    <!-- 单个/批量识别弹窗(进项页固定进项方向) -->
+    <InvoiceUploadModal
+      v-model:open="uploadOpen"
+      :mode="uploadMode"
+      :fixed-direction="InvoiceDirection.INPUT"
+      @success="loadList"
+    />
 
     <!-- 发票详情抽屉 -->
     <InvoiceDetailDrawer v-model:open="detailOpen" :invoice-id="detailId" />
@@ -198,8 +203,10 @@
 
 <script setup lang="ts">
 /**
- * 发票列表页:分页查询 + 性质 tab 切换 + 筛选(用途/报税状态/报销状态/开票日期区间/关键字)
+ * 进项发票列表页:进销项方向固定为进项,功能与原发票管理完全一致
+ * 分页查询 + 性质 tab 切换 + 筛选(用途/报税状态/报销状态/开票日期区间/关键字)
  * 入口:单个识别、批量识别(弹窗),发票详情(抽屉),多选批量报税/取消报税、批量报销/取消报销
+ * (销项发票在独立的销项发票页维护,仅识别记录,不支持报税/报销)
  */
 import { computed, onMounted, ref } from 'vue';
 import { message, Modal } from 'ant-design-vue';
@@ -217,6 +224,7 @@ import {
   INVOICE_PURPOSE_LABELS,
   INVOICE_REIMBURSE_STATUS_LABELS,
   INVOICE_TAX_STATUS_LABELS,
+  InvoiceDirection,
   InvoiceNature,
   InvoiceReimburseStatus,
   InvoiceTaxStatus,
@@ -329,6 +337,8 @@ const loadList = async () => {
     const query: InvoiceListQuery = {
       pageIndex: pageIndex.value,
       pageSize: pageSize.value,
+      // 进项页固定只查进项发票
+      invoice_direction: InvoiceDirection.INPUT,
     };
     if (filterNature.value !== undefined) {
       query.invoice_nature = filterNature.value;

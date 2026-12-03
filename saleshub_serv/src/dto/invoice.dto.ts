@@ -13,6 +13,10 @@ import {
 } from 'class-validator';
 import { PageDto } from './base.dto';
 
+/** 进销项方向:1-进项发票,2-销项发票 */
+export const INVOICE_DIRECTION_INPUT = 1;
+export const INVOICE_DIRECTION_OUTPUT = 2;
+
 /**
  * 发票OCR识别请求DTO
  */
@@ -37,27 +41,37 @@ export class InvoiceOcrDto {
     @IsOptional()
     tag?: string;
 
-    /** 发票性质:1-实开,2-进项抵扣(可选,不传则入库留空) */
+    /** 进销项方向:1-进项,2-销项(可选,不传默认进项,兼容识别重试) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([INVOICE_DIRECTION_INPUT, INVOICE_DIRECTION_OUTPUT], {
+        message: '进销项方向只能为1-进项或2-销项',
+    })
+    @IsOptional()
+    invoice_direction?: number;
+
+    /** 发票性质:1-实开,2-进项抵扣(可选,不传则入库留空;销项发票强制留空) */
     @Type(() => Number)
     @IsInt()
     @IsIn([1, 2], { message: '发票性质只能为1-实开或2-进项抵扣' })
     @IsOptional()
-    invoice_nature: number;
+    invoice_nature?: number;
 
-    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则入库留空) */
+    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则入库留空;销项发票强制留空) */
     @Type(() => Number)
     @IsInt()
     @IsIn([1, 2, 3, 4, 5], {
         message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费',
     })
     @IsOptional()
-    invoice_purpose: number;
+    invoice_purpose?: number;
 }
 
 /**
  * 发票上传识别请求DTO(单文件/批量上传共用,multipart 表单文本字段)
  *
- * 发票性质与发票用途均必填,所有上传文件共用同一组业务参数
+ * 进销项方向必填(两个独立页面的上传入口各自固定方向);
+ * 进项发票须提供发票性质与用途(服务端校验),销项发票不收集、入库强制留空
  */
 export class InvoiceUploadDto {
     @IsString()
@@ -76,18 +90,28 @@ export class InvoiceUploadDto {
     @IsOptional()
     biz_id?: string;
 
-    /** 发票性质:1-实开,2-进项抵扣 */
+    /** 进销项方向:1-进项发票,2-销项发票 */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([INVOICE_DIRECTION_INPUT, INVOICE_DIRECTION_OUTPUT], {
+        message: '进销项方向只能为1-进项或2-销项',
+    })
+    invoice_direction: number;
+
+    /** 发票性质:1-实开,2-进项抵扣(仅进项发票必填,销项不传) */
     @Type(() => Number)
     @IsInt()
     @IsIn([1, 2], { message: '发票性质只能为1-实开或2-进项抵扣' })
+    @IsOptional()
     invoice_nature: number;
 
-    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费 */
+    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(仅进项发票必填,销项不传) */
     @Type(() => Number)
     @IsInt()
     @IsIn([1, 2, 3, 4, 5], {
         message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费',
     })
+    @IsOptional()
     invoice_purpose: number;
 }
 
@@ -97,6 +121,15 @@ export class InvoiceUploadDto {
  * 不按用户过滤,查询全部正常状态发票;筛选条件均可选
  */
 export class ListInvoiceDto extends PageDto {
+    /** 进销项方向:1-进项发票,2-销项发票(可选,不传则不过滤;进项/销项独立页面各自固定传入) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([INVOICE_DIRECTION_INPUT, INVOICE_DIRECTION_OUTPUT], {
+        message: '进销项方向只能为1-进项或2-销项',
+    })
+    @IsOptional()
+    invoice_direction: number;
+
     /** 发票性质:1-实开,2-进项抵扣(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()

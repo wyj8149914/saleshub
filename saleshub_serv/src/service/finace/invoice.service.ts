@@ -1,7 +1,7 @@
 import dayjs from 'dayjs';
 import { In } from 'typeorm';
 import { AppDataSource } from '../../config/database.config';
-import { Expense, Invoice } from '../../entity/finance.entity';
+import { Expense, Invoice, SalesOrder } from '../../entity/finance.entity';
 import { MinioFile } from '../../entity/file.entity';
 import { User } from '../../entity/user.entity';
 import {
@@ -42,6 +42,8 @@ interface InvoiceListItem {
     reimbursed_time: string | null;
     reimbursed_by: string | null;
     status: number;
+    /** 进销项方向:1-进项,2-销项 */
+    invoice_direction: number;
     create_time: Date;
     /** 购买的产品名称(明细 items 条目 Name 合并,多个以英文逗号分隔) */
     item_names: string | null;
@@ -61,7 +63,7 @@ interface UnboundInvoiceListResult {
     datas?: { items: InvoiceListItem[] };
 }
 
-/** 发票列表轻量字段查询列(list/listUnbound 共用) */
+/** 发票列表轻量字段查询列(list/listUnbound/listUnboundOrder 共用) */
 const INVOICE_LIST_SELECT = [
     'invoice.invoice_id AS invoice_id',
     'invoice.tag AS tag',
@@ -89,6 +91,7 @@ const INVOICE_LIST_SELECT = [
     "to_char(invoice.reimbursed_time, 'YYYY-MM-DD HH24:MI:SS') AS reimbursed_time",
     'invoice.reimbursed_by AS reimbursed_by',
     'invoice.status AS status',
+    'invoice.invoice_direction AS invoice_direction',
     "to_char(invoice.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
     // 购买的产品名称:展开明细 items 数组,合并条目 Name(去重,英文逗号分隔)
     "(SELECT string_agg(DISTINCT t->>'Name', ',') " +
@@ -143,13 +146,19 @@ interface InvoiceOpResult {
 export class InvoiceService {
     private invoiceRepository = AppDataSource.getRepository(Invoice);
     private expenseRepository = AppDataSource.getRepository(Expense);
+    private salesOrderRepository = AppDataSource.getRepository(SalesOrder);
     private logger = getLogger('INVOICE_SERV');
+
+    /** 进销项方向:1-进项发票,2-销项发票 */
+    private readonly DIRECTION_INPUT = 1;
+    private readonly DIRECTION_OUTPUT = 2;
 
     /**
      * 分页查询发票列表(GET /invoice/list)
      * - 只查正常状态(status=1),作废发票不展示
      * - 不按用户过滤,查询全部发票
-     * - 支持筛选:发票性质、发票用途、报税状态、报销状态、开票日期区间(含起止当天)、关键字
+     * - 支持筛选:进销项方向(进项/销项独立页面各自固定传入)、发票性质、发票用途、
+     *   报税状态、报销状态、开票日期区间(含起止当天)、关键字
      *   (对发票号码/销售方名称/购买方名称模糊匹配)
      * - 按创建时间降序,返回轻量字段(不含 items 等大字段)
      *
@@ -163,6 +172,11 @@ export class InvoiceService {
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
                 .where('invoice.status = :status', { status: 1 });
 
+            if (dto.invoice_direction) {
+                queryBuilder.andWhere('invoice.invoice_direction = :invoiceDirection', {
+                    invoiceDirection: dto.invoice_direction,
+                });
+            }
             if (dto.invoice_nature) {
                 queryBuilder.andWhere('invoice.invoice_nature = :invoiceNature', {
                     invoiceNature: dto.invoice_nature,
@@ -222,8 +236,8 @@ export class InvoiceService {
     }
 
     /**
-     * 查询未绑定支出费用单的实开发票列表(GET /invoice/unboundList)
-     * - 只查正常状态(status=1)且发票性质为实开(invoice_nature=1)的发票
+     * 查询未绑定支出费用单的实开进项发票列表(GET /invoice/unboundList)
+     * - 只查正常状态(status=1)、进项方向(invoice_direction=1)且发票性质为实开(invoice_nature=1)的发票
      * - 未绑定:不存在状态正常(status=1)的支出费用单关联该发票,已作废费用单不占用发票
      * - 不分页,按创建时间降序返回全部轻量字段(不含 items 等大字段),供新建费用单时选择发票
      */
@@ -234,6 +248,9 @@ export class InvoiceService {
                 .select(INVOICE_LIST_SELECT)
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
                 .where('invoice.status = :status', { status: 1 })
+                .andWhere('invoice.invoice_direction = :invoiceDirection', {
+                    invoiceDirection: this.DIRECTION_INPUT,
+                })
                 .andWhere('invoice.invoice_nature = :invoiceNature', { invoiceNature: 1 })
                 // NOT EXISTS 过滤已被正常状态费用单关联的发票
                 .andWhere((qb) => {
@@ -251,7 +268,44 @@ export class InvoiceService {
 
             return { result: 0, msg: 'success', datas: { items } };
         } catch (error) {
-            this.logger.error('查询未绑定实开发票列表失败:', error);
+            this.logger.error('查询未绑定进项发票列表失败:', error);
+            return { result: 1, msg: '查询失败' };
+        }
+    }
+
+    /**
+     * 查询未绑定销售订单的销项发票列表(GET /invoice/unboundOrderList)
+     * - 只查正常状态(status=1)且进销项方向为销项(invoice_direction=2)的发票
+     * - 未绑定:不存在状态正常(status=1)的销售订单关联该发票,已停用订单不占用发票
+     * - 不分页,按创建时间降序返回全部轻量字段,供销售订单关联销项发票时选择
+     */
+    async listUnboundOrder(): Promise<UnboundInvoiceListResult> {
+        try {
+            const items = await this.invoiceRepository
+                .createQueryBuilder('invoice')
+                .select(INVOICE_LIST_SELECT)
+                .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
+                .where('invoice.status = :status', { status: 1 })
+                .andWhere('invoice.invoice_direction = :invoiceDirection', {
+                    invoiceDirection: this.DIRECTION_OUTPUT,
+                })
+                // NOT EXISTS 过滤已被正常状态订单关联的发票
+                .andWhere((qb) => {
+                    const subQuery = qb
+                        .subQuery()
+                        .select('1')
+                        .from(SalesOrder, 'order')
+                        .where('order.invoice_id = invoice.invoice_id')
+                        .andWhere('order.status = :orderStatus', { orderStatus: 1 })
+                        .getQuery();
+                    return `NOT EXISTS (${subQuery})`;
+                })
+                .orderBy('invoice.create_time', 'DESC')
+                .getRawMany<InvoiceListItem>();
+
+            return { result: 0, msg: 'success', datas: { items } };
+        } catch (error) {
+            this.logger.error('查询未绑定销项发票列表失败:', error);
             return { result: 1, msg: '查询失败' };
         }
     }
@@ -298,6 +352,7 @@ export class InvoiceService {
                     'invoice.issuer AS issuer',
                     'invoice.invoice_nature AS invoice_nature',
                     'invoice.invoice_purpose AS invoice_purpose',
+                    'invoice.invoice_direction AS invoice_direction',
                     'invoice.is_tax_filed AS is_tax_filed',
                     "to_char(invoice.tax_filed_time, 'YYYY-MM-DD HH24:MI:SS') AS tax_filed_time",
                     'invoice.tax_filed_by AS tax_filed_by',
@@ -350,11 +405,13 @@ export class InvoiceService {
         try {
             const isFiled = dto.is_tax_filed === 2;
 
-            // 1. 先查询符合更新条件的发票(存在、未作废、当前状态与目标相反)
+            // 1. 先查询符合更新条件的发票(存在、未作废、进项发票、当前状态与目标相反)
+            //    报税仅适用于进项发票,勾选含销项发票时整批拒绝
             const validInvoices = await this.invoiceRepository.find({
                 where: {
                     invoice_id: In(dto.invoice_ids),
                     status: 1,
+                    invoice_direction: this.DIRECTION_INPUT,
                     is_tax_filed: isFiled ? 1 : 2,
                 },
                 select: ['invoice_id', 'invoice_number'],
@@ -380,11 +437,12 @@ export class InvoiceService {
 
             // 3. 全部符合条件后执行批量更新
             const now = new Date();
-            // 更新条件限定当前状态为目标状态的相反值,兜底过滤校验后并发变更的数据
+            // 更新条件限定进项方向与当前状态为目标状态的相反值,兜底过滤校验后并发变更的数据
             const updateResult = await this.invoiceRepository.update(
                 {
                     invoice_id: In(dto.invoice_ids),
                     status: 1,
+                    invoice_direction: this.DIRECTION_INPUT,
                     is_tax_filed: isFiled ? 1 : 2,
                 },
                 {
@@ -445,11 +503,13 @@ export class InvoiceService {
         try {
             const isReimbursed = dto.is_reimbursed === 2;
 
-            // 1. 先查询符合更新条件的发票(存在、未作废、当前状态与目标相反)
+            // 1. 先查询符合更新条件的发票(存在、未作废、进项发票、当前状态与目标相反)
+            //    报销仅适用于进项发票,勾选含销项发票时整批拒绝
             const validInvoices = await this.invoiceRepository.find({
                 where: {
                     invoice_id: In(dto.invoice_ids),
                     status: 1,
+                    invoice_direction: this.DIRECTION_INPUT,
                     is_reimbursed: isReimbursed ? 1 : 2,
                 },
                 select: ['invoice_id', 'invoice_number'],
@@ -475,11 +535,12 @@ export class InvoiceService {
 
             // 3. 全部符合条件后执行批量更新
             const now = new Date();
-            // 更新条件限定当前状态为目标状态的相反值,兜底过滤校验后并发变更的数据
+            // 更新条件限定进项方向与当前状态为目标状态的相反值,兜底过滤校验后并发变更的数据
             const updateResult = await this.invoiceRepository.update(
                 {
                     invoice_id: In(dto.invoice_ids),
                     status: 1,
+                    invoice_direction: this.DIRECTION_INPUT,
                     is_reimbursed: isReimbursed ? 1 : 2,
                 },
                 {
@@ -551,6 +612,18 @@ export class InvoiceService {
                 return {
                     result: 1,
                     msg: '该发票已被支出费用单关联,费用单编号:' + bound.expense_no,
+                };
+            }
+
+            // 已被正常状态销售订单关联:拒绝删除,提示订单编号(销项发票场景)
+            const boundOrder = await this.salesOrderRepository.findOne({
+                where: { invoice_id: dto.invoice_id, status: 1 },
+                select: ['order_no'],
+            });
+            if (boundOrder) {
+                return {
+                    result: 1,
+                    msg: '该发票已被销售订单关联,订单编号:' + boundOrder.order_no,
                 };
             }
 

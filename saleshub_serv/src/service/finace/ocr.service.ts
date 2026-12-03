@@ -5,7 +5,7 @@ import { QueryFailedError } from 'typeorm';
 import { AppDataSource } from '../../config/database.config';
 import { appConfig } from '../../config/env.config';
 import { Invoice } from '../../entity/finance.entity';
-import { InvoiceOcrDto, InvoiceUploadDto } from '../../dto/invoice.dto';
+import { InvoiceOcrDto, InvoiceUploadDto, INVOICE_DIRECTION_INPUT } from '../../dto/invoice.dto';
 import { getLogger } from '../../utils/logger.util';
 import { fileService } from '../file.service';
 import { mapInvoiceItem } from './invoice.mapper';
@@ -153,10 +153,18 @@ export class InvoiceOcrService {
                 if (dto.tag) {
                     invoice.tag = dto.tag;
                 }
-                // 业务属性:发票性质/用途由上传方指定
-                invoice.invoice_nature = dto.invoice_nature;
-                invoice.invoice_purpose = dto.invoice_purpose;
-                // 报税状态:识别导入默认未报税,由用户在列表手动报税
+                // 进销项方向:未传默认进项(兼容识别重试等历史调用)
+                const direction = dto.invoice_direction ?? INVOICE_DIRECTION_INPUT;
+                invoice.invoice_direction = direction;
+                // 业务属性:进项发票按上传方指定入库;销项发票不收集性质/用途,即使误传也强制留空
+                if (direction === INVOICE_DIRECTION_INPUT) {
+                    invoice.invoice_nature = dto.invoice_nature ?? null;
+                    invoice.invoice_purpose = dto.invoice_purpose ?? null;
+                } else {
+                    invoice.invoice_nature = null;
+                    invoice.invoice_purpose = null;
+                }
+                // 报税状态:识别导入默认未报税,由用户在列表手动报税(仅进项发票支持报税)
                 invoice.is_tax_filed = 1;
                 invoice.ocr_request_id = ocrResponse.datas.RequestId;
                 invoice.ocr_code = item.Code;
@@ -195,17 +203,27 @@ export class InvoiceOcrService {
 
     /**
      * 上传单文件并识别入库
-     * 流程:文件存 MinIO 并登记 → 直接使用接收到的 Buffer 识别入库(不再从 MinIO 读回)
+     * 流程:进项参数校验 → 文件存 MinIO 并登记 → 直接使用接收到的 Buffer 识别入库(不再从 MinIO 读回)
+     * - 进项发票必须指定发票性质与用途(表单必填项),缺失时直接拒绝,不产生 MinIO 文件
      * - 识别失败时保留 MinIO 文件,前端可凭 relation_id 调 /invoice/ocr 重试
      *
      * @param file 上传的文件内容
-     * @param dto 上传参数(用户ID、发票性质、发票用途)
+     * @param dto 上传参数(用户ID、进销项方向、发票性质、发票用途)
      * @returns 识别结果(datas 中附加 relation_id 供前端关联原始文件)
      */
     async uploadAndRecognize(
         file: UploadFileItem,
         dto: InvoiceUploadDto
     ): Promise<UploadOcrResult> {
+        // 0. 进项发票须提供发票性质与用途(销项发票不收集,跳过校验)
+        const direction = dto.invoice_direction ?? INVOICE_DIRECTION_INPUT;
+        if (
+            direction === INVOICE_DIRECTION_INPUT &&
+            (!dto.invoice_nature || !dto.invoice_purpose)
+        ) {
+            return { result: 1, msg: '进项发票须选择发票性质与发票用途' };
+        }
+
         // 1. 存 MinIO + 登记文件表(hash 去重)
         const uploadResult = await fileService.upload({
             buffer: file.buffer,
@@ -222,6 +240,7 @@ export class InvoiceOcrService {
         const ocrResult = await this.recognizeBuffer(file.buffer, {
             file_id: relationId,
             user_id: dto.user_id,
+            invoice_direction: dto.invoice_direction,
             invoice_nature: dto.invoice_nature,
             invoice_purpose: dto.invoice_purpose,
             tag: dto.tag,

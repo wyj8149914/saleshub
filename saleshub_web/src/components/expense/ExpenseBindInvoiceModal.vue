@@ -70,10 +70,11 @@
           <UploadOutlined />
           {{ invoice ? '重新上传识别' : '上传发票识别(单个)' }}
         </a-button>
-        <!-- 单个发票识别弹窗(与发票列表的单个识别保持一致) -->
+        <!-- 单个发票识别弹窗(费用单固定关联进项发票,性质固定实开) -->
         <InvoiceUploadModal
           v-model:open="invoiceUploadOpen"
           mode="single"
+          :fixed-direction="InvoiceDirection.INPUT"
           :fixed-nature="InvoiceNature.ACTUAL"
           @uploaded="handleInvoiceUploaded"
         />
@@ -108,7 +109,7 @@ import { UploadOutlined } from '@ant-design/icons-vue';
 import { expenseApi } from '@/api/expense';
 import { invoiceApi } from '@/api/invoice';
 import InvoiceUploadModal from '@/components/invoice/InvoiceUploadModal.vue';
-import { InvoiceNature } from '@/types/invoice';
+import { InvoiceDirection, InvoiceNature } from '@/types/invoice';
 import type { Invoice, InvoiceBrief, InvoiceUploadResult } from '@/types/invoice';
 import type { Expense } from '@/types/expense';
 

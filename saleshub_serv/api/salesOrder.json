@@ -179,7 +179,7 @@
     "/saleshub/order/list": {
         "method": "GET",
         "summary": "销售订单列表",
-        "description": "分页查询全部正常状态（status=1）的销售订单，已停用订单不展示。支持筛选：订单状态 order_status（精确：1-待交货，2-已交货，3-已完成，4-已取消）、收款状态 pay_status（精确：1-未收款，2-部分收款，3-已收款）、交货日期区间 start_date/end_date（YYYY-MM-DD，均含当天）、关键字 keyword（对订单编号、客户名称模糊匹配，任一命中即返回）。按 create_time 降序。列表仅返回订单整单字段，不含合同文件预览地址；需要合同文件预览地址请调用 /saleshub/order/detail。",
+        "description": "分页查询全部正常状态（status=1）的销售订单，已停用订单不展示。支持筛选：订单状态 order_status（精确：1-待交货，2-已交货，3-已完成，4-已取消）、收款状态 pay_status（精确：1-未收款，2-部分收款，3-已收款）、交货日期区间 start_date/end_date（YYYY-MM-DD，均含当天）、关键字 keyword（对订单编号、客户名称模糊匹配，任一命中即返回）。按 create_time 降序。列表联查关联销项发票号码 invoice_number（未关联为 null）。列表仅返回订单整单字段，不含合同文件预览地址；需要合同文件预览地址请调用 /saleshub/order/detail。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -321,6 +321,20 @@
                                         ],
                                         "description": "备注，可能为 null"
                                     },
+                                    "invoice_id": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "关联销项发票 ID，未关联时为 null"
+                                    },
+                                    "invoice_number": {
+                                        "type": [
+                                            "string",
+                                            "null"
+                                        ],
+                                        "description": "关联销项发票号码（联查 invoice 表），未关联时为 null"
+                                    },
                                     "create_time": {
                                         "type": "string",
                                         "description": "创建时间，YYYY-MM-DD HH24:MI:SS 格式字符串"
@@ -433,6 +447,20 @@
                                 "null"
                             ],
                             "description": "合同文件 ID（minio_file.relation_id），可能为 null"
+                        },
+                        "invoice_id": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "关联销项发票 ID，未关联时为 null"
+                        },
+                        "invoice_number": {
+                            "type": [
+                                "string",
+                                "null"
+                            ],
+                            "description": "关联销项发票号码（联查 invoice 表），未关联时为 null"
                         },
                         "status": {
                             "type": "number",
@@ -589,6 +617,53 @@
                 "msg": {
                     "type": "string",
                     "description": "提示信息，如「success」「销售订单不存在或已停用」「删除失败」"
+                }
+            }
+        }
+    },
+    "/saleshub/order/bindInvoice": {
+        "method": "POST",
+        "summary": "销售订单关联销项发票",
+        "description": "为销售订单关联销项发票，发票与订单 1:1（同支出费用单关联模式），仅可关联进销项方向为销项（invoice_direction=2）的发票。先校验后更新：订单不存在或已停用时 result=1、msg 为「销售订单不存在或已停用」；重复关联同一发票幂等成功（result=0，不执行更新）；发票不存在或已作废时 msg 为「发票不存在或已作废」；发票为进项发票时 msg 为「仅销项发票可关联销售订单」；发票已被其他正常状态订单关联时 msg 为「该发票已被销售订单关联,订单编号:xxx」。换绑时旧发票自动释放（旧订单记录被覆盖），未关联发票的订单直接回填。删除订单（软删除）后其关联的发票自动释放。成功返回 result=0，无 datas 字段。",
+        "request_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "user_id": {
+                    "type": "string",
+                    "description": "操作人用户 ID"
+                },
+                "order_id": {
+                    "type": "string",
+                    "description": "销售订单 ID"
+                },
+                "invoice_id": {
+                    "type": "string",
+                    "description": "销项发票 ID"
+                }
+            },
+            "required": [
+                "user_id",
+                "order_id",
+                "invoice_id"
+            ]
+        },
+        "example_request": {
+            "user_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3f",
+            "order_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e1c",
+            "invoice_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e2d"
+        },
+        "response_body": {
+            "$schema": "http://json-schema.org/draft-04/schema#",
+            "type": "object",
+            "properties": {
+                "result": {
+                    "type": "number",
+                    "description": "结果码：0-关联成功（含幂等重复关联），1-校验失败或操作失败"
+                },
+                "msg": {
+                    "type": "string",
+                    "description": "提示信息，如「success」「销售订单不存在或已停用」「发票不存在或已作废」「仅销项发票可关联销售订单」「该发票已被销售订单关联,订单编号:XS000002」「操作失败」"
                 }
             }
         }

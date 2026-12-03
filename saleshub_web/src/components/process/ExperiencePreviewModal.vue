@@ -11,7 +11,7 @@
         <a-descriptions-item label="描述信息" :span="2">
           <p class="preview-desc">{{ record.description }}</p>
         </a-descriptions-item>
-        <a-descriptions-item label="现场图片" :span="2">
+        <a-descriptions-item label="图片" :span="2">
           <a-image v-if="record.image_url" :src="record.image_url" :width="240" :height="180" class="preview-image" />
           <span v-else>-</span>
         </a-descriptions-item>
@@ -39,7 +39,7 @@ interface Emits {
   (e: 'update:open', value: boolean): void;
 }
 
-const props = defineProps<Props>();
+defineProps<Props>();
 const emit = defineEmits<Emits>();
 
 function handleClose() {

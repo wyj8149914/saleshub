@@ -222,3 +222,25 @@ export class UpdateOrderStatusDto {
     @IsIn([1, 2, 3, 4], { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
     order_status: number;
 }
+
+/**
+ * 销售订单关联发票请求DTO(POST /order/bindInvoice)
+ *
+ * 发票与订单 1:1,仅可关联销项发票;已被其他订单关联时拒绝,换绑自动释放旧发票
+ */
+export class BindOrderInvoiceDto {
+    /** 操作人用户ID */
+    @IsString()
+    @IsNotEmpty({ message: '操作人用户ID不能为空' })
+    user_id: string;
+
+    /** 销售订单ID */
+    @IsString()
+    @IsNotEmpty({ message: '订单ID不能为空' })
+    order_id: string;
+
+    /** 销项发票ID */
+    @IsString()
+    @IsNotEmpty({ message: '发票ID不能为空' })
+    invoice_id: string;
+}

@@ -2,9 +2,10 @@ import dayjs from 'dayjs';
 import { EntityManager } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { SalesOrder } from '../../entity/finance.entity';
+import { Invoice, SalesOrder } from '../../entity/finance.entity';
 import { MinioFile } from '../../entity/file.entity';
 import {
+    BindOrderInvoiceDto,
     CreateOrderDto,
     ListOrderDto,
     OrderIdDto,
@@ -29,6 +30,8 @@ const PAY_STATUS_UNPAID = 1;
 const PAY_STATUS_PARTIAL = 2;
 /** 收款状态:3-已收款 */
 const PAY_STATUS_PAID = 3;
+/** 进销项方向:2-销项发票(订单仅可关联销项发票) */
+const DIRECTION_OUTPUT = 2;
 
 /** 新建响应 */
 interface OrderCreateResult {
@@ -60,6 +63,10 @@ interface OrderListItem {
     order_status: number;
     remark: string | null;
     contract_file_id: string | null;
+    /** 关联销项发票ID(未关联为null) */
+    invoice_id: string | null;
+    /** 关联销项发票号码(未关联为null) */
+    invoice_number: string | null;
     status: number;
     create_time: string;
 }
@@ -90,6 +97,7 @@ interface OrderDetailResult {
 
 export class SalesOrderService {
     private orderRepository = AppDataSource.getRepository(SalesOrder);
+    private invoiceRepository = AppDataSource.getRepository(Invoice);
     private logger = getLogger('SALES_ORDER_SERV');
 
     /**
@@ -250,6 +258,7 @@ export class SalesOrderService {
     /**
      * 分页查询销售订单列表(GET /order/list)
      * - 只查正常状态(status=1),已停用订单不展示
+     * - 联查关联销项发票号码(invoice_number,未关联为null)
      * - 支持筛选:订单状态、收款状态、交货日期区间(含起止当天)、
      *   关键字(订单编号/客户名称模糊匹配)
      * - 按创建时间降序
@@ -260,6 +269,7 @@ export class SalesOrderService {
         try {
             const queryBuilder = this.orderRepository
                 .createQueryBuilder('order')
+                .leftJoin(Invoice, 'invoice', 'invoice.invoice_id = order.invoice_id')
                 .select([
                     'order.order_id AS order_id',
                     'order.order_no AS order_no',
@@ -273,6 +283,8 @@ export class SalesOrderService {
                     "to_char(order.delivery_date, 'YYYY-MM-DD') AS delivery_date",
                     'order.order_status AS order_status',
                     'order.remark AS remark',
+                    'order.invoice_id AS invoice_id',
+                    'invoice.invoice_number AS invoice_number',
                     "to_char(order.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
                 .where('order.status = :status', { status: STATUS_NORMAL });
@@ -335,6 +347,7 @@ export class SalesOrderService {
             const row = await this.orderRepository
                 .createQueryBuilder('order')
                 .leftJoin(MinioFile, 'file', 'file.relation_id = order.contract_file_id')
+                .leftJoin(Invoice, 'invoice', 'invoice.invoice_id = order.invoice_id')
                 .select([
                     'order.order_id AS order_id',
                     'order.order_no AS order_no',
@@ -350,6 +363,8 @@ export class SalesOrderService {
                     'order.order_status AS order_status',
                     'order.remark AS remark',
                     'order.contract_file_id AS contract_file_id',
+                    'order.invoice_id AS invoice_id',
+                    'invoice.invoice_number AS invoice_number',
                     'order.status AS status',
                     "to_char(order.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                     "to_char(order.update_time, 'YYYY-MM-DD HH24:MI:SS') AS update_time",
@@ -559,6 +574,89 @@ export class SalesOrderService {
                 operationType: 'ORDER',
                 operationCode: 'update_order_status',
                 operationDesc: '销售订单状态变更失败',
+                operationResult: 2,
+                errorMsg: (error as Error).message,
+                targetId: dto.order_id,
+            });
+            return { result: 1, msg: '操作失败' };
+        }
+    }
+
+    /**
+     * 销售订单关联销项发票(POST /order/bindInvoice)
+     * - 发票与订单 1:1(同支出费用单关联模式),仅可关联销项发票
+     * - 重复关联同一发票幂等返回成功;换绑自动释放旧发票(旧记录被覆盖)
+     * - 发票已被其他订单关联时拒绝并提示订单编号
+     *
+     * @param dto 订单ID与销项发票ID
+     */
+    async bindInvoice(dto: BindOrderInvoiceDto): Promise<OrderOpResult> {
+        try {
+            // 1. 校验订单存在且正常
+            const order = await this.orderRepository.findOne({
+                where: { order_id: dto.order_id, status: STATUS_NORMAL },
+            });
+            if (!order) {
+                return { result: 1, msg: '销售订单不存在或已停用' };
+            }
+
+            // 2. 重复关联同一发票:幂等成功
+            if (order.invoice_id === dto.invoice_id) {
+                return { result: 0, msg: 'success' };
+            }
+
+            // 3. 校验发票存在且为销项发票
+            const invoice = await this.invoiceRepository.findOne({
+                where: { invoice_id: dto.invoice_id, status: STATUS_NORMAL },
+                select: ['invoice_id', 'invoice_direction'],
+            });
+            if (!invoice) {
+                return { result: 1, msg: '发票不存在或已作废' };
+            }
+            if (invoice.invoice_direction !== DIRECTION_OUTPUT) {
+                return { result: 1, msg: '仅销项发票可关联销售订单' };
+            }
+
+            // 4. 校验发票未被其他订单关联
+            const bound = await this.orderRepository.findOne({
+                where: { invoice_id: dto.invoice_id, status: STATUS_NORMAL },
+                select: ['order_id', 'order_no'],
+            });
+            if (bound && bound.order_id !== dto.order_id) {
+                return {
+                    result: 1,
+                    msg: '该发票已被销售订单关联,订单编号:' + bound.order_no,
+                };
+            }
+
+            // 5. 回填发票ID(换绑时旧发票自动释放)
+            await this.orderRepository.update(
+                { order_id: dto.order_id },
+                { invoice_id: dto.invoice_id, update_time: new Date() }
+            );
+            this.logger.info('销售订单关联发票完成:', {
+                order_id: dto.order_id,
+                invoice_id: dto.invoice_id,
+            });
+
+            await recordOperation({
+                operationType: 'ORDER',
+                operationCode: 'bind_order_invoice',
+                operationDesc: `销售订单「${order.order_no}」关联销项发票`,
+                operatorId: dto.user_id,
+                targetType: 'sales_order',
+                targetId: order.order_id,
+                targetName: order.order_no,
+                oldValue: JSON.stringify({ invoice_id: order.invoice_id }),
+                newValue: JSON.stringify({ invoice_id: dto.invoice_id }),
+            });
+            return { result: 0, msg: 'success' };
+        } catch (error) {
+            this.logger.error('销售订单关联发票失败:', error);
+            await recordOperation({
+                operationType: 'ORDER',
+                operationCode: 'bind_order_invoice',
+                operationDesc: '销售订单关联发票失败',
                 operationResult: 2,
                 errorMsg: (error as Error).message,
                 targetId: dto.order_id,

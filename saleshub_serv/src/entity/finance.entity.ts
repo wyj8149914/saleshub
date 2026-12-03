@@ -103,6 +103,13 @@ export class Invoice {
 
     // ============ 业务属性 ============
 
+    @Column({
+        type: 'int',
+        default: 1,
+        comment: '进销项方向:1-进项发票(收票,原发票管理全部功能),2-销项发票(开票,仅识别记录)',
+    })
+    invoice_direction: number;
+
     @Column({ type: 'int', nullable: true, comment: '发票性质:1-实开,2-进项抵扣' })
     invoice_nature: number | null;
 
@@ -250,6 +257,14 @@ export class SalesOrder {
         comment: '合同文件ID(minio_file.relation_id)',
     })
     contract_file_id: string | null;
+
+    @Column({
+        type: 'varchar',
+        length: 32,
+        nullable: true,
+        comment: '关联销项发票ID(invoice.invoice_id,1:1,换绑自动释放旧发票)',
+    })
+    invoice_id: string | null;
 
     // ============ 惯例字段 ============
 
