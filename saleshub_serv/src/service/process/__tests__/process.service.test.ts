@@ -679,14 +679,13 @@ describe('ProcessService.detail', () => {
                 node_id: 'n1',
                 node_name: '需求分析',
                 description: '整理需求',
-                images: ['img1', 'img2'],
+                image_id: 'img1',
                 sort: 1,
             },
-            { node_id: 'n2', node_name: '设计', description: null, images: null, sort: 2 },
+            { node_id: 'n2', node_name: '设计', description: null, image_id: null, sort: 2 },
         ]);
         repo('MinioFile').find.mockResolvedValue([
             { relation_id: 'img1', object_name: '202601/a.png' },
-            { relation_id: 'img2', object_name: '202601/b.png' },
         ]);
 
         const dto: ProcessDetailDto = { process_id: 'p1' };
@@ -706,22 +705,22 @@ describe('ProcessService.detail', () => {
                 node_id: 'n1',
                 node_name: '需求分析',
                 description: '整理需求',
-                images: ['img1', 'img2'],
-                image_urls: [generateFileUrl('202601/a.png'), generateFileUrl('202601/b.png')],
+                image_id: 'img1',
+                image_url: generateFileUrl('202601/a.png'),
                 sort: 1,
             },
             {
                 node_id: 'n2',
                 node_name: '设计',
                 description: null,
-                images: null,
-                image_urls: [],
+                image_id: null,
+                image_url: '',
                 sort: 2,
             },
         ]);
     });
 
-    test('节点图片返回与relation_id对齐的预览URL(缺失文件为空串)', async () => {
+    test('节点图片URL解析(文件缺失或无图时为空串)', async () => {
         repo('Process').findOne.mockResolvedValue({
             process_id: 'p1',
             process_name: '流程A',
@@ -733,28 +732,31 @@ describe('ProcessService.detail', () => {
             category_id: 'c1',
             category_name: '研发',
         });
+        // img404 在文件表中缺失,img2 正常
         repo('ProcessNode').find.mockResolvedValue([
             {
                 node_id: 'n1',
                 node_name: '需求分析',
                 description: null,
-                images: ['img1', 'img404', 'img2'],
+                image_id: 'img404',
                 sort: 1,
             },
+            {
+                node_id: 'n2',
+                node_name: '设计',
+                description: null,
+                image_id: 'img2',
+                sort: 2,
+            },
         ]);
-        // 文件表只命中 img1/img2,img404 缺失
         repo('MinioFile').find.mockResolvedValue([
-            { relation_id: 'img1', object_name: '202601/a.png' },
             { relation_id: 'img2', object_name: '202601/b.png' },
         ]);
 
         const result = await processService.detail({ process_id: 'p1' });
 
-        const urls = result.datas?.nodes[0]?.image_urls ?? [];
-        expect(urls).toHaveLength(3);
-        expect(urls[0]).toContain('202601/a.png');
-        expect(urls[1]).toBe('');
-        expect(urls[2]).toContain('202601/b.png');
+        expect(result.datas?.nodes[0]?.image_url).toBe('');
+        expect(result.datas?.nodes[1]?.image_url).toContain('202601/b.png');
     });
 });
 
@@ -813,6 +815,32 @@ describe('ProcessService.createNode', () => {
         expect(result.result).toBe(0);
         expect(repo('ProcessNode').save).toHaveBeenCalledWith(expect.objectContaining({ sort: 1 }));
     });
+
+    test('创建节点携带单张参考图片image_id', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('Process').findOne.mockResolvedValue({ process_id: 'p1' });
+        repo('ProcessNode').findOne.mockResolvedValue(null);
+
+        const result = await processService.createNode({ ...dto, image_id: 'img1' });
+
+        expect(result.result).toBe(0);
+        expect(repo('ProcessNode').save).toHaveBeenCalledWith(
+            expect.objectContaining({ image_id: 'img1' })
+        );
+    });
+
+    test('创建节点不传图片时image_id为空', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('Process').findOne.mockResolvedValue({ process_id: 'p1' });
+        repo('ProcessNode').findOne.mockResolvedValue(null);
+
+        const result = await processService.createNode(dto);
+
+        expect(result.result).toBe(0);
+        expect(repo('ProcessNode').save).toHaveBeenCalledWith(
+            expect.objectContaining({ image_id: null })
+        );
+    });
 });
 
 describe('ProcessService.updateNode', () => {
@@ -847,7 +875,7 @@ describe('ProcessService.updateNode', () => {
             node_id: 'n1',
             node_name: '需求分析',
             description: '旧说明',
-            images: ['img1'],
+            image_id: 'img1',
         });
 
         const result = await processService.updateNode({ ...dto, description: '' });
@@ -856,6 +884,30 @@ describe('ProcessService.updateNode', () => {
         expect(repo('ProcessNode').update).toHaveBeenCalledWith(
             { node_id: 'n1' },
             expect.objectContaining({ node_name: '需求评审', description: '' })
+        );
+    });
+
+    test('更换图片写入新image_id,传空串清空图片', async () => {
+        repo('User').findOne.mockResolvedValue({ role: 'admin' });
+        repo('ProcessNode').findOne.mockResolvedValue({
+            node_id: 'n1',
+            node_name: '需求分析',
+            image_id: 'img1',
+        });
+
+        // 更换图片
+        const changeResult = await processService.updateNode({ ...dto, image_id: 'img2' });
+        expect(changeResult.result).toBe(0);
+        expect(repo('ProcessNode').update).toHaveBeenLastCalledWith(
+            { node_id: 'n1' },
+            expect.objectContaining({ image_id: 'img2' })
+        );
+
+        // 传空串清空图片
+        await processService.updateNode({ ...dto, image_id: '' });
+        expect(repo('ProcessNode').update).toHaveBeenLastCalledWith(
+            { node_id: 'n1' },
+            expect.objectContaining({ image_id: null })
         );
     });
 });

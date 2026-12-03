@@ -24,21 +24,32 @@
         />
       </a-form-item>
       <a-form-item label="参考图片">
-        <div class="image-list">
-          <div v-for="(img, index) in imageItems" :key="img.relationId" class="image-item">
-            <a-image :src="img.url" :width="96" :height="96" style="object-fit: cover" />
-            <a-button type="link" danger size="small" class="image-remove" @click="removeImage(index)"> 移除 </a-button>
-          </div>
-          <a-upload accept="image/*" :show-upload-list="false" :custom-request="handleUpload" :disabled="uploading">
+        <div class="image-area">
+          <template v-if="imageUrl">
+            <a-image :src="imageUrl" :width="120" :height="90" style="object-fit: cover" />
+            <a-space :size="8" class="image-actions">
+              <a-upload accept="image/*" :show-upload-list="false" :custom-request="handleUpload" :disabled="uploading">
+                <a-button size="small" :loading="uploading">重新上传</a-button>
+              </a-upload>
+              <a-button size="small" danger @click="removeImage">移除</a-button>
+            </a-space>
+          </template>
+          <a-upload
+            v-else
+            accept="image/*"
+            :show-upload-list="false"
+            :custom-request="handleUpload"
+            :disabled="uploading"
+          >
             <a-button :loading="uploading">
               <template #icon>
                 <PlusOutlined />
               </template>
-              {{ uploading ? '上传中…' : '添加图片' }}
+              {{ uploading ? '上传中…' : '上传图片' }}
             </a-button>
           </a-upload>
         </div>
-        <p class="image-tip">最多 20 张,按上传顺序展示</p>
+        <p class="image-tip">仅支持一张参考图片,重复上传将替换已有图片</p>
       </a-form-item>
     </a-form>
   </a-modal>
@@ -47,7 +58,7 @@
 <script setup lang="ts">
 /**
  * 新增/编辑流程节点弹窗
- * 名称必填,说明与参考图片选填;
+ * 名称必填,说明与参考图片(单张)选填;
  * 图片先上传文件接口拿 relation_id 再随表单提交,预览用返回的 URL
  */
 import { computed, ref, watch } from 'vue';
@@ -72,12 +83,6 @@ interface Emits {
   (e: 'success'): void;
 }
 
-/** 已选图片项:relation_id 用于提交,URL 用于预览 */
-interface ImageItem {
-  relationId: string;
-  url: string;
-}
-
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 
@@ -92,19 +97,18 @@ const form = ref({
   node_name: '',
   description: '',
 });
-/** 已选图片(含编辑回填的已有图片) */
-const imageItems = ref<ImageItem[]>([]);
+/** 已选图片:relation_id 用于提交,URL 用于预览 */
+const imageId = ref('');
+const imageUrl = ref('');
 
-/** 上传单张图片:拿到 relation_id 与预览 URL 后加入列表 */
+/** 上传图片:拿到 relation_id 与预览 URL(重复上传替换已有图片) */
 const handleUpload = async (options: { file: File }) => {
-  if (imageItems.value.length >= 20) {
-    message.warning('最多上传20张图片');
-    return;
-  }
   uploading.value = true;
   try {
     const result = await uploadImage(options.file);
-    imageItems.value.push({ relationId: result.relationId, url: result.url });
+    imageId.value = result.relationId;
+    imageUrl.value = result.url;
+    message.success('图片上传成功');
   } catch {
     // 错误已由 uploadImage 提示
   } finally {
@@ -112,9 +116,10 @@ const handleUpload = async (options: { file: File }) => {
   }
 };
 
-/** 移除一张已选图片 */
-const removeImage = (index: number) => {
-  imageItems.value.splice(index, 1);
+/** 移除已选图片,清空 image_id 与预览 URL */
+const removeImage = () => {
+  imageId.value = '';
+  imageUrl.value = '';
 };
 
 const handleSubmit = async () => {
@@ -130,18 +135,16 @@ const handleSubmit = async () => {
     return;
   }
 
-  const images = imageItems.value.map((item) => item.relationId);
   loading.value = true;
   try {
     if (isEditMode.value && props.node) {
-      // 编辑:description 始终传(空串表示清空说明),images 传 null 表示未改动
-      const imagesPayload = didImagesChange() ? images : undefined;
+      // 编辑:description/image_id 始终传(空串表示清空)
       await processApi.updateNode({
         user_id: userId,
         node_id: props.node.node_id,
         node_name: form.value.node_name.trim(),
         description: form.value.description,
-        images: imagesPayload,
+        image_id: imageId.value,
       });
       message.success('修改成功');
     } else {
@@ -150,7 +153,7 @@ const handleSubmit = async () => {
         process_id: props.processId!,
         node_name: form.value.node_name.trim(),
         description: form.value.description || undefined,
-        images: images.length > 0 ? images : undefined,
+        image_id: imageId.value || undefined,
       });
       message.success('创建成功');
     }
@@ -163,18 +166,6 @@ const handleSubmit = async () => {
   }
 };
 
-/**
- * 判断图片列表相对打开时是否发生变化
- * 未变化时编辑提交不携带 images,避免后端误判为整体替换
- */
-const didImagesChange = (): boolean => {
-  if (!props.node) return true;
-  const original = props.node.images ?? [];
-  const current = imageItems.value.map((item) => item.relationId);
-  if (original.length !== current.length) return true;
-  return original.some((id, index) => id !== current[index]);
-};
-
 // 每次打开时初始化:编辑回填(含已有图片),新增重置
 watch(
   () => props.open,
@@ -184,10 +175,8 @@ watch(
         node_name: props.node?.node_name || '',
         description: props.node?.description || '',
       };
-      imageItems.value = (props.node?.images ?? []).map((relationId, index) => ({
-        relationId,
-        url: props.node?.image_urls?.[index] || '',
-      }));
+      imageId.value = props.node?.image_id || '';
+      imageUrl.value = props.node?.image_url || '';
       formRef.value?.clearValidate();
     }
   },
@@ -195,18 +184,15 @@ watch(
 </script>
 
 <style scoped lang="scss">
-.image-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: flex-start;
-}
-
-.image-item {
+.image-area {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.image-actions {
+  margin-left: 8px;
 }
 
 .image-tip {

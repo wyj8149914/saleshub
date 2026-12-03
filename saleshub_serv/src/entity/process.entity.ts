@@ -68,8 +68,8 @@ export class Process {
 /**
  * 流程节点实体
  *
- * 流程中的一个步骤:名称+可选说明文字+多张参考图片;
- * 同一流程内按 sort 升序线性排列;图片以 JSONB 数组存 minio_file.relation_id 列表;
+ * 流程中的一个步骤:名称+可选说明文字+单张参考图片;
+ * 同一流程内按 sort 升序线性排列;图片存 minio_file.relation_id 单引用;
  * 单独停用节点后排序号留空洞不重排
  */
 @Entity({ schema: 'inventory', name: 'process_node' })
@@ -87,11 +87,12 @@ export class ProcessNode {
     description: string | null;
 
     @Column({
-        type: 'jsonb',
+        type: 'varchar',
+        length: 32,
         nullable: true,
-        comment: '参考图片relation_id列表(JSONB数组,每项为minio_file.relation_id,按上传顺序)',
+        comment: '参考图片minio_file.relation_id(单张,可选)',
     })
-    images: string[] | null;
+    image_id: string | null;
 
     @Column({ type: 'int', comment: '排序号,同一流程内升序排列,新增节点追加到末尾' })
     sort: number;

@@ -133,9 +133,9 @@ interface NodeItem {
     node_id: string;
     node_name: string;
     description: string | null;
-    images: string[] | null;
-    /** 预览URL列表,与 images 按下标对齐,文件缺失时对应项为空串 */
-    image_urls: string[];
+    image_id: string | null;
+    /** 预览URL,文件缺失或无图时为空串 */
+    image_url: string;
     sort: number;
 }
 
@@ -798,8 +798,8 @@ export class ProcessService {
                     node_id: node.node_id,
                     node_name: node.node_name,
                     description: node.description,
-                    images: node.images,
-                    image_urls: imageUrlMap.get(node.node_id) ?? [],
+                    image_id: node.image_id,
+                    image_url: imageUrlMap.get(node.node_id) ?? '',
                     sort: node.sort,
                 })),
             };
@@ -846,7 +846,7 @@ export class ProcessService {
                     process_id: dto.process_id,
                     node_name: dto.node_name,
                     description: dto.description ?? null,
-                    images: dto.images ?? null,
+                    image_id: dto.image_id ?? null,
                     sort,
                     user_id: dto.user_id,
                     status: STATUS_NORMAL,
@@ -906,7 +906,7 @@ export class ProcessService {
                 return { result: 1, msg: '流程节点不存在或已停用' };
             }
 
-            // 仅更新传入字段(description 用 !== undefined 判断,支持传空串清空)
+            // 仅更新传入字段(description/image_id 用 !== undefined 判断,支持传空串清空)
             const updateData: Partial<ProcessNode> = { update_time: new Date() };
             if (dto.node_name) {
                 updateData.node_name = dto.node_name;
@@ -914,8 +914,8 @@ export class ProcessService {
             if (dto.description !== undefined) {
                 updateData.description = dto.description;
             }
-            if (dto.images) {
-                updateData.images = dto.images;
+            if (dto.image_id !== undefined) {
+                updateData.image_id = dto.image_id || null;
             }
             await this.nodeRepository.update({ node_id: dto.node_id }, updateData);
             this.logger.info('流程节点修改完成:', { node_id: dto.node_id });
@@ -931,12 +931,12 @@ export class ProcessService {
                 oldValue: JSON.stringify({
                     node_name: node.node_name,
                     description: node.description,
-                    images: node.images,
+                    image_id: node.image_id,
                 }),
                 newValue: JSON.stringify({
                     node_name: dto.node_name ?? node.node_name,
                     description: dto.description !== undefined ? dto.description : node.description,
-                    images: dto.images ?? node.images,
+                    image_id: dto.image_id !== undefined ? dto.image_id || null : node.image_id,
                 }),
             });
             return { result: 0, msg: 'success' };
@@ -1107,15 +1107,17 @@ export class ProcessService {
 
     /**
      * 批量解析节点的图片预览URL
-     * 收集全部图片 relation_id,一次查询文件表后按节点分组生成;
-     * 每个节点的 URL 列表与其 images 按下标对齐,文件缺失时对应项为空串
+     * 收集全部图片 relation_id,一次查询文件表后按节点生成;
+     * 文件缺失或节点无图时对应 URL 为空串
      *
      * @param nodes 节点列表
-     * @returns node_id → 预览URL列表 映射
+     * @returns node_id → 预览URL 映射
      */
-    private async loadImageUrls(nodes: ProcessNode[]): Promise<Map<string, string[]>> {
-        const map = new Map<string, string[]>();
-        const relationIds = [...new Set(nodes.flatMap((node) => node.images ?? []))];
+    private async loadImageUrls(nodes: ProcessNode[]): Promise<Map<string, string>> {
+        const map = new Map<string, string>();
+        const relationIds = [
+            ...new Set(nodes.map((node) => node.image_id).filter((id): id is string => !!id)),
+        ];
         if (relationIds.length === 0) {
             return map;
         }
@@ -1127,10 +1129,7 @@ export class ProcessService {
         const objectNameMap = new Map(files.map((file) => [file.relation_id, file.object_name]));
 
         for (const node of nodes) {
-            const urls = (node.images ?? []).map((relationId) =>
-                generateFileUrl(objectNameMap.get(relationId) ?? '')
-            );
-            map.set(node.node_id, urls);
+            map.set(node.node_id, generateFileUrl(objectNameMap.get(node.image_id ?? '') ?? ''));
         }
         return map;
     }

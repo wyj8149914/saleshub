@@ -39,10 +39,10 @@ export interface ProcessNodeItem {
   node_id: string;
   node_name: string;
   description: string | null;
-  /** 参考图片 relation_id 列表（编辑回填用） */
-  images: string[] | null;
-  /** 预览 URL 列表，与 images 按下标对齐 */
-  image_urls: string[];
+  /** 参考图片 relation_id（单张，编辑回填用） */
+  image_id: string | null;
+  /** 预览 URL，文件缺失或无图时为空串 */
+  image_url: string;
   sort: number;
 }
 

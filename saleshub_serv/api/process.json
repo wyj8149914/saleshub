@@ -617,19 +617,13 @@
                                         "type": "string",
                                         "description": "节点说明文字，可为 null"
                                     },
-                                    "images": {
-                                        "type": "array",
-                                        "description": "参考图片 relation_id 列表（按上传顺序），可为 null；编辑回填用",
-                                        "items": {
-                                            "type": "string"
-                                        }
+                                    "image_id": {
+                                        "type": "string",
+                                        "description": "参考图片 relation_id（单张），可为 null；编辑回填用"
                                     },
-                                    "image_urls": {
-                                        "type": "array",
-                                        "description": "参考图片预览 URL 列表，与 images 按下标对齐，文件缺失时对应项为空串",
-                                        "items": {
-                                            "type": "string"
-                                        }
+                                    "image_url": {
+                                        "type": "string",
+                                        "description": "参考图片预览 URL，文件缺失或无图时为空串"
                                     },
                                     "sort": {
                                         "type": "number",
@@ -669,13 +663,9 @@
                     "maxLength": 1000,
                     "description": "节点说明文字（可选）"
                 },
-                "images": {
-                    "type": "array",
-                    "maxItems": 20,
-                    "description": "参考图片 relation_id 列表（可选，按上传顺序）",
-                    "items": {
-                        "type": "string"
-                    }
+                "image_id": {
+                    "type": "string",
+                    "description": "参考图片 relation_id（单张，可选；先通过文件上传接口获取）"
                 }
             },
             "required": [
@@ -689,9 +679,7 @@
             "process_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3b",
             "node_name": "需求分析",
             "description": "整理客户需求，输出需求清单",
-            "images": [
-                "0194a8f0e1b27c4a9d0e8f7b6c5d4e3c"
-            ]
+            "image_id": "0194a8f0e1b27c4a9d0e8f7b6c5d4e3c"
         },
         "response_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
@@ -744,13 +732,9 @@
                     "maxLength": 1000,
                     "description": "节点说明文字（可选，空串表示清空）"
                 },
-                "images": {
-                    "type": "array",
-                    "maxItems": 20,
-                    "description": "参考图片 relation_id 列表（可选，传入时整体替换）",
-                    "items": {
-                        "type": "string"
-                    }
+                "image_id": {
+                    "type": "string",
+                    "description": "参考图片 relation_id（单张，可选，空串表示清空）"
                 }
             },
             "required": [

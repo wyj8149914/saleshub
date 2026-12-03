@@ -1,14 +1,5 @@
 import { Type } from 'class-transformer';
-import {
-    ArrayMaxSize,
-    IsArray,
-    IsIn,
-    IsInt,
-    IsNotEmpty,
-    IsOptional,
-    IsString,
-    MaxLength,
-} from 'class-validator';
+import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PageDto } from './base.dto';
 
 /** 上移 */
@@ -219,18 +210,16 @@ export class CreateProcessNodeDto {
     @IsOptional()
     description?: string;
 
-    /** 参考图片relation_id列表(可选,按上传顺序) */
-    @IsArray()
-    @ArrayMaxSize(20, { message: '参考图片最多上传20张' })
-    @IsString({ each: true, message: '图片ID必须是字符串' })
+    /** 参考图片minio_file.relation_id(单张,可选) */
+    @IsString()
     @IsOptional()
-    images?: string[];
+    image_id?: string;
 }
 
 /**
  * 修改流程节点请求DTO(POST /process/node/update)
  *
- * 业务字段可选,仅更新传入字段;description 传入空串表示清空说明
+ * 业务字段可选,仅更新传入字段;description/image_id 传入空串表示清空
  */
 export class UpdateProcessNodeDto {
     /** 操作人用户ID(须为管理员) */
@@ -255,12 +244,10 @@ export class UpdateProcessNodeDto {
     @IsOptional()
     description?: string;
 
-    /** 参考图片relation_id列表(可选,传入时整体替换,按上传顺序) */
-    @IsArray()
-    @ArrayMaxSize(20, { message: '参考图片最多上传20张' })
-    @IsString({ each: true, message: '图片ID必须是字符串' })
+    /** 参考图片minio_file.relation_id(单张,可选,传入空串表示清空) */
+    @IsString()
     @IsOptional()
-    images?: string[];
+    image_id?: string;
 }
 
 /**

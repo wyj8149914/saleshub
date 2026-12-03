@@ -19,29 +19,43 @@
       <a-button type="primary" :loading="adding" @click="handleAdd">新增分类</a-button>
     </a-space>
 
-    <a-list :data-source="categories" :loading="loading" size="small" class="category-list">
-      <template #renderItem="{ item }">
-        <div class="category-row">
-          <span class="category-name" :class="{ stopped: item.status === 2 }">
-            {{ item.category_name }}
-          </span>
-          <a-tag v-if="item.status === 2" color="red">已停用</a-tag>
-          <a-space :size="4" class="category-actions">
-            <a-button type="link" size="small" @click="openRename(item)">改名</a-button>
+    <a-table
+      class="category-table"
+      :columns="columns"
+      :data-source="categories"
+      :loading="loading"
+      :pagination="false"
+      bordered
+      size="small"
+      :row-key="(record: ProcessCategory) => record.category_id"
+    >
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'category_name'">
+          <span :class="{ stopped: record.status === 2 }">{{ record.category_name }}</span>
+        </template>
+
+        <template v-else-if="column.key === 'status'">
+          <a-tag v-if="record.status === 2" color="red">已停用</a-tag>
+          <a-tag v-else color="success">正常</a-tag>
+        </template>
+
+        <template v-else-if="column.key === 'action'">
+          <a-space :size="0">
+            <a-button type="link" size="small" @click="openRename(record)">编辑</a-button>
             <a-popconfirm
-              v-if="item.status === 1"
-              title="停用后流程列表中不可再选,确定停用吗？"
-              ok-text="停用"
+              v-if="record.status === 1"
+              title="删除后流程列表中不可再选,确定删除吗？"
+              ok-text="删除"
               cancel-text="取消"
-              @confirm="handleStop(item)"
+              placement="left"
+              @confirm="handleStop(record)"
             >
-              <a-button type="link" danger size="small">停用</a-button>
+              <a-button type="link" size="small" danger>删除</a-button>
             </a-popconfirm>
-            <a-button v-else type="link" size="small" @click="handleRestore(item)">恢复</a-button>
           </a-space>
-        </div>
+        </template>
       </template>
-    </a-list>
+    </a-table>
 
     <!-- 改名弹窗 -->
     <a-modal
@@ -62,7 +76,7 @@
 <script setup lang="ts">
 /**
  * 流程分类管理弹窗(仅管理员入口)
- * 新增/改名/停用/恢复;停用分类被正常流程引用时后端阻止
+ * 新增/改名/停用;停用分类被正常流程引用时后端阻止
  */
 import { ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
@@ -85,6 +99,12 @@ const emit = defineEmits<Emits>();
 
 const authStore = useAuthStore();
 
+const columns = [
+  { title: '分类名称', dataIndex: 'category_name', key: 'category_name', ellipsis: true },
+  { title: '状态', dataIndex: 'status', key: 'status', width: 90, align: 'center' as const },
+  { title: '操作', key: 'action', width: 160 },
+];
+
 const loading = ref(false);
 const categories = ref<ProcessCategory[]>([]);
 
@@ -104,7 +124,7 @@ const loadList = async () => {
   if (!userId) return;
   loading.value = true;
   try {
-    const res = await processCategoryApi.list({ user_id: userId, include_stopped: 1 });
+    const res = await processCategoryApi.list({ user_id: userId });
     categories.value = res.datas.items || [];
   } catch {
     // 错误已由全局拦截器提示
@@ -187,20 +207,6 @@ const handleStop = async (item: ProcessCategory) => {
   }
 };
 
-/** 恢复已停用分类 */
-const handleRestore = async (item: ProcessCategory) => {
-  const userId = authStore.user?.user_id;
-  if (!userId) return;
-  try {
-    await processCategoryApi.restore({ user_id: userId, category_id: item.category_id });
-    message.success('已恢复');
-    loadList();
-    emit('success');
-  } catch {
-    // 错误已由全局拦截器提示
-  }
-};
-
 // 每次打开时刷新列表
 watch(
   () => props.open,
@@ -218,32 +224,10 @@ watch(
   margin-bottom: 12px;
 }
 
-.category-list {
+/* 分类表格:限高滚动,避免分类过多时弹窗被撑高 */
+.category-table {
+  margin-top: 12px;
   max-height: 360px;
   overflow-y: auto;
-}
-
-.category-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 0;
-}
-
-.category-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  &.stopped {
-    color: #999;
-    text-decoration: line-through;
-  }
-}
-
-.category-actions {
-  flex-shrink: 0;
 }
 </style>

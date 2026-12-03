@@ -4,7 +4,7 @@
 -- 约定:
 --   流程为纯模板知识文档(线性节点序列),不追踪实际执行进度
 --   分类名唯一性限定在正常状态(status=1)范围内,用部分唯一索引实现
---   节点图片以 JSONB 数组存 minio_file.relation_id 列表,按上传顺序
+--   节点图片存 minio_file.relation_id 单引用(单张)
 --   节点单独停用后排序号留空洞不重排;流程停用后整体(含节点)不再展示
 -- 创建日期: 2026-12-02
 -- ============================================
@@ -80,7 +80,7 @@ CREATE TABLE IF NOT EXISTS inventory.process_node (
     process_id VARCHAR(32) NOT NULL,
     node_name VARCHAR(100) NOT NULL,
     description VARCHAR(1000),
-    images JSONB,
+    image_id VARCHAR(32),
     sort INT NOT NULL DEFAULT 1,
     user_id VARCHAR(32) NOT NULL,
     status INT NOT NULL DEFAULT 1,
@@ -96,7 +96,7 @@ COMMENT ON COLUMN inventory.process_node.node_id IS '流程节点主键ID';
 COMMENT ON COLUMN inventory.process_node.process_id IS '所属流程ID(inventory.process.process_id)';
 COMMENT ON COLUMN inventory.process_node.node_name IS '节点名称';
 COMMENT ON COLUMN inventory.process_node.description IS '节点说明文字(可选)';
-COMMENT ON COLUMN inventory.process_node.images IS '参考图片relation_id列表(JSONB数组,每项为minio_file.relation_id,按上传顺序)';
+COMMENT ON COLUMN inventory.process_node.image_id IS '参考图片minio_file.relation_id(单张,可选)';
 COMMENT ON COLUMN inventory.process_node.sort IS '排序号,同一流程内升序排列,新增节点追加到末尾,单独停用后留空洞不重排';
 COMMENT ON COLUMN inventory.process_node.user_id IS '创建人用户ID';
 COMMENT ON COLUMN inventory.process_node.status IS '状态:1-正常,2-停用';

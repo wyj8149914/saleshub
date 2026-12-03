@@ -78,24 +78,24 @@ export const processApi = {
     return http.post('/saleshub/process/restore', payload);
   },
 
-  /** 新增节点(追加到流程末尾;images 为 minio_file relation_id 列表) */
+  /** 新增节点(追加到流程末尾;image_id 为 minio_file relation_id,单张可选) */
   createNode(payload: {
     user_id: string;
     process_id: string;
     node_name: string;
     description?: string;
-    images?: string[];
+    image_id?: string;
   }) {
     return http.post<{ node_id: string }>('/saleshub/process/node/create', payload);
   },
 
-  /** 修改节点(仅更新传入字段;description 传空串表示清空;images 传入时整体替换) */
+  /** 修改节点(仅更新传入字段;description/image_id 传空串表示清空) */
   updateNode(payload: {
     user_id: string;
     node_id: string;
     node_name?: string;
     description?: string;
-    images?: string[];
+    image_id?: string;
   }) {
     return http.post('/saleshub/process/node/update', payload);
   },
