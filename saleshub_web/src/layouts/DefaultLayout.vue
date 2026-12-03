@@ -325,7 +325,7 @@ const routeTitleMap: Record<string, string> = {
   WarehouseList: '仓库管理',
 };
 
-// 默认展开「库存管理」，避免首次进入时用户看不到子项
+// 各分组展开状态:手风琴式,同一时间最多展开一个一级菜单的二级菜单
 const expandedMap = reactive<Record<string, boolean>>({});
 
 // 判断父级菜单是否包含激活的子项（用于父级文字高亮，区别于子项的 active 高亮）
@@ -333,8 +333,25 @@ function containsActive(item: MenuItem): boolean {
   return !!item.children?.some((c) => c.path && route.path.startsWith(c.path));
 }
 
+/**
+ * 独占展开指定分组,并折叠其他所有分组
+ * @param label 要展开的一级菜单名
+ */
+function expandOnly(label: string) {
+  visibleMenuItems.value.forEach((item) => {
+    if (item.children) {
+      expandedMap[item.label] = item.label === label;
+    }
+  });
+}
+
 function toggleExpand(label: string) {
-  expandedMap[label] = !expandedMap[label];
+  // 已展开则收起(全部折叠);未展开则独占展开,自动折叠其他一级菜单
+  if (expandedMap[label]) {
+    expandedMap[label] = false;
+    return;
+  }
+  expandOnly(label);
 }
 
 // 侧边栏收起状态:持久化到 localStorage,刷新页面后保持
@@ -354,8 +371,8 @@ function toggleSidebar() {
 
 /**
  * 父级菜单点击:
- * 展开状态下切换该分组展开/收起;
- * 收起状态下子菜单不可见,点击图标先展开整个侧边栏并展开对应分组
+ * 展开状态下切换该分组展开/收起(展开时自动折叠其他分组);
+ * 收起状态下子菜单不可见,点击图标先展开整个侧边栏并独占展开对应分组
  */
 function handleParentClick(item: MenuItem) {
   if (!isSidebarCollapsed.value) {
@@ -363,18 +380,17 @@ function handleParentClick(item: MenuItem) {
     return;
   }
   setSidebarCollapsed(false);
-  expandedMap[item.label] = true;
+  expandOnly(item.label);
 }
 
-// 路由切换时自动展开包含当前路由的父级，避免折叠状态下用户找不到当前位置
+// 路由切换时独占展开包含当前路由的父级(自动折叠其他分组),避免用户找不到当前位置
 watch(
   () => route.path,
   () => {
-    visibleMenuItems.value.forEach((item) => {
-      if (item.children && containsActive(item)) {
-        expandedMap[item.label] = true;
-      }
-    });
+    const activeGroup = visibleMenuItems.value.find((item) => item.children && containsActive(item));
+    if (activeGroup) {
+      expandOnly(activeGroup.label);
+    }
   },
   { immediate: true },
 );
