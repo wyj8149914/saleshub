@@ -99,6 +99,15 @@ describe('CustomerService.create', () => {
         expect(saved.status).toBe(1);
         expect(mockRecordOperation).toHaveBeenCalled();
     });
+
+    test('客户名称已存在时拒绝新建', async () => {
+        repo('Customer').findOne.mockResolvedValue({ customer_id: 'exists' });
+
+        const result = await customerService.create(dto);
+
+        expect(result).toEqual({ result: 1, msg: '客户名称已存在' });
+        expect(repo('Customer').save).not.toHaveBeenCalled();
+    });
 });
 
 // ==================== update(修改客户) ====================
@@ -136,6 +145,27 @@ describe('CustomerService.update', () => {
             customer_name: '广东明阳',
             address: '中山市',
         });
+    });
+
+    test('改名与其他客户重名时拒绝', async () => {
+        repo('Customer').findOne
+            .mockResolvedValueOnce({
+                customer_id: 'c1',
+                customer_name: '广东明阳',
+                contact_name: '吴博',
+                contact_phone: '0760-28112299',
+                address: '中山市',
+                remark: null,
+            })
+            .mockResolvedValueOnce({ customer_id: 'c2' });
+
+        const result = await customerService.update({
+            customer_id: 'c1',
+            customer_name: '广东明阳薄膜科技有限公司',
+        });
+
+        expect(result).toEqual({ result: 1, msg: '客户名称已存在' });
+        expect(repo('Customer').update).not.toHaveBeenCalled();
     });
 });
 

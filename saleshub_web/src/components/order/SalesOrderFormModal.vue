@@ -1,7 +1,7 @@
 <template>
   <a-modal
     :open="open"
-    :title="isEdit ? '修改销售订单' : '新建销售订单'"
+    :title="isEdit ? '编辑销售订单' : '新建销售订单'"
     :confirm-loading="loading"
     :mask-closable="false"
     width="640px"
@@ -121,7 +121,7 @@
 
 <script setup lang="ts">
 /**
- * 新建/修改销售订单弹窗(props.order 为 null 表示新建)
+ * 新建/编辑销售订单弹窗(props.order 为 null 表示新建)
  * - 必填:订单名称/客户名称/联系方式/金额/预交货日期;新建人 user_id 自动取当前登录用户
  * - 合同文件:选取后立即调 fileApi.uploadFile 上传,回填 contract_file_id;移除仅清空回填,不删服务器文件
  * - 失败提示由全局拦截器统一处理
@@ -255,7 +255,7 @@ const handleSubmit = async () => {
         remark: form.value.remark || undefined,
         contract_file_id: form.value.contract_file_id ?? undefined,
       });
-      message.success('订单修改成功');
+      message.success('订单编辑成功');
     } else {
       await salesOrderApi.create({
         user_id: userId!,

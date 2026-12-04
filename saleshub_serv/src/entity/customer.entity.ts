@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryColumn } from 'typeorm';
+import { Entity, Column, PrimaryColumn, Unique } from 'typeorm';
 
 /**
  * 客户档案实体
@@ -7,12 +7,13 @@ import { Entity, Column, PrimaryColumn } from 'typeorm';
  * - 单据上以快照冗余客户信息,客户档案后续改名/停用不影响历史单据展示
  * - 无物理删除,仅停用(status=2),已引用该客户的历史单据不受影响
  */
+@Unique('uk_customer_name', ['customer_name'])
 @Entity({ schema: 'inventory', name: 'customer' })
 export class Customer {
     @PrimaryColumn({ type: 'varchar', length: 32 })
     customer_id: string;
 
-    @Column({ type: 'varchar', length: 100, comment: '客户名称' })
+    @Column({ type: 'varchar', length: 100, comment: '客户名称,全局唯一(含停用)' })
     customer_name: string;
 
     @Column({ type: 'varchar', length: 50, comment: '联系人' })

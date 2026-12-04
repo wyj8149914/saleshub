@@ -46,13 +46,32 @@ export class CustomerService {
     private logger = getLogger('CUSTOMER_SERV');
 
     /**
+     * 客户名称是否已被占用
+     * - 含停用客户:停用记录仍占名,避免同名档案并存
+     *
+     * @param customerName 待检查的客户名称
+     */
+    private async isNameTaken(customerName: string): Promise<boolean> {
+        const existing = await this.customerRepository.findOne({
+            where: { customer_name: customerName },
+            select: ['customer_id'],
+        });
+        return existing !== null;
+    }
+
+    /**
      * 新建客户档案(POST /customer/create)
      * - 客户档案是报价单等销售单据的客户主数据,单据以快照冗余客户信息
+     * - 客户名称全局唯一,重名(含停用)返回错误
      *
      * @param dto 新建参数
      */
     async create(dto: CreateCustomerDto): Promise<CustomerOpResult> {
         try {
+            if (await this.isNameTaken(dto.customer_name)) {
+                return { result: 1, msg: '客户名称已存在' };
+            }
+
             const now = new Date();
             const customer = this.customerRepository.create({
                 customer_id: v7().replace(/-/g, ''),
@@ -105,6 +124,7 @@ export class CustomerService {
     /**
      * 修改客户档案(POST /customer/update)
      * - 仅正常状态客户可修改;仅更新传入字段
+     * - 改名时客户名称全局唯一,与其他档案(含停用)重名返回错误
      * - 已被报价单引用的客户修改后,历史报价单快照不受影响
      *
      * @param dto 修改参数(customer_id 必填,其余可选)
@@ -116,6 +136,11 @@ export class CustomerService {
             });
             if (!customer) {
                 return { result: 1, msg: '客户档案不存在或已停用' };
+            }
+
+            const nextName = dto.customer_name ?? customer.customer_name;
+            if (nextName !== customer.customer_name && (await this.isNameTaken(nextName))) {
+                return { result: 1, msg: '客户名称已存在' };
             }
 
             await this.customerRepository.update(

@@ -29,14 +29,18 @@ RUN apt-get update \
         libasound2 \
         libatk-bridge2.0-0 \
         libatk1.0-0 \
+        libatspi2.0-0 \
+        libcairo2 \
         libcups2 \
         libdbus-1-3 \
         libdrm2 \
+        libexpat1 \
         libgbm1 \
         libglib2.0-0 \
         libnspr4 \
         libnss3 \
         libpango-1.0-0 \
+        libpangocairo-1.0-0 \
         libx11-6 \
         libx11-xcb1 \
         libxcb1 \
@@ -47,6 +51,7 @@ RUN apt-get update \
         libxkbcommon0 \
         libxrandr2 \
         libxrender1 \
+        libxshmfence1 \
         libxss1 \
     && curl -fsSL -o /tmp/google-chrome.rpm \
         https://mirrors.aliyun.com/google-chrome/google-chrome-stable_current_x86_64.rpm \
@@ -56,6 +61,8 @@ RUN apt-get update \
     && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/* \
     && fc-cache -f \
-    && test -x /opt/google/chrome/chrome
+    && test -x /opt/google/chrome/chrome \
+    && missing="$(ldd /opt/google/chrome/chrome | awk '/not found/ { print }')" \
+    && if [ -n "$missing" ]; then echo "$missing"; exit 1; fi
 
 USER node

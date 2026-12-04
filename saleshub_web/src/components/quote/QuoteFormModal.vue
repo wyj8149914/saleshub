@@ -15,11 +15,7 @@
         <a-row :gutter="16">
           <a-col :span="10">
             <!-- 客户下拉:从客户档案选择,带出联系人/电话/地址快照;成交后锁定 -->
-            <a-form-item
-              label="客户"
-              name="customer_id"
-              :rules="[{ required: true, message: '请选择客户' }]"
-            >
+            <a-form-item label="客户" name="customer_id" :rules="[{ required: true, message: '请选择客户' }]">
               <a-select
                 v-model:value="form.customer_id"
                 placeholder="请选择客户"
@@ -33,11 +29,7 @@
           </a-col>
           <a-col :span="7">
             <!-- 报价日期:新建默认当天,允许补录历史;成交后锁定 -->
-            <a-form-item
-              label="报价日期"
-              name="quote_date"
-              :rules="[{ required: true, message: '请选择报价日期' }]"
-            >
+            <a-form-item label="报价日期" name="quote_date" :rules="[{ required: true, message: '请选择报价日期' }]">
               <a-date-picker
                 v-model:value="form.quote_date"
                 value-format="YYYY-MM-DD"
@@ -53,12 +45,7 @@
               name="valid_days"
               :rules="[{ required: true, message: '请输入报价有效期' }]"
             >
-              <a-input-number
-                v-model:value="form.valid_days"
-                :min="1"
-                :precision="0"
-                style="width: 100%"
-              />
+              <a-input-number v-model:value="form.valid_days" :min="1" :precision="0" style="width: 100%" />
             </a-form-item>
           </a-col>
         </a-row>
@@ -72,13 +59,25 @@
 
         <a-row :gutter="16">
           <a-col :span="12">
-            <a-form-item label="相关说明(货期)" name="delivery_note" :rules="[{ max: 500, message: '相关说明最长500字符' }]">
+            <a-form-item
+              label="相关说明(货期)"
+              name="delivery_note"
+              :rules="[{ max: 500, message: '相关说明最长500字符' }]"
+            >
               <a-textarea v-model:value="form.delivery_note" placeholder="如：货期7天内(可选)" :rows="2" />
             </a-form-item>
           </a-col>
           <a-col :span="12">
-            <a-form-item label="相关开票说明" name="invoice_note" :rules="[{ max: 500, message: '开票说明最长500字符' }]">
-              <a-textarea v-model:value="form.invoice_note" placeholder="如：以上报价为含1%普/专票，含运费(可选)" :rows="2" />
+            <a-form-item
+              label="相关开票说明"
+              name="invoice_note"
+              :rules="[{ max: 500, message: '开票说明最长500字符' }]"
+            >
+              <a-textarea
+                v-model:value="form.invoice_note"
+                placeholder="如：以上报价为含1%普/专票，含运费(可选)"
+                :rows="5"
+              />
             </a-form-item>
           </a-col>
         </a-row>
@@ -251,8 +250,10 @@ const locked = computed(() => !!props.quote && props.quote.biz_status === 2);
 const form = ref({
   customer_id: undefined as string | undefined,
   quote_date: '',
-  delivery_note: '',
-  invoice_note: '',
+  delivery_note: '货期7天内',
+  invoice_note: `1、以上报价为含1%普/专票，含运费；
+  2、报价单有效期为15天，逾期请及时与我司联系；
+  3、未尽事宜请联系我司增加或修改。`,
   valid_days: 15 as number | undefined,
 });
 
@@ -269,9 +270,7 @@ const totalAmount = computed(() => calcTotalAmount(rows.value));
 /** 客户档案选项与原始数据(打开时拉取一次) */
 const customers = ref<Customer[]>([]);
 const customerLoading = ref(false);
-const customerOptions = computed(() =>
-  customers.value.map((c) => ({ label: c.customer_name, value: c.customer_id })),
-);
+const customerOptions = computed(() => customers.value.map((c) => ({ label: c.customer_name, value: c.customer_id })));
 
 /** 编辑时已加载的报价单详情(用于展示快照客户信息) */
 const editDetail = ref<QuoteDetail | null>(null);

@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import puppeteer, { Browser } from 'puppeteer';
 import { companyProfile } from '../../config/company.config';
 
@@ -74,12 +76,28 @@ function cnDate(dateStr: string): string {
     return `${y}年${m}月${d}日`;
 }
 
+/** 公司图标 data URI,setContent 无法加载相对路径,内联后标题才能显示 */
+let logoDataUri: string | null = null;
+
+/**
+ * 读取公司图标并转为 data URI
+ * 路径取 companyProfile.logo,相对进程工作目录
+ */
+function getLogoDataUri(): string {
+    if (!logoDataUri) {
+        const filePath = path.resolve(process.cwd(), companyProfile.logo);
+        const base64 = fs.readFileSync(filePath).toString('base64');
+        logoDataUri = `data:image/png;base64,${base64}`;
+    }
+    return logoDataUri;
+}
+
 /**
  * 渲染报价单 HTML
  *
  * 版式严格按仓库报价单模板 docx 复刻:标题、双方信息区(左客户右我方)、
  * 固定导语、九列明细表(序号/产品名称/详情规格1/详情规格2/单位/数量/单价/金额/备注)、
- * 合计行、说明区(相关说明/开票说明/有效期)、落款(我方单位+报价日期)。
+ * 合计行、说明区(相关说明、开票说明原文并保留换行)、落款(我方单位+报价日期)。
  * 按约定 PDF 上不显示报价单编号。
  *
  * @param data 报价单渲染数据
@@ -116,22 +134,33 @@ export function renderQuoteHtml(data: QuotePdfData): string {
         line-height: 1.7;
     }
     .doc { width: 100%; }
-    h1.title { text-align: center; font-size: 26px; letter-spacing: 8px; margin: 6px 0 18px; }
+    h1.title {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 26px;
+        font-weight: bold;
+        margin: 6px 0 18px;
+    }
+    h1.title .logo { height: 32px; width: auto; }
+    h1.title span { letter-spacing: 8px; margin-right: -8px; }
     .party { width: 100%; table-layout: fixed; border-collapse: collapse; margin-bottom: 14px; }
     .party td { vertical-align: top; padding: 0 4px; }
     .table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; }
     .table th, .table td { border: 1px solid #000; text-align: center; padding: 5px 4px; }
     .table th { font-weight: bold; background: #f2f2f2; }
     .table .total-label { text-align: right; padding-right: 12px; font-weight: bold; }
-    .intro { margin-bottom: 10px; }
+    .intro { margin-bottom: 10px; font-size: 12pt; font-weight: bold; }
     .notes p { margin: 2px 0; }
+    .notes .pre { white-space: pre-wrap; }
     .sign { margin-top: 26px; text-align: right; padding-right: 24px; }
     .sign p { margin: 4px 0; }
 </style>
 </head>
 <body>
 <div class="doc">
-    <h1 class="title">报价单</h1>
+    <h1 class="title"><img class="logo" src="${getLogoDataUri()}" alt="" /><span>报价单</span></h1>
     <table class="party">
         <tr>
             <td>
@@ -174,9 +203,8 @@ export function renderQuoteHtml(data: QuotePdfData): string {
     </table>
     <div class="notes">
         <p>相关说明：${esc(data.delivery_note)}</p>
-        <p>相关开票说明：${esc(data.invoice_note)}</p>
-        <p>报价单有效期为${data.valid_days}天，逾期请及时与我司联系；</p>
-        <p>未尽事宜请联系我司增加或修改。</p>
+        <p>相关开票说明：</p>
+        <p class="pre">${esc(data.invoice_note)}</p>
     </div>
     <div class="sign">
         <p>${esc(companyProfile.name)}</p>

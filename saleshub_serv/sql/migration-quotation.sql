@@ -26,7 +26,7 @@ CREATE TABLE IF NOT EXISTS inventory.customer (
 COMMENT ON TABLE inventory.customer IS '客户档案表';
 
 COMMENT ON COLUMN inventory.customer.customer_id IS '客户档案主键ID';
-COMMENT ON COLUMN inventory.customer.customer_name IS '客户名称';
+COMMENT ON COLUMN inventory.customer.customer_name IS '客户名称,全局唯一(含停用)';
 COMMENT ON COLUMN inventory.customer.contact_name IS '联系人';
 COMMENT ON COLUMN inventory.customer.contact_phone IS '联系方式';
 COMMENT ON COLUMN inventory.customer.address IS '客户地址(选填,报价单PDF展示用)';
@@ -36,6 +36,8 @@ COMMENT ON COLUMN inventory.customer.create_time IS '创建时间';
 COMMENT ON COLUMN inventory.customer.update_time IS '更新时间';
 
 CREATE INDEX IF NOT EXISTS idx_customer_status ON inventory.customer (status);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uk_customer_name ON inventory.customer (customer_name);
 
 -- 2. 报价单表(客户信息为创建时的快照冗余,客户档案后续变更不影响历史单据)
 CREATE TABLE IF NOT EXISTS inventory.quotation (

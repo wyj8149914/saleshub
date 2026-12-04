@@ -61,11 +61,16 @@
             <a-space :size="0">
               <a-button type="link" size="small" @click="openDetail(record as QuoteListItem)">详情</a-button>
               <!-- PDF 预览:服务端按模板实时渲染 -->
-              <a-button type="link" size="small" :loading="pdfLoadingId === record.quote_id" @click="handlePreviewPdf(record as QuoteListItem)">
-                PDF
+              <a-button
+                type="link"
+                size="small"
+                :loading="pdfLoadingId === record.quote_id"
+                @click="handlePreviewPdf(record as QuoteListItem)"
+              >
+                生成PDF
               </a-button>
-              <!-- 修改:成交后仅允许改说明类字段,入口保留 -->
-              <a-button type="link" size="small" @click="openForm(record as QuoteListItem)">修改</a-button>
+              <!-- 编辑:成交后仅允许改说明类字段,入口保留 -->
+              <a-button type="link" size="small" @click="openForm(record as QuoteListItem)">编辑</a-button>
               <!-- 成交:弹确认框展示摘要并可改订单名称,确认后自动生成销售订单 -->
               <a-button
                 v-if="record.biz_status !== QuoteBizStatus.SUCCESS"
@@ -90,7 +95,7 @@
                 size="small"
                 @click="handleMarkFailed(record as QuoteListItem)"
               >
-                标记未成交
+                未成交
               </a-button>
               <a-popconfirm
                 title="确定要删除此报价单吗？"
@@ -107,7 +112,7 @@
       </a-table>
     </a-card>
 
-    <!-- 新建/修改报价单弹窗 -->
+    <!-- 新建/编辑报价单弹窗 -->
     <QuoteFormModal v-model:open="formOpen" :quote="formTarget" @success="loadList" />
 
     <!-- 报价单详情抽屉 -->
@@ -121,7 +126,7 @@
 <script setup lang="ts">
 /**
  * 报价单列表页:分页查询 + 业务状态 tab 切换 + 关键字筛选(编号/客户名称)
- * 入口:新建/修改(弹窗)、详情(抽屉,含 PDF 预览/下载)、PDF 快捷预览、成交确认、状态改回、删除
+ * 入口:新建/编辑(弹窗)、详情(抽屉,含 PDF 预览/下载)、PDF 快捷预览、成交确认、状态改回、删除
  * 业务规则:成交自动生成销售订单(一单一张);成交后锁定明细/客户/报价日期;
  * 状态可在 已报价/成交/未成交 间改回,已生成订单保留
  */
@@ -130,11 +135,7 @@ import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
 import { quoteApi } from '@/api/quote';
 import { useAuthStore } from '@/stores/auth';
-import {
-  QUOTE_BIZ_STATUS_COLORS,
-  QUOTE_BIZ_STATUS_LABELS,
-  QuoteBizStatus,
-} from '@/types/quotation';
+import { QUOTE_BIZ_STATUS_COLORS, QUOTE_BIZ_STATUS_LABELS, QuoteBizStatus } from '@/types/quotation';
 import type { QuoteListItem, QuoteListQuery } from '@/types/quotation';
 import QuoteFormModal from '@/components/quote/QuoteFormModal.vue';
 import QuoteDetailDrawer from '@/components/quote/QuoteDetailDrawer.vue';
@@ -226,7 +227,7 @@ const handlePageChange = (page: number, size: number) => {
   loadList();
 };
 
-// ============ 新建/修改弹窗 ============
+// ============ 新建/编辑弹窗 ============
 const formOpen = ref(false);
 /** 编辑目标报价单,null 表示新建 */
 const formTarget = ref<QuoteListItem | null>(null);
