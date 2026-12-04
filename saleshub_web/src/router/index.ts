@@ -143,9 +143,15 @@ const routes: RouteRecordRaw[] = [
     meta: { requiresAuth: true, title: '销售管理' },
     children: [
       {
+        path: 'customer',
+        name: 'CustomerList',
+        component: () => import('@/views/sale/CustomerList.vue'),
+        meta: { title: '客户管理' },
+      },
+      {
         path: 'quote',
         name: 'QuoteList',
-        component: UnderConstruction,
+        component: () => import('@/views/sale/QuoteList.vue'),
         meta: { title: '报价单' },
       },
       {

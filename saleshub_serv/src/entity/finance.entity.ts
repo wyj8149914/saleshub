@@ -193,7 +193,7 @@ export class Invoice {
 /**
  * 销售订单实体
  *
- * 仅记整单信息(客户/联系方式/金额/交货日期),不拆产品明细行
+ * 仅记整单信息(客户/联系方式/金额/预交货日期),不拆产品明细行
  * - 交货状态:1-待交货,2-已交货,3-已完成,4-已取消(取消即终态,不另设软删除字段)
  * - 收款状态:由已收金额推导(0-未收,部分-部分收款,足额-已收款)
  */
@@ -239,8 +239,12 @@ export class SalesOrder {
     })
     pay_status: number;
 
-    @Column({ type: 'date', comment: '交货日期' })
-    delivery_date: Date;
+    @Column({
+        type: 'date',
+        nullable: true,
+        comment: '预交货日期(报价单成交自动生成时为空,待订单侧维护)',
+    })
+    delivery_date: Date | null;
 
     @Column({ type: 'int', default: 1, comment: '订单状态:1-待交货,2-已交货,3-已完成,4-已取消' })
     order_status: number;
@@ -265,6 +269,14 @@ export class SalesOrder {
         comment: '关联销项发票ID(invoice.invoice_id,1:1,换绑自动释放旧发票)',
     })
     invoice_id: string | null;
+
+    @Column({
+        type: 'varchar',
+        length: 32,
+        nullable: true,
+        comment: '来源报价单ID(quotation.quote_id,成交自动生成,幂等标记)',
+    })
+    quote_id: string | null;
 
     // ============ 惯例字段 ============
 

@@ -18,7 +18,7 @@ export const ORDER_MAX_AMOUNT = 9999999999.99;
 /**
  * 新建销售订单请求DTO(POST /order/create)
  *
- * 仅记整单信息(客户/联系方式/金额/交货日期),不拆产品明细行;
+ * 仅记整单信息(客户/联系方式/金额/预交货日期),不拆产品明细行;
  * 订单编号 XS+6位递增数字 由服务端生成,pay_status 初始为 1-未收款,
  * order_status 初始为 1-待交货
  */
@@ -58,9 +58,9 @@ export class CreateOrderDto {
     @Min(0, { message: '订单金额不能为负数' })
     amount: number;
 
-    /** 交货日期,格式 YYYY-MM-DD */
+    /** 预交货日期,格式 YYYY-MM-DD */
     @IsString()
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '交货日期格式必须为YYYY-MM-DD' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '预交货日期格式必须为YYYY-MM-DD' })
     delivery_date: string;
 
     /** 备注(可选) */
@@ -78,7 +78,7 @@ export class CreateOrderDto {
 /**
  * 修改销售订单请求DTO(POST /order/update)
  *
- * 仅可修改基本信息(客户/联系方式/金额/交货日期/备注/地址/合同文件);
+ * 仅可修改基本信息(客户/联系方式/金额/预交货日期/备注/地址/合同文件);
  * 订单编号与创建人不可改;交货状态与已收金额走单独接口(/order/updateStatus、/order/receive);
  * 全部业务字段可选,仅更新传入的字段;修改订单金额时按已收金额重新推导收款状态
  */
@@ -119,9 +119,9 @@ export class UpdateOrderDto {
     @IsOptional()
     amount?: number;
 
-    /** 交货日期,格式 YYYY-MM-DD(可选) */
+    /** 预交货日期,格式 YYYY-MM-DD(可选) */
     @IsString()
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '交货日期格式必须为YYYY-MM-DD' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '预交货日期格式必须为YYYY-MM-DD' })
     @IsOptional()
     delivery_date?: string;
 
@@ -157,15 +157,15 @@ export class ListOrderDto extends PageDto {
     @IsOptional()
     pay_status: number;
 
-    /** 交货日期起(含),格式 YYYY-MM-DD(可选) */
+    /** 预交货日期起(含),格式 YYYY-MM-DD(可选) */
     @IsString()
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '交货日期起格式必须为YYYY-MM-DD' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '预交货日期起格式必须为YYYY-MM-DD' })
     @IsOptional()
     start_date: string;
 
-    /** 交货日期止(含),格式 YYYY-MM-DD(可选) */
+    /** 预交货日期止(含),格式 YYYY-MM-DD(可选) */
     @IsString()
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '交货日期止格式必须为YYYY-MM-DD' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '预交货日期止格式必须为YYYY-MM-DD' })
     @IsOptional()
     end_date: string;
 

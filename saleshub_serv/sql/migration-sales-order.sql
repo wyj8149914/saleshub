@@ -1,6 +1,6 @@
 -- ============================================
 -- 销售订单表
--- 仅记整单信息(客户/联系方式/金额/交货日期),不拆产品明细行
+-- 仅记整单信息(客户/联系方式/金额/预交货日期),不拆产品明细行
 -- 交货状态:1-待交货,2-已交货,3-已完成,4-已取消(取消即终态,不另设软删除字段)
 -- 收款状态:由已收金额推导(0-未收,部分-部分收款,足额-已收款)
 -- 创建日期: 2026-10-29
@@ -40,7 +40,7 @@ COMMENT ON COLUMN inventory.sales_order.customer_phone IS '客户联系方式';
 COMMENT ON COLUMN inventory.sales_order.amount IS '订单金额';
 COMMENT ON COLUMN inventory.sales_order.received_amount IS '已收金额,默认0';
 COMMENT ON COLUMN inventory.sales_order.pay_status IS '收款状态:1-未收款,2-部分收款,3-已收款(由已收金额推导落库)';
-COMMENT ON COLUMN inventory.sales_order.delivery_date IS '交货日期';
+COMMENT ON COLUMN inventory.sales_order.delivery_date IS '预交货日期';
 COMMENT ON COLUMN inventory.sales_order.order_status IS '订单状态:1-待交货,2-已交货,3-已完成,4-已取消';
 COMMENT ON COLUMN inventory.sales_order.address IS '收货地址(选填)';
 COMMENT ON COLUMN inventory.sales_order.remark IS '备注';

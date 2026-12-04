@@ -72,11 +72,15 @@
           </a-form-item>
         </a-col>
         <a-col :span="12">
-          <a-form-item label="交货日期" name="delivery_date" :rules="[{ required: true, message: '请选择交货日期' }]">
+          <a-form-item
+            label="预交货日期"
+            name="delivery_date"
+            :rules="[{ required: true, message: '请选择预交货日期' }]"
+          >
             <a-date-picker
               v-model:value="deliveryDateValue"
               value-format="YYYY-MM-DD"
-              placeholder="请选择交货日期"
+              placeholder="请选择预交货日期"
               style="width: 100%"
             />
           </a-form-item>
@@ -118,7 +122,7 @@
 <script setup lang="ts">
 /**
  * 新建/修改销售订单弹窗(props.order 为 null 表示新建)
- * - 必填:订单名称/客户名称/联系方式/金额/交货日期;新建人 user_id 自动取当前登录用户
+ * - 必填:订单名称/客户名称/联系方式/金额/预交货日期;新建人 user_id 自动取当前登录用户
  * - 合同文件:选取后立即调 fileApi.uploadFile 上传,回填 contract_file_id;移除仅清空回填,不删服务器文件
  * - 失败提示由全局拦截器统一处理
  */
@@ -169,7 +173,7 @@ const contractUploading = ref(false);
 /** 是否编辑模式 */
 const isEdit = computed(() => !!props.order);
 
-/** 交货日期(date-picker 双向绑定) */
+/** 预交货日期(date-picker 双向绑定) */
 const deliveryDateValue = computed({
   get: () => form.value.delivery_date || undefined,
   set: (val?: string) => {

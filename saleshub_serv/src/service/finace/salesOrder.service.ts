@@ -110,7 +110,7 @@ export class SalesOrderService {
     async create(dto: CreateOrderDto): Promise<OrderCreateResult> {
         try {
             const saved = await AppDataSource.transaction(async (manager) => {
-                const orderNo = await this.generateOrderNo(manager);
+                const orderNo = await generateOrderNo(manager);
                 const now = new Date();
                 const order = manager.create(SalesOrder, {
                     order_id: v7().replace(/-/g, ''),
@@ -259,7 +259,7 @@ export class SalesOrderService {
      * 分页查询销售订单列表(GET /order/list)
      * - 只查正常状态(status=1),已停用订单不展示
      * - 联查关联销项发票号码(invoice_number,未关联为null)
-     * - 支持筛选:订单状态、收款状态、交货日期区间(含起止当天)、
+     * - 支持筛选:订单状态、收款状态、预交货日期区间(含起止当天)、
      *   关键字(订单编号/客户名称模糊匹配)
      * - 按创建时间降序
      *
@@ -666,25 +666,6 @@ export class SalesOrderService {
     }
 
     /**
-     * 生成订单编号:XS+6位递增数字(如XS000001)
-     * - 取当前最大编号递增;表为空时从 XS000001 开始
-     * - 须在事务内调用,并发唯一冲突由数据库唯一约束兜底
-     */
-    private async generateOrderNo(manager: EntityManager): Promise<string> {
-        const result = await manager
-            .createQueryBuilder(SalesOrder, 'order')
-            .select('MAX(SUBSTRING(order.order_no, 3)::INTEGER)', 'maxNum')
-            .where('order.order_no ~ :pattern', { pattern: '^XS[0-9]{6}$' })
-            .getRawOne();
-
-        const nextNum = (Number(result?.maxNum) || 0) + 1;
-        if (nextNum > 999999) {
-            throw new BusinessError(9000, '销售订单编号已达上限');
-        }
-        return `XS${String(nextNum).padStart(6, '0')}`;
-    }
-
-    /**
      * 推导收款状态:由已收金额与订单金额比较得出
      * - 0-未收 → 1-未收款;部分 → 2-部分收款;足额 → 3-已收款
      * - 以分为单位比较,避免浮点误差
@@ -703,4 +684,24 @@ export class SalesOrderService {
         }
         return PAY_STATUS_PARTIAL;
     }
+}
+
+/**
+ * 生成订单编号:XS+6位递增数字(如XS000001)
+ * - 取当前最大编号递增;表为空时从 XS000001 开始
+ * - 须在事务内调用,并发唯一冲突由数据库唯一约束兜底
+ * - 导出供报价单成交自动生成销售订单时复用
+ */
+export async function generateOrderNo(manager: EntityManager): Promise<string> {
+    const result = await manager
+        .createQueryBuilder(SalesOrder, 'order')
+        .select('MAX(SUBSTRING(order.order_no, 3)::INTEGER)', 'maxNum')
+        .where('order.order_no ~ :pattern', { pattern: '^XS[0-9]{6}$' })
+        .getRawOne();
+
+    const nextNum = (Number(result?.maxNum) || 0) + 1;
+    if (nextNum > 999999) {
+        throw new BusinessError(9000, '销售订单编号已达上限');
+    }
+    return `XS${String(nextNum).padStart(6, '0')}`;
 }

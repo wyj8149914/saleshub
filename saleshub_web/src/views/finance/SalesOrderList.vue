@@ -157,7 +157,7 @@
 
 <script setup lang="ts">
 /**
- * 销售订单列表页:分页查询 + 订单状态 tab 切换 + 筛选(收款状态/交货日期区间/关键字)
+ * 销售订单列表页:分页查询 + 订单状态 tab 切换 + 筛选(收款状态/预交货日期区间/关键字)
  * 入口:新建/修改(弹窗,合同文件上传)、详情(抽屉,合同预览)、关联销项发票、收款、变更状态、删除
  * 业务规则:已取消订单为终态(不可收款/变更状态/关联发票);已收款订单隐藏收款入口
  */
@@ -197,7 +197,7 @@ const columns = [
   { title: '已收金额', dataIndex: 'received_amount', key: 'received_amount', width: 120, align: 'right' as const },
   { title: '收款状态', key: 'pay_status', width: 110 },
   { title: '订单状态', key: 'order_status', width: 100 },
-  { title: '交货日期', key: 'delivery_date', width: 110 },
+  { title: '预交货日期', key: 'delivery_date', width: 110 },
   { title: '关联发票', dataIndex: 'invoice_number', key: 'invoice_number', width: 180, ellipsis: true },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
   { title: '操作', key: 'action', width: 320, fixed: 'right' as const },
@@ -223,7 +223,7 @@ const orderStatusTabKey = computed<string | number>({
 });
 const filterPayStatus = ref<number | undefined>(undefined);
 const filterKeyword = ref('');
-/** 交货日期区间,[start_date, end_date],YYYY-MM-DD */
+/** 预交货日期区间,[start_date, end_date],YYYY-MM-DD */
 const filterDateRange = ref<[string, string]>();
 
 // 订单状态 tab 选项与其余筛选下拉选项
@@ -356,7 +356,7 @@ const handleDelete = async (record: SalesOrder) => {
   }
 };
 
-/** 交货日期仅展示日期部分 */
+/** 预交货日期仅展示日期部分 */
 const formatDatePart = (date: string): string => {
   return date ? date.slice(0, 10) : '-';
 };

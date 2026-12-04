@@ -20,7 +20,7 @@ const router = Router();
  * 新建销售订单:订单编号 XS+6位递增数字 由服务端生成,
  * pay_status 初始为 1-未收款,order_status 初始为 1-待交货
  * Body: user_id-创建人(必填), order_title-订单名称(可选), customer_name-客户名称(必填),
- *       customer_phone-联系方式(必填), amount-订单金额(必填), delivery_date-交货日期YYYY-MM-DD(必填),
+ *       customer_phone-联系方式(必填), amount-订单金额(必填), delivery_date-预交货日期YYYY-MM-DD(必填),
  *       address/remark/contract_file_id-可选
  */
 router.post(
@@ -56,7 +56,7 @@ router.post(
  * GET /list
  * 分页查询销售订单列表:只查正常状态订单
  * Query: pageIndex/pageSize-分页(必填), order_status-订单状态, pay_status-收款状态,
- *       start_date/end_date-交货日期区间(含当天), keyword-关键字(订单编号/客户名称模糊)
+ *       start_date/end_date-预交货日期区间(含当天), keyword-关键字(订单编号/客户名称模糊)
  */
 router.get(
     '/list',

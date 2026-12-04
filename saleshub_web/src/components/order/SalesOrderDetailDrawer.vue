@@ -35,7 +35,7 @@
             </a-tag>
           </a-descriptions-item>
 
-          <a-descriptions-item label="交货日期">{{ formatDatePart(detail.delivery_date) }}</a-descriptions-item>
+          <a-descriptions-item label="预交货日期">{{ formatDatePart(detail.delivery_date) }}</a-descriptions-item>
           <a-descriptions-item label="创建时间">{{ detail.create_time }}</a-descriptions-item>
 
           <a-descriptions-item label="备注" :span="2">{{ detail.remark || '-' }}</a-descriptions-item>
@@ -106,7 +106,7 @@ const loadDetail = async () => {
   }
 };
 
-/** 交货日期仅展示日期部分 */
+/** 预交货日期仅展示日期部分 */
 const formatDatePart = (date: string): string => {
   return date ? date.slice(0, 10) : '-';
 };

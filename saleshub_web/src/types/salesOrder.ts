@@ -47,9 +47,9 @@ export interface SalesOrderListQuery {
   order_status?: number;
   /** 收款状态,精确匹配(可选) */
   pay_status?: number;
-  /** 交货日期起(含当天),YYYY-MM-DD(可选) */
+  /** 预交货日期起(含当天),YYYY-MM-DD(可选) */
   start_date?: string;
-  /** 交货日期止(含当天),YYYY-MM-DD(可选) */
+  /** 预交货日期止(含当天),YYYY-MM-DD(可选) */
   end_date?: string;
   /** 关键字,对订单编号/客户名称模糊匹配(可选) */
   keyword?: string;
@@ -77,7 +77,7 @@ export interface SalesOrder {
   received_amount: string;
   /** 收款状态:1-未收款,2-部分收款,3-已收款 */
   pay_status: number;
-  /** 交货日期,YYYY-MM-DD HH24:MI:SS 格式字符串 */
+  /** 预交货日期,YYYY-MM-DD HH24:MI:SS 格式字符串 */
   delivery_date: string;
   /** 订单状态:1-待交货,2-已交货,3-已完成,4-已取消 */
   order_status: number;
@@ -125,7 +125,7 @@ export interface SalesOrderCreatePayload {
   address?: string;
   /** 订单金额,最多两位小数 */
   amount: number;
-  /** 交货日期,YYYY-MM-DD */
+  /** 预交货日期,YYYY-MM-DD */
   delivery_date: string;
   /** 备注(可选,最长 500 字符) */
   remark?: string;

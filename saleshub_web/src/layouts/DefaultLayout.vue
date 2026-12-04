@@ -250,6 +250,7 @@ const menuItems: MenuItem[] = [
     label: '销售管理',
     icon: ShoppingOutlined,
     children: [
+      { path: '/sales/customer', label: '客户管理', icon: TeamOutlined },
       { path: '/sales/quote', label: '报价单', icon: ProfileOutlined },
       { path: '/sales/order', label: '订单管理', icon: OrderedListOutlined },
     ],
