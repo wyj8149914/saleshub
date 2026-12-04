@@ -6,10 +6,12 @@ import {
     IsIn,
     IsInt,
     IsNotEmpty,
+    IsNumber,
     IsOptional,
     IsString,
     Matches,
     MaxLength,
+    Min,
 } from 'class-validator';
 import { PageDto } from './base.dto';
 
@@ -129,6 +131,13 @@ export class ListInvoiceDto extends PageDto {
     })
     @IsOptional()
     invoice_direction: number;
+
+    /** 价税合计金额,精确匹配(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 }, { message: '金额最多两位小数' })
+    @Min(0, { message: '金额不能为负数' })
+    @IsOptional()
+    total_amount: number;
 
     /** 发票性质:1-实开,2-进项抵扣(可选,不传则不过滤) */
     @Type(() => Number)

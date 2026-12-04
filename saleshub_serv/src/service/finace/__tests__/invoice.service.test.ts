@@ -144,11 +144,12 @@ describe('InvoiceService', () => {
             expect(mockQueryBuilder.offset).toHaveBeenCalledWith(20);
         });
 
-        test('全部筛选条件:方向/性质/用途/日期区间/关键字 均正确拼装', async () => {
+        test('全部筛选条件:方向/金额/性质/用途/日期区间/关键字 均正确拼装', async () => {
             const dto = {
                 pageIndex: 1,
                 pageSize: 10,
                 invoice_direction: 1,
+                total_amount: 478,
                 invoice_nature: 1,
                 invoice_purpose: 2,
                 start_date: '2026-01-01',
@@ -159,11 +160,16 @@ describe('InvoiceService', () => {
 
             await invoiceService.list(dto);
 
-            // andWhere 共追加 7 个条件,逐一断言参数
-            expect(mockQueryBuilder.andWhere).toHaveBeenCalledTimes(7);
+            // andWhere 共追加 8 个条件,逐一断言参数
+            expect(mockQueryBuilder.andWhere).toHaveBeenCalledTimes(8);
             expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
                 'invoice.invoice_direction = :invoiceDirection',
                 { invoiceDirection: 1 }
+            );
+            // 价税合计精确匹配
+            expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+                'invoice.total_amount = :totalAmount',
+                { totalAmount: 478 }
             );
             expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
                 'invoice.invoice_nature = :invoiceNature',

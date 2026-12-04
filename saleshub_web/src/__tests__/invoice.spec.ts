@@ -97,11 +97,11 @@ describe('发票文件校验', () => {
     expect(errors).toHaveLength(1);
   });
 
-  it('批量超过 50 个整体拒绝', () => {
+  it('批量超过 100 个整体拒绝', () => {
     const files = Array.from({ length: INVOICE_MAX_BATCH_COUNT + 1 }, () => makeFile('a.jpg', 1));
     const { valid, errors } = checkInvoiceFiles(files);
     expect(valid).toHaveLength(0);
-    expect(errors[0]).toContain('50');
+    expect(errors[0]).toContain('100');
   });
 
   it('单个识别限制 1 个文件', () => {

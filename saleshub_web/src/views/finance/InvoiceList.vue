@@ -12,6 +12,14 @@
           @change="handleSearch"
         />
 
+        <a-input-number
+          v-model:value="filterAmount"
+          placeholder="价税合计"
+          :min="0"
+          :precision="2"
+          style="width: 140px"
+          @press-enter="handleSearch"
+        />
         <a-select
           v-model:value="filterTaxStatus"
           placeholder="报税状态"
@@ -302,6 +310,8 @@ const natureTabKey = computed<string | number>({
   },
 });
 const filterPurpose = ref<number | undefined>(undefined);
+/** 金额筛选(价税合计,精确匹配) */
+const filterAmount = ref<number | undefined>(undefined);
 /** 报税状态筛选:1-未报税,2-已报税 */
 const filterTaxStatus = ref<number | undefined>(undefined);
 /** 报销状态筛选:1-未报销,2-已报销 */
@@ -346,6 +356,9 @@ const loadList = async () => {
     if (filterPurpose.value !== undefined) {
       query.invoice_purpose = filterPurpose.value;
     }
+    if (filterAmount.value !== undefined) {
+      query.total_amount = filterAmount.value;
+    }
     if (filterTaxStatus.value !== undefined) {
       query.is_tax_filed = filterTaxStatus.value;
     }
@@ -386,6 +399,7 @@ const handleSearch = () => {
 const handleReset = () => {
   filterNature.value = undefined;
   filterPurpose.value = undefined;
+  filterAmount.value = undefined;
   filterTaxStatus.value = undefined;
   filterReimburseStatus.value = undefined;
   filterKeyword.value = '';

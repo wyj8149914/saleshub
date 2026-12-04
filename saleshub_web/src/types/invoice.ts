@@ -105,6 +105,8 @@ export interface InvoiceListQuery {
   pageSize: number;
   /** 进销项方向:1-进项,2-销项(可选;进项/销项独立页面各自固定传入) */
   invoice_direction?: number;
+  /** 价税合计金额,精确匹配(可选) */
+  total_amount?: number;
   /** 发票性质:1-实开,2-进项抵扣(可选) */
   invoice_nature?: number;
   /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选) */

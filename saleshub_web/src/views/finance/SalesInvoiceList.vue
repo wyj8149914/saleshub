@@ -3,6 +3,15 @@
     <div class="page-head">
       <!-- 第一行:搜索条件与查询/重置 -->
       <a-space :size="12" wrap>
+        <a-input-number
+          v-model:value="filterAmount"
+          placeholder="价税合计"
+          :min="0"
+          :precision="2"
+          style="width: 140px"
+          @press-enter="handleSearch"
+        />
+
         <a-range-picker v-model:value="filterDateRange" format="YYYY-MM-DD" value-format="YYYY-MM-DD" />
 
         <a-input
@@ -141,6 +150,8 @@ const total = ref(0);
 
 // ============ 筛选状态 ============
 const filterKeyword = ref('');
+/** 金额筛选(价税合计,精确匹配) */
+const filterAmount = ref<number | undefined>(undefined);
 /** 开票日期区间,[start_date, end_date],YYYY-MM-DD */
 const filterDateRange = ref<[string, string]>();
 const filterTag = ref('');
@@ -155,6 +166,9 @@ const loadList = async () => {
       // 销项页固定只查销项发票
       invoice_direction: InvoiceDirection.OUTPUT,
     };
+    if (filterAmount.value !== undefined) {
+      query.total_amount = filterAmount.value;
+    }
     if (filterDateRange.value?.[0]) {
       query.start_date = filterDateRange.value[0];
     }
@@ -188,6 +202,7 @@ const handleSearch = () => {
 /** 重置筛选条件并刷新 */
 const handleReset = () => {
   filterKeyword.value = '';
+  filterAmount.value = undefined;
   filterDateRange.value = undefined;
   filterTag.value = '';
   pageIndex.value = 1;

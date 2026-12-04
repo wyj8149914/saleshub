@@ -177,6 +177,12 @@ export class InvoiceService {
                     invoiceDirection: dto.invoice_direction,
                 });
             }
+            if (dto.total_amount !== undefined) {
+                // 价税合计精确匹配(NUMERIC 列与数值参数直接比较,numeric 等值不受尾零影响)
+                queryBuilder.andWhere('invoice.total_amount = :totalAmount', {
+                    totalAmount: dto.total_amount,
+                });
+            }
             if (dto.invoice_nature) {
                 queryBuilder.andWhere('invoice.invoice_nature = :invoiceNature', {
                     invoiceNature: dto.invoice_nature,

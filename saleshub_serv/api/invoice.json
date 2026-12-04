@@ -321,7 +321,7 @@
     "/saleshub/invoice/list": {
         "method": "GET",
         "summary": "发票列表",
-        "description": "分页查询全部正常状态（status=1）的发票，不按用户过滤。支持筛选：发票性质 invoice_nature（精确）、发票用途 invoice_purpose（精确）、报税状态 is_tax_filed（精确：1-未报税，2-已报税）、标签 tag（模糊匹配）、开票日期区间 start_date/end_date（YYYY-MM-DD，均含当天）、关键字 keyword（对发票号码、销售方名称、购买方名称模糊匹配，任一命中即返回）。按 create_time 降序。列表仅返回轻量票面字段，不含明细 items 等大字段；需要完整信息（含明细与原始文件地址）请调用 /saleshub/invoice/detail。",
+        "description": "分页查询全部正常状态（status=1）的发票，不按用户过滤。支持筛选：进销项方向 invoice_direction（精确：1-进项，2-销项）、价税合计 total_amount（精确匹配，最多两位小数）、发票性质 invoice_nature（精确）、发票用途 invoice_purpose（精确）、报税状态 is_tax_filed（精确：1-未报税，2-已报税）、报销状态 is_reimbursed（精确）、标签 tag（模糊匹配）、开票日期区间 start_date/end_date（YYYY-MM-DD，均含当天）、关键字 keyword（对发票号码、销售方名称、购买方名称模糊匹配，任一命中即返回）。按 create_time 降序。列表仅返回轻量票面字段，不含明细 items 等大字段；需要完整信息（含明细与原始文件地址）请调用 /saleshub/invoice/detail。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -341,6 +341,11 @@
                         2
                     ],
                     "description": "进销项方向：1-进项发票，2-销项发票（Query 参数，可选；进项/销项独立页面各自固定传入）"
+                },
+                "total_amount": {
+                    "type": "number",
+                    "minimum": 0,
+                    "description": "价税合计金额，精确匹配（Query 参数，可选，最多两位小数）"
                 },
                 "invoice_nature": {
                     "type": "number",
