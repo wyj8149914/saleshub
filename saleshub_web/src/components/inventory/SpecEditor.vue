@@ -17,7 +17,7 @@
           :min="0"
           :precision="2"
           style="width: 120px; margin-left: 8px"
-          @update:value="(v: number) => updatePrice(index, v)"
+          @update:value="(v: string | number) => updatePrice(index, v as number)"
         />
         <a-button type="text" danger @click="removeSpec(index)">
           <template #icon>

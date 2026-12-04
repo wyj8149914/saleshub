@@ -24,10 +24,11 @@
 
       <a-form-item label="入库日期" required>
         <a-date-picker
-          v-model:value="form.date"
+          :value="form.date ?? undefined"
           placeholder="请选择入库日期"
           style="width: 100%"
           :format="'YYYY-MM-DD'"
+          @update:value="form.date = $event as Dayjs | null"
         />
       </a-form-item>
 
@@ -38,7 +39,7 @@
           :max-count="1"
           list-type="picture-card"
           :disabled="uploading"
-          :file-list="photoUrl ? [{ url: photoUrl, uid: '1' }] : []"
+          :file-list="photoUrl ? ([{ url: photoUrl, uid: '1' }] as unknown as UploadFile[]) : []"
           @remove="handleRemovePhoto"
         >
           <div v-if="!photoUrl && !uploading">
@@ -71,6 +72,8 @@
 import { ref, reactive, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
+import type { UploadFile } from 'ant-design-vue/es/upload';
+import type { UploadRequestOption } from 'ant-design-vue/es/vc-upload/interface';
 import dayjs, { type Dayjs } from 'dayjs';
 import { inventoryApi, fileApi } from '@/api/inventory';
 import type { StockInRecord } from '@/types/inventory';
@@ -125,7 +128,7 @@ watch(
       form.remark = '';
       photoUrl.value = '';
     }
-  }
+  },
 );
 
 /** 上传前校验:仅图片且不超过 5MB */
@@ -145,8 +148,8 @@ const beforeUpload = (file: File) => {
  * 自定义上传:调用文件上传接口,成功后记录 relation_id
  * 受控方式:设置 photoUrl 后 file-list 立即展示缩略图
  */
-const handleUpload = async (options: { file: File }) => {
-  const { file } = options;
+const handleUpload = async (options: UploadRequestOption) => {
+  const { file } = options as unknown as { file: File };
   uploading.value = true;
   try {
     const data = await fileApi.uploadFile(file);

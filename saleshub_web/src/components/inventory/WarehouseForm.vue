@@ -38,6 +38,7 @@
  */
 import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
+import type { Rule } from 'ant-design-vue/es/form';
 import { inventoryApi } from '@/api/inventory';
 import type { Warehouse, WarehouseCreatePayload, WarehouseUpdatePayload } from '@/types/warehouse';
 
@@ -75,7 +76,7 @@ const form = reactive<FormData>({
 });
 
 /** 表单校验规则 */
-const rules = {
+const rules: Record<string, Rule[]> = {
   name: [
     { required: true, message: '请输入仓库名称', trigger: 'blur' },
     { max: 100, message: '仓库名称最多 100 个字符', trigger: 'blur' },

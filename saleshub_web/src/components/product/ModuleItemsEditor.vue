@@ -112,7 +112,7 @@
           />
         </template>
         <template v-else-if="column.key === 'actions'">
-          <a-button type="link" size="small" danger @click="handleRemove(record)"> 移除 </a-button>
+          <a-button type="link" size="small" danger @click="handleRemove(record as ItemRow)"> 移除 </a-button>
         </template>
       </template>
     </a-table>
@@ -127,6 +127,8 @@
  */
 import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
+import type { ColumnsType } from 'ant-design-vue/es/table';
+import type { DefaultOptionType, SelectValue } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { InventoryItem, ItemTypeNode, ProductItemRelation } from '@/types/inventory';
 
@@ -173,7 +175,7 @@ const addForm = reactive({
   remark: '',
 });
 
-const columns = [
+const columns: ColumnsType<ItemRow> = [
   { title: '类型', key: 'item_type', width: 80, align: 'center' },
   { title: '名称', key: 'item_name', width: 100 },
   { title: '规格', key: 'spec', width: 100, align: 'center' },
@@ -247,16 +249,16 @@ const hasChanges = computed(() => {
   return JSON.stringify(localItems.value) !== JSON.stringify(originalItems.value);
 });
 
-const filterOption = (input: string, option: { label: string }) =>
-  option.label.toLowerCase().includes(input.toLowerCase());
+const filterOption = (input: string, option?: DefaultOptionType) =>
+  (option as DefaultOptionType).label.toLowerCase().includes(input.toLowerCase());
 
-const handleParentTypeChange = (value: string | undefined) => {
+const handleParentTypeChange = (value: SelectValue) => {
   addForm.childTypeId = undefined;
   addForm.selectedItemKey = undefined;
   addForm.selectedSpecId = undefined;
 
   if (value) {
-    const parent = props.allTypes.find((t) => t.type_id === value);
+    const parent = props.allTypes.find((t) => t.type_id === (value as string));
     childTypes.value = parent?.children || [];
   } else {
     childTypes.value = [];

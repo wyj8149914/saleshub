@@ -45,15 +45,15 @@
 
             <template v-else-if="column.key === 'action'">
               <a-space :size="0">
-                <a-button type="link" size="small" @click="openNodeForm(record)">编辑</a-button>
-                <a-button type="link" size="small" :disabled="index === 0" @click="handleMoveNode(record, 1)">
+                <a-button type="link" size="small" @click="openNodeForm(record as ProcessNodeItem)">编辑</a-button>
+                <a-button type="link" size="small" :disabled="index === 0" @click="handleMoveNode(record as ProcessNodeItem, 1)">
                   上移
                 </a-button>
                 <a-button
                   type="link"
                   size="small"
                   :disabled="index === detail.nodes.length - 1"
-                  @click="handleMoveNode(record, 2)"
+                  @click="handleMoveNode(record as ProcessNodeItem, 2)"
                 >
                   下移
                 </a-button>
@@ -62,7 +62,7 @@
                   ok-text="停用"
                   cancel-text="取消"
                   placement="left"
-                  @confirm="handleDeleteNode(record)"
+                  @confirm="handleDeleteNode(record as ProcessNodeItem)"
                 >
                   <a-button type="link" size="small" danger>删除</a-button>
                 </a-popconfirm>

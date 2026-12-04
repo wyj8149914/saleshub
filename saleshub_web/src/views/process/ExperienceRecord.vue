@@ -77,14 +77,14 @@
 
           <template v-else-if="column.key === 'action'">
             <!-- 预览:只读弹窗,所有人可见;经验记录所有人可增删改 -->
-            <a-button type="link" size="small" @click="openPreview(record)">预览</a-button>
-            <a-button type="link" size="small" @click="openForm(record)">编辑</a-button>
+            <a-button type="link" size="small" @click="openPreview(record as ExperienceRecordItem)">预览</a-button>
+            <a-button type="link" size="small" @click="openForm(record as ExperienceRecordItem)">编辑</a-button>
             <a-popconfirm
               title="确定删除该经验记录吗？"
               ok-text="删除"
               cancel-text="取消"
               placement="left"
-              @confirm="handleDelete(record)"
+              @confirm="handleDelete(record as ExperienceRecordItem)"
             >
               <a-button type="link" size="small" danger>删除</a-button>
             </a-popconfirm>
@@ -94,12 +94,7 @@
     </a-card>
 
     <!-- 新增/编辑经验记录弹窗 -->
-    <ExperienceFormModal
-      v-model:open="formOpen"
-      :record="editingRecord"
-      :categories="categories"
-      @success="loadList"
-    />
+    <ExperienceFormModal v-model:open="formOpen" :record="editingRecord" :categories="categories" @success="loadList" />
     <!-- 经验预览弹窗(只读,所有人可见) -->
     <ExperiencePreviewModal v-model:open="previewOpen" :record="previewRecord" />
     <!-- 经验分类管理弹窗(仅管理员入口) -->

@@ -72,7 +72,7 @@
           :max-count="1"
           list-type="picture-card"
           :disabled="uploading"
-          :file-list="photoUrl ? [{ url: photoUrl, uid: '1' }] : []"
+          :file-list="(photoUrl ? [{ url: photoUrl, uid: '1' }] : []) as unknown as UploadFile[]"
           @remove="handleRemovePhoto"
         >
           <div v-if="!photoUrl && !uploading">
@@ -97,6 +97,8 @@
  */
 import { ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
+import type { UploadFile } from 'ant-design-vue/es/upload';
+import type { UploadRequestOption } from 'ant-design-vue/es/vc-upload/interface';
 import type { Dayjs } from 'dayjs';
 import dayjs from 'dayjs';
 import { PlusOutlined } from '@ant-design/icons-vue';
@@ -168,12 +170,12 @@ const beforeUpload = (file: File) => {
   return true;
 };
 
-const handleUpload = async (options: { file: File }) => {
+const handleUpload = async (options: UploadRequestOption) => {
   // customRequest 接收的是上传配置对象，真正的文件在 options.file 中
   const { file } = options;
   uploading.value = true;
   try {
-    const data = await fileApi.uploadFile(file);
+    const data = await fileApi.uploadFile(file as File);
     photoId.value = data.relation_id;
     // 受控方式:设置 photoUrl 后 file-list 立即展示缩略图
     photoUrl.value = data.url;

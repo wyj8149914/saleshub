@@ -127,13 +127,13 @@
 
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
-              <a-button type="link" size="small" @click="openDetail(record)">详情</a-button>
+              <a-button type="link" size="small" @click="openDetail(record as Todo)">详情</a-button>
               <!-- 完成状态切换:popconfirm 二次确认 -->
               <a-popconfirm
                 :title="record.is_completed === TodoCompleted.YES ? '确认取消完成状态吗？' : '确认标记为已完成吗？'"
                 ok-text="确认"
                 cancel-text="取消"
-                @confirm="handleComplete(record)"
+                @confirm="handleComplete(record as Todo)"
               >
                 <a-button type="link" size="small">
                   {{ record.is_completed === TodoCompleted.YES ? '取消完成' : '完成' }}
@@ -143,16 +143,16 @@
                 v-if="record.is_completed === TodoCompleted.NO"
                 type="link"
                 size="small"
-                @click="openPostpone(record)"
+                @click="openPostpone(record as Todo)"
                 >延期</a-button
               >
-              <a-button type="link" size="small" @click="openForm(record)">编辑</a-button>
+              <a-button type="link" size="small" @click="openForm(record as Todo)">编辑</a-button>
               <a-popconfirm
                 title="确定要删除此待办吗？"
                 ok-text="删除"
                 cancel-text="取消"
                 placement="left"
-                @confirm="handleDelete(record)"
+                @confirm="handleDelete(record as Todo)"
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>

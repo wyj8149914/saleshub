@@ -93,14 +93,14 @@
           <!-- 行操作：详情、编辑、关联零件、删除（带二次确认） -->
           <template v-else-if="column.key === 'actions'">
             <a-space :size="4">
-              <a-button type="link" size="small" @click="handleDetail(record)">详情</a-button>
-              <a-button type="link" size="small" @click="handleEdit(record)">编辑</a-button>
-              <a-button type="link" size="small" @click="handleManageItems(record)">模块零件</a-button>
+              <a-button type="link" size="small" @click="handleDetail(record as Product)">详情</a-button>
+              <a-button type="link" size="small" @click="handleEdit(record as Product)">编辑</a-button>
+              <a-button type="link" size="small" @click="handleManageItems(record as Product)">模块零件</a-button>
               <a-popconfirm
                 title="确定要删除此产品吗？"
                 ok-text="删除"
                 cancel-text="取消"
-                @confirm="handleDelete(record)"
+                @confirm="handleDelete(record as Product)"
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
@@ -131,7 +131,7 @@
 import { ref, reactive, onMounted } from 'vue';
 import { message } from 'ant-design-vue';
 import type { ChangeEvent } from 'ant-design-vue/es/_util/EventInterface';
-import type { TablePaginationConfig } from 'ant-design-vue/es/table';
+import type { ColumnsType, TablePaginationConfig } from 'ant-design-vue/es/table';
 import { PlusOutlined, SearchOutlined, TagOutlined } from '@ant-design/icons-vue';
 import { inventoryApi } from '@/api/inventory';
 import type { Product } from '@/types/inventory';
@@ -140,7 +140,7 @@ import ProductItemsManager from '@/components/product/ProductItemsManager.vue';
 import ProductDetail from '@/components/product/ProductDetail.vue';
 
 /** 表格列定义，key 与模板 #bodyCell 中的 column.key 对应 */
-const columns = [
+const columns: ColumnsType<Product> = [
   { title: '图片', dataIndex: 'image_url', key: 'image', width: 80, align: 'center' },
   {
     title: '产品名称',

@@ -130,14 +130,14 @@
 
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
-              <a-button type="link" size="small" @click="openDetail(record)">详情</a-button>
-              <a-button type="link" size="small" @click="openForm(record)">修改</a-button>
+              <a-button type="link" size="small" @click="openDetail(record as Expense)">详情</a-button>
+              <a-button type="link" size="small" @click="openForm(record as Expense)">修改</a-button>
               <!-- 入库:仅有零件明细且未入库的展示;已入库展示灰色标签 -->
               <a-button
                 v-if="record.has_items && record.stock_in_status === ExpenseStockInStatus.NOT_IN"
                 type="link"
                 size="small"
-                @click="openStockIn(record)"
+                @click="openStockIn(record as Expense)"
               >
                 入库
               </a-button>
@@ -147,7 +147,7 @@
                 v-if="record.expense_type === ExpenseType.WITH_INVOICE"
                 type="link"
                 size="small"
-                @click="openBind(record)"
+                @click="openBind(record as Expense)"
               >
                 {{ record.invoice_id ? '换绑发票' : '关联发票' }}
               </a-button>
@@ -157,7 +157,7 @@
                 title="确定解绑该发票吗？解绑后发票可被其他费用单绑定"
                 ok-text="解绑"
                 cancel-text="取消"
-                @confirm="handleUnbind(record)"
+                @confirm="handleUnbind(record as Expense)"
               >
                 <a-button type="link" size="small">解绑发票</a-button>
               </a-popconfirm>
@@ -167,7 +167,7 @@
                 ok-text="删除"
                 cancel-text="取消"
                 placement="left"
-                @confirm="handleDelete(record)"
+                @confirm="handleDelete(record as Expense)"
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
@@ -200,6 +200,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
+import type { ColumnsType } from 'ant-design-vue/es/table';
 import { expenseApi } from '@/api/expense';
 import {
   EXPENSE_CATEGORY_LABELS,
@@ -215,7 +216,7 @@ import ExpenseDetailDrawer from '@/components/expense/ExpenseDetailDrawer.vue';
 import ExpenseBindInvoiceModal from '@/components/expense/ExpenseBindInvoiceModal.vue';
 import ExpenseStockInModal from '@/components/expense/ExpenseStockInModal.vue';
 
-const columns = [
+const columns: ColumnsType<Expense> = [
   { title: '费用单编号', dataIndex: 'expense_no', key: 'expense_no', width: 110, fixed: 'left' as const },
   { title: '费用名称', dataIndex: 'expense_title', key: 'expense_title', width: 140, fixed: 'left', ellipsis: true },
   { title: '费用类型', dataIndex: 'expense_type', key: 'expense_type', width: 110 },

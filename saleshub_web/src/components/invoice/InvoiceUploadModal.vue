@@ -556,7 +556,7 @@ const batchColumns = [
 ];
 
 /** 批量结果表行 key:文件名可能重复,直接用行下标 */
-const batchRowKey = (_record: InvoiceBatchFileResult, index: number): number => index;
+const batchRowKey = (_record: InvoiceBatchFileResult, index?: number): number => index as number;
 </script>
 
 <style scoped lang="scss">

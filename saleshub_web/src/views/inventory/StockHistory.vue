@@ -76,7 +76,9 @@
         </template>
 
         <template v-else-if="column.key === 'quantity'">
-          <span :class="getQuantityClass(record)"> {{ formatQuantity(record) }}{{ record.item_unit || '' }} </span>
+          <span :class="getQuantityClass(record as StockHistoryRecord)">
+            {{ formatQuantity(record as StockHistoryRecord) }}{{ record.item_unit || '' }}
+          </span>
         </template>
 
         <template v-else-if="column.key === 'stockChange'">
@@ -101,6 +103,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
 import { message } from 'ant-design-vue';
+import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { StockHistoryRecord, InventoryItem, ItemSpec, ItemTypeNode } from '@/types/inventory';
 
@@ -294,7 +297,7 @@ const loadHistory = async () => {
 };
 
 // 一级类型变更
-const handleParentTypeChange = (value: string | undefined) => {
+const handleParentTypeChange = (value: SelectValue) => {
   filterChildTypeId.value = undefined;
   selectedItemId.value = '';
   selectedSpecId.value = '';
@@ -348,8 +351,9 @@ const handleReset = () => {
   total.value = 0;
 };
 
-const filterOption = (input: string, option: { label: string }) =>
-  option.label.toLowerCase().includes(input.toLowerCase());
+// 下拉框搜索过滤（option 参数签名对齐 antd 的 FilterFunc 类型）
+const filterOption = (input: string, option?: DefaultOptionType) =>
+  option!.label.toLowerCase().includes(input.toLowerCase());
 
 onMounted(() => {
   loadTypes();

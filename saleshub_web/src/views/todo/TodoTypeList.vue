@@ -54,7 +54,7 @@
               ok-text="删除"
               cancel-text="取消"
               placement="left"
-              @confirm="handleDelete(record)"
+              @confirm="handleDelete(record as TodoType)"
             >
               <a-button type="link" size="small" danger>删除</a-button>
             </a-popconfirm>

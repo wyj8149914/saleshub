@@ -100,7 +100,7 @@
           :max-count="1"
           list-type="picture-card"
           :disabled="uploading"
-          :file-list="imageUrl ? [{ url: imageUrl, uid: '1' }] : []"
+          :file-list="imageUrl ? ([{ url: imageUrl, uid: '1' }] as unknown as UploadFile[]) : []"
           @remove="handleRemoveImage"
         >
           <div v-if="!imageUrl && !uploading">
@@ -119,6 +119,9 @@
 import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
+import type { Rule } from 'ant-design-vue/es/form';
+import type { UploadFile } from 'ant-design-vue/es/upload';
+import type { UploadRequestOption } from 'ant-design-vue/es/vc-upload/interface';
 import { inventoryApi } from '@/api/inventory';
 import { uploadImage } from '@/utils/upload';
 import type { InventoryItem, ItemTypeNode, ItemCreatePayload, ItemUpdatePayload, SpecPayload } from '@/types/inventory';
@@ -197,7 +200,7 @@ const form = reactive<FormData>({
   is_custom: 1,
 });
 
-const rules = {
+const rules: Record<string, Rule[]> = {
   parent_type_id: [{ required: true, message: '请选择一级类型', trigger: 'change' }],
   name: [
     { required: true, message: '请输入名称', trigger: 'blur' },
@@ -302,9 +305,9 @@ const beforeUpload = (file: File) => {
   return true;
 };
 
-const handleUpload = async (options: { file: File }) => {
+const handleUpload = async (options: UploadRequestOption) => {
   // customRequest 接收的是上传配置对象，真正的文件在 options.file 中
-  const { file } = options;
+  const { file } = options as unknown as { file: File };
   uploading.value = true;
   try {
     const result = await uploadImage(file);

@@ -7,7 +7,7 @@
     allow-clear
     show-search
     :filter-option="filterOption"
-    @update:value="$emit('update:modelValue', $event)"
+    @update:value="(v: SelectValue) => $emit('update:modelValue', v as string | undefined)"
     @change="handleChange"
   >
     <a-select-option v-for="w in warehouses" :key="w.warehouse_id" :value="w.warehouse_id">
@@ -19,6 +19,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from 'vue';
 import { inventoryApi } from '@/api/inventory';
+import type { DefaultOptionType, SelectValue } from 'ant-design-vue/es/select';
 import type { Warehouse } from '@/types/warehouse';
 
 interface Props {
@@ -45,8 +46,8 @@ const emit = defineEmits<Emits>();
 const loading = ref(false);
 const warehouses = ref<Warehouse[]>([]);
 
-const filterOption = (input: string, option: { children: string }) => {
-  return option.children.toLowerCase().includes(input.toLowerCase());
+const filterOption = (input: string, option?: DefaultOptionType) => {
+  return ((option as DefaultOptionType).children as unknown as string).toLowerCase().includes(input.toLowerCase());
 };
 
 const loadWarehouses = async () => {
@@ -61,9 +62,9 @@ const loadWarehouses = async () => {
   }
 };
 
-const handleChange = (value: string | undefined) => {
-  const warehouse = warehouses.value.find((w) => w.warehouse_id === value);
-  emit('change', value, warehouse);
+const handleChange = (value: SelectValue) => {
+  const warehouse = warehouses.value.find((w) => w.warehouse_id === (value as string));
+  emit('change', value as string | undefined, warehouse);
 };
 
 watch(

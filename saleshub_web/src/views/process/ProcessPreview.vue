@@ -67,11 +67,11 @@
 
           <template v-else-if="column.key === 'action'">
             <!-- 预览:所有人可见,流程图只读展示 -->
-            <a-button type="link" size="small" @click="openPreview(record)">预览</a-button>
+            <a-button type="link" size="small" @click="openPreview(record as ProcessListItem)">预览</a-button>
             <template v-if="isAdmin">
               <!-- 详情:仅管理员,内含节点维护 -->
-              <a-button type="link" size="small" @click="openDetail(record)">详情</a-button>
-              <a-button type="link" size="small" @click="openProcessForm(record)">编辑</a-button>
+              <a-button type="link" size="small" @click="openDetail(record as ProcessListItem)">详情</a-button>
+              <a-button type="link" size="small" @click="openProcessForm(record as ProcessListItem)">编辑</a-button>
               <!-- 停用:行内二次确认;停用后默认列表不可见,可通过「显示已停用」找回 -->
               <a-popconfirm
                 v-if="record.status === 1"
@@ -79,11 +79,11 @@
                 ok-text="停用"
                 cancel-text="取消"
                 placement="left"
-                @confirm="handleDeleteProcess(record)"
+                @confirm="handleDeleteProcess(record as ProcessListItem)"
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
-              <a-button v-else type="link" size="small" @click="handleRestoreProcess(record)">恢复</a-button>
+              <a-button v-else type="link" size="small" @click="handleRestoreProcess(record as ProcessListItem)">恢复</a-button>
             </template>
           </template>
         </template>

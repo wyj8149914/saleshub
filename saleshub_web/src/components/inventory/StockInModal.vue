@@ -118,7 +118,7 @@
             :max-count="1"
             list-type="picture-card"
             :disabled="uploading"
-            :file-list="photoUrl ? [{ url: photoUrl, uid: '1' }] : []"
+            :file-list="photoUrl ? ([{ url: photoUrl, uid: '1' }] as unknown as UploadFile[]) : []"
             @remove="handleRemovePhoto"
           >
             <div v-if="!photoUrl && !uploading">
@@ -174,7 +174,7 @@
             placeholder="一级类型"
             allow-clear
             :loading="typesLoading"
-            @change="(v: string) => handleRowParentTypeChange(idx, v)"
+            @change="(v: SelectValue) => handleRowParentTypeChange(idx, v as string | undefined)"
           >
             <a-select-option v-for="t in parentTypes" :key="t.type_id" :value="t.type_id">
               {{ t.type_name }}
@@ -187,7 +187,7 @@
             placeholder="二级类型"
             allow-clear
             :loading="typesLoading"
-            @change="(v: string) => handleRowChildTypeChange(idx, v)"
+            @change="(v: SelectValue) => handleRowChildTypeChange(idx, v as string | undefined)"
           >
             <a-select-option v-for="t in row.childTypes" :key="t.type_id" :value="t.type_id">
               {{ t.type_name }}
@@ -202,7 +202,7 @@
             :filter-option="filterOption"
             :loading="singleItemsLoading"
             :options="getFilteredItemOptions(row)"
-            @change="(v: string) => handleRowItemChange(idx, v)"
+            @change="(v: SelectValue) => handleRowItemChange(idx, v as string)"
           />
 
           <a-select
@@ -211,7 +211,7 @@
             :value="row.spec_id"
             placeholder="规格"
             :options="specOptionsFor(row)"
-            @change="(v: string) => (row.spec_id = v)"
+            @change="(v: SelectValue) => (row.spec_id = v as string)"
           />
 
           <a-input-number
@@ -220,7 +220,7 @@
             placeholder="数量"
             :min="1"
             :precision="0"
-            @change="(v: number | null) => (row.quantity = v ?? 1)"
+            @change="(v: string | number | null) => (row.quantity = (v ?? 1) as number)"
           />
 
           <a-button class="row-del" type="link" danger :disabled="batchRows.length === 1" @click="removeRow(idx)">
@@ -235,7 +235,7 @@
             :max-count="1"
             list-type="picture-card"
             :disabled="uploading"
-            :file-list="photoUrl ? [{ url: photoUrl, uid: '1' }] : []"
+            :file-list="photoUrl ? ([{ url: photoUrl, uid: '1' }] as unknown as UploadFile[]) : []"
             @remove="handleRemovePhoto"
           >
             <div v-if="!photoUrl && !uploading">
@@ -264,6 +264,9 @@ import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons-vue';
 import dayjs, { type Dayjs } from 'dayjs';
+import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
+import type { UploadFile } from 'ant-design-vue/es/upload';
+import type { UploadRequestOption } from 'ant-design-vue/es/vc-upload/interface';
 import { inventoryApi, fileApi } from '@/api/inventory';
 import type { InventoryItem, ItemTypeNode } from '@/types/inventory';
 import WarehouseSelect from './WarehouseSelect.vue';
@@ -360,7 +363,7 @@ const filterSingleItems = () => {
   }
 };
 
-const handleSingleParentTypeChange = (value: string | undefined) => {
+const handleSingleParentTypeChange = (value: SelectValue) => {
   singleChildTypeId.value = undefined;
   form.item_id = '';
   form.spec_id = '';
@@ -505,8 +508,9 @@ const removeRow = (idx: number) => {
   batchRows.value.splice(idx, 1);
 };
 
-const filterOption = (input: string, option: { label: string }) =>
-  option.label.toLowerCase().includes(input.toLowerCase());
+// 下拉框搜索过滤（option 参数签名对齐 antd 的 FilterFunc 类型）
+const filterOption = (input: string, option?: DefaultOptionType) =>
+  option!.label.toLowerCase().includes(input.toLowerCase());
 
 function needsSpec(row: BatchRow) {
   const items = getRowItems(row);
@@ -538,12 +542,12 @@ const beforeUpload = (file: File) => {
   return true;
 };
 
-const handleUpload = async (options: { file: File }) => {
+const handleUpload = async (options: UploadRequestOption) => {
   // customRequest 接收的是上传配置对象，真正的文件在 options.file 中
   const { file } = options;
   uploading.value = true;
   try {
-    const data = await fileApi.uploadFile(file);
+    const data = await fileApi.uploadFile(file as File);
     form.photo_id = data.relation_id;
     // 受控方式:设置 photoUrl 后 file-list 立即展示缩略图
     photoUrl.value = data.url;

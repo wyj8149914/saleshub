@@ -116,7 +116,7 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <a-button type="link" size="small" @click="openDetail(record)">详情</a-button>
+            <a-button type="link" size="small" @click="openDetail(record as OperationLog)">详情</a-button>
           </template>
         </template>
       </a-table>

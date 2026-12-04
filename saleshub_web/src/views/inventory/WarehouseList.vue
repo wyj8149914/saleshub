@@ -54,12 +54,12 @@
           <template v-else-if="column.key === 'actions'">
             <div class="actions-cell">
               <a-space :size="4">
-                <a-button type="link" size="small" @click="handleEdit(record)">编辑</a-button>
+                <a-button type="link" size="small" @click="handleEdit(record as Warehouse)">编辑</a-button>
                 <a-popconfirm
                   title="确定要删除此仓库吗？"
                   ok-text="删除"
                   cancel-text="取消"
-                  @confirm="handleDelete(record)"
+                  @confirm="handleDelete(record as Warehouse)"
                   placement="left"
                 >
                   <a-button type="link" size="small" danger>删除</a-button>
@@ -79,14 +79,14 @@
 import { ref, reactive, onMounted } from 'vue';
 import { message } from 'ant-design-vue';
 import type { ChangeEvent } from 'ant-design-vue/es/_util/EventInterface';
-import type { TablePaginationConfig } from 'ant-design-vue/es/table';
+import type { ColumnsType, TablePaginationConfig } from 'ant-design-vue/es/table';
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import dayjs from 'dayjs';
 import { inventoryApi } from '@/api/inventory';
 import type { Warehouse } from '@/types/warehouse';
 import WarehouseForm from '@/components/inventory/WarehouseForm.vue';
 
-const columns = [
+const columns: ColumnsType<Warehouse> = [
   { title: '仓库名称', dataIndex: 'name', key: 'name', width: 200, align: 'center' },
   {
     title: '位置',

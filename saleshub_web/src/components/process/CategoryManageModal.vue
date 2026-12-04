@@ -41,16 +41,16 @@
 
         <template v-else-if="column.key === 'action'">
           <a-space :size="0">
-            <a-button type="link" size="small" @click="handleMove(record, 1)">上移</a-button>
-            <a-button type="link" size="small" @click="handleMove(record, 2)">下移</a-button>
-            <a-button type="link" size="small" @click="openRename(record)">编辑</a-button>
+            <a-button type="link" size="small" @click="handleMove(record as ProcessCategory, 1)">上移</a-button>
+            <a-button type="link" size="small" @click="handleMove(record as ProcessCategory, 2)">下移</a-button>
+            <a-button type="link" size="small" @click="openRename(record as ProcessCategory)">编辑</a-button>
             <a-popconfirm
               v-if="record.status === 1"
               title="删除后不可再选,确定删除吗？"
               ok-text="删除"
               cancel-text="取消"
               placement="left"
-              @confirm="handleStop(record)"
+              @confirm="handleStop(record as ProcessCategory)"
             >
               <a-button type="link" size="small" danger>删除</a-button>
             </a-popconfirm>

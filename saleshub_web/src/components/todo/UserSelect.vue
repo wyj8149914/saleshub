@@ -23,6 +23,7 @@
  * option label 展示「姓名 (用户名)」,支持单选/多选(v-model:value 为 user_id 或 user_id 数组)
  */
 import { computed, ref } from 'vue';
+import type { SelectValue } from 'ant-design-vue/es/select';
 import { userApi } from '@/api/user';
 import type { UserListItem } from '@/types/user';
 
@@ -102,7 +103,8 @@ const toOption = (user: UserListItem) => ({
   value: user.user_id,
 });
 
-const handleChange = (value: string | string[] | undefined) => {
-  emit('update:value', value);
+/** 选择变更:参数放宽为 antd 的 SelectValue,回传前收窄为组件声明的值类型 */
+const handleChange = (value: SelectValue) => {
+  emit('update:value', value as string | string[] | undefined);
 };
 </script>

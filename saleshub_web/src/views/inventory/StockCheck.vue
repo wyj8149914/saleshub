@@ -65,7 +65,14 @@
         >
         </a-select>
 
-        <a-range-picker v-model:value="dateRange" :format="'YYYY-MM-DD'" @change="handleSearch" />
+        <a-range-picker
+          :value="dateRange ?? undefined"
+          :format="'YYYY-MM-DD'"
+          @update:value="
+            (v: [Dayjs, Dayjs] | [string, string] | undefined) => (dateRange = (v ?? null) as [Dayjs, Dayjs] | null)
+          "
+          @change="handleSearch"
+        />
 
         <a-button type="primary" @click="handleSearch">查询</a-button>
         <a-button @click="handleReset">重置</a-button>
@@ -104,7 +111,9 @@
           </template>
 
           <template v-else-if="column.key === 'diff'">
-            <span :class="diffClass(record)">{{ formatDiff(record) }}{{ record.item_unit || '' }}</span>
+            <span :class="diffClass(record as StockCheckRecord)"
+              >{{ formatDiff(record as StockCheckRecord) }}{{ record.item_unit || '' }}</span
+            >
           </template>
 
           <template v-else-if="column.key === 'stockChange'">
@@ -136,6 +145,7 @@ import type { Dayjs } from 'dayjs';
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import type { ChangeEvent } from 'ant-design-vue/es/_util/EventInterface';
 import type { TablePaginationConfig } from 'ant-design-vue/es/table';
+import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { StockCheckRecord, ItemTypeNode, InventoryItem, ItemSpec } from '@/types/inventory';
 import StockCheckModal from '@/components/inventory/StockCheckModal.vue';
@@ -246,7 +256,7 @@ const loadTypes = async () => {
 };
 
 // 一级类型变更
-const handleParentTypeChange = (value: string | undefined) => {
+const handleParentTypeChange = (value: SelectValue) => {
   filterChildTypeId.value = undefined;
   selectedItemId.value = '';
   selectedSpecId.value = '';
@@ -311,8 +321,9 @@ const diffClass = (record: StockCheckRecord): string => {
   return 'stock-num text-zero';
 };
 
-const filterOption = (input: string, option: { label: string }) =>
-  option.label.toLowerCase().includes(input.toLowerCase());
+// 下拉框搜索过滤（option 参数签名对齐 antd 的 FilterFunc 类型）
+const filterOption = (input: string, option?: DefaultOptionType) =>
+  option!.label.toLowerCase().includes(input.toLowerCase());
 
 const loadRecords = async () => {
   loading.value = true;

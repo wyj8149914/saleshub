@@ -65,7 +65,14 @@
         >
         </a-select>
 
-        <a-range-picker v-model:value="dateRange" :format="'YYYY-MM-DD'" @change="handleSearch" />
+        <a-range-picker
+          :value="dateRange ?? undefined"
+          :format="'YYYY-MM-DD'"
+          @update:value="
+            (v: [Dayjs, Dayjs] | [string, string] | undefined) => (dateRange = (v ?? null) as [Dayjs, Dayjs] | null)
+          "
+          @change="handleSearch"
+        />
 
         <a-button type="primary" @click="handleSearch">查询</a-button>
         <a-button @click="handleReset">重置</a-button>
@@ -137,7 +144,7 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <a-button type="link" size="small" @click="handleEdit(record)">编辑</a-button>
+            <a-button type="link" size="small" @click="handleEdit(record as StockInRecord)">编辑</a-button>
             <a-popconfirm
               title="确定要撤销此入库记录吗？"
               ok-text="确定"
@@ -165,6 +172,7 @@ import { PlusOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import { message } from 'ant-design-vue';
 import type { ChangeEvent } from 'ant-design-vue/es/_util/EventInterface';
 import type { TablePaginationConfig } from 'ant-design-vue/es/table';
+import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { StockInRecord, InventoryItem, ItemSpec, ItemTypeNode } from '@/types/inventory';
 import StockInModal from '@/components/inventory/StockInModal.vue';
@@ -319,11 +327,12 @@ const formatDate = (date: string): string => {
   });
 };
 
-const filterOption = (input: string, option: { label: string }) =>
-  option.label.toLowerCase().includes(input.toLowerCase());
+// 下拉框搜索过滤（option 参数签名对齐 antd 的 FilterFunc 类型）
+const filterOption = (input: string, option?: DefaultOptionType) =>
+  option!.label.toLowerCase().includes(input.toLowerCase());
 
 // 一级类型变更
-const handleParentTypeChange = (value: string | undefined) => {
+const handleParentTypeChange = (value: SelectValue) => {
   filterChildTypeId.value = undefined;
   selectedItemId.value = '';
   selectedSpecId.value = '';

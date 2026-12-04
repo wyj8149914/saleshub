@@ -64,6 +64,7 @@
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
+import type { UploadRequestOption } from 'ant-design-vue/es/vc-upload/interface';
 import { processApi } from '@/api/process';
 import { uploadImage } from '@/utils/upload';
 import { useAuthStore } from '@/stores/auth';
@@ -101,11 +102,11 @@ const form = ref({
 const imageId = ref('');
 const imageUrl = ref('');
 
-/** 上传图片:拿到 relation_id 与预览 URL(重复上传替换已有图片) */
-const handleUpload = async (options: { file: File }) => {
+/** 上传图片:拿到 relation_id 与预览 URL(重复上传替换已有图片);参数对齐 a-upload customRequest 签名 */
+const handleUpload = async (options: UploadRequestOption) => {
   uploading.value = true;
   try {
-    const result = await uploadImage(options.file);
+    const result = await uploadImage(options.file as File);
     imageId.value = result.relationId;
     imageUrl.value = result.url;
     message.success('图片上传成功');

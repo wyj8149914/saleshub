@@ -101,18 +101,18 @@
 
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
-              <a-button type="link" size="small" @click="openForm(record)">修改</a-button>
+              <a-button type="link" size="small" @click="openForm(record as UserListItem)">修改</a-button>
               <!-- 自我保护:当前登录用户自己的行不展示修改密码/停用 -->
-              <a-button v-if="!isSelf(record)" type="link" size="small" @click="openPassword(record)">
+              <a-button v-if="!isSelf(record as UserListItem)" type="link" size="small" @click="openPassword(record as UserListItem)">
                 修改密码
               </a-button>
               <a-popconfirm
-                v-if="!isSelf(record)"
+                v-if="!isSelf(record as UserListItem)"
                 :title="record.status === UserStatus.NORMAL ? '确定要停用该用户吗？' : '确定要启用该用户吗？'"
                 ok-text="确认"
                 cancel-text="取消"
                 placement="left"
-                @confirm="handleToggleStatus(record)"
+                @confirm="handleToggleStatus(record as UserListItem)"
               >
                 <a-button type="link" size="small" :danger="record.status === UserStatus.NORMAL">
                   {{ record.status === UserStatus.NORMAL ? '停用' : '启用' }}

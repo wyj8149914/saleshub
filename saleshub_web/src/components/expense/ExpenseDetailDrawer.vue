@@ -96,7 +96,7 @@
                 {{ record.price === null ? '-' : `¥${record.price}` }}
               </template>
               <template v-else-if="column.key === 'row_amount'">
-                <span class="amount-text">¥{{ rowAmount(record) }}</span>
+                <span class="amount-text">¥{{ rowAmount(record as ExpenseDetailItem) }}</span>
               </template>
               <template v-else-if="column.key === 'remark'">
                 {{ record.remark || '-' }}

@@ -77,6 +77,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
+import type { Rule } from 'ant-design-vue/es/form';
 import { userApi } from '@/api/user';
 import { USER_ROLE_LABELS } from '@/types/user';
 import type { UserListItem } from '@/types/user';
@@ -142,7 +143,7 @@ const validateConfirm = (_rule: unknown, value: string) => {
 const PHONE_PATTERN = /^1[3-9]\d{9}$/;
 
 /** 手机号校验规则:选填,填写时校验格式,失去焦点触发 */
-const phoneRules = [
+const phoneRules: Rule[] = [
   { max: 20, message: '手机号最长20字符', trigger: 'blur' },
   {
     validator: (_rule: unknown, value: string) => {

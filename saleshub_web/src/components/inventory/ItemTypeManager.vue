@@ -38,15 +38,20 @@
 
           <template v-else-if="column.key === 'actions'">
             <a-space :size="4" @click.stop>
-              <a-button v-if="!record.parent_type_id" type="link" size="small" @click="handleAddChild(record)">
+              <a-button
+                v-if="!record.parent_type_id"
+                type="link"
+                size="small"
+                @click="handleAddChild(record as ItemTypeNode)"
+              >
                 新增子类型
               </a-button>
-              <a-button type="link" size="small" @click="handleEdit(record)">编辑</a-button>
+              <a-button type="link" size="small" @click="handleEdit(record as ItemTypeNode)">编辑</a-button>
               <a-popconfirm
                 title="确定要删除此类型吗？"
                 ok-text="删除"
                 cancel-text="取消"
-                @confirm="handleDelete(record)"
+                @confirm="handleDelete(record as ItemTypeNode)"
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
@@ -98,6 +103,7 @@ import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
 import { inventoryApi } from '@/api/inventory';
 import type { ItemTypeNode } from '@/types/inventory';
+import type { Rule } from 'ant-design-vue/es/form';
 
 interface Props {
   visible: boolean;
@@ -154,7 +160,8 @@ const form = reactive({
   remark: '',
 });
 
-const formRules = {
+// 校验规则（显式标注 Rule[] 以匹配 a-form 的 rules 类型）
+const formRules: Record<string, Rule[]> = {
   type_name: [
     { required: true, message: '请输入类型名称', trigger: 'blur' },
     { max: 100, message: '名称最多 100 个字符', trigger: 'blur' },

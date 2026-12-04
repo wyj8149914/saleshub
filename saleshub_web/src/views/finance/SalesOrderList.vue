@@ -94,14 +94,14 @@
 
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
-              <a-button type="link" size="small" @click="openDetail(record)">详情</a-button>
-              <a-button type="link" size="small" @click="openForm(record)">修改</a-button>
+              <a-button type="link" size="small" @click="openDetail(record as SalesOrder)">详情</a-button>
+              <a-button type="link" size="small" @click="openForm(record as SalesOrder)">修改</a-button>
               <!-- 关联销项发票:已取消订单不可关联 -->
               <a-button
                 v-if="record.order_status !== OrderStatus.CANCELLED"
                 type="link"
                 size="small"
-                @click="openBindInvoice(record)"
+                @click="openBindInvoice(record as SalesOrder)"
               >
                 关联发票
               </a-button>
@@ -110,7 +110,7 @@
                 v-if="record.pay_status !== PayStatus.PAID && record.order_status !== OrderStatus.CANCELLED"
                 type="link"
                 size="small"
-                @click="openReceive(record)"
+                @click="openReceive(record as SalesOrder)"
               >
                 收款
               </a-button>
@@ -119,7 +119,7 @@
                 v-if="record.order_status !== OrderStatus.CANCELLED"
                 type="link"
                 size="small"
-                @click="openStatus(record)"
+                @click="openStatus(record as SalesOrder)"
               >
                 变更状态
               </a-button>
@@ -128,7 +128,7 @@
                 ok-text="删除"
                 cancel-text="取消"
                 placement="left"
-                @confirm="handleDelete(record)"
+                @confirm="handleDelete(record as SalesOrder)"
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>

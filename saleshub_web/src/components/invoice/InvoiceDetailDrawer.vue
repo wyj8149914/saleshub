@@ -113,8 +113,8 @@
             :scroll="{ x: true }"
           >
             <template #bodyCell="{ column, record }">
-              <span v-if="column.key !== '__idx'" :title="formatItemValue(record[column.key])">
-                {{ formatItemValue(record[column.key]) }}
+              <span v-if="column.key !== '__idx'" :title="formatItemValue(record[column.key as string])">
+                {{ formatItemValue(record[column.key as string]) }}
               </span>
             </template>
           </a-table>
@@ -194,7 +194,7 @@ const itemColumns = computed(() => {
 });
 
 /** 明细表行 key:条目无主键,使用行下标 */
-const itemRowKey = (_record: InvoiceItemEntry, index: number): number => index;
+const itemRowKey = (_record: InvoiceItemEntry, index?: number): number => index as number;
 
 /** 明细单元格:空值显示 - */
 function formatItemValue(value: unknown): string {

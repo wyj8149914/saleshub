@@ -120,7 +120,7 @@
             placeholder="一级类型"
             allow-clear
             :loading="typesLoading"
-            @change="(v: string) => handleRowParentTypeChange(idx, v)"
+            @change="(v: SelectValue) => handleRowParentTypeChange(idx, v as string | undefined)"
           >
             <a-select-option v-for="t in parentTypes" :key="t.type_id" :value="t.type_id">
               {{ t.type_name }}
@@ -133,7 +133,7 @@
             placeholder="二级类型"
             allow-clear
             :loading="typesLoading"
-            @change="(v: string) => handleRowChildTypeChange(idx, v)"
+            @change="(v: SelectValue) => handleRowChildTypeChange(idx, v as string | undefined)"
           >
             <a-select-option v-for="t in row.childTypes" :key="t.type_id" :value="t.type_id">
               {{ t.type_name }}
@@ -148,7 +148,7 @@
             :filter-option="filterOption"
             :loading="singleItemsLoading"
             :options="getFilteredItemOptions(row)"
-            @change="(v: string) => handleRowItemChange(idx, v)"
+            @change="(v: SelectValue) => handleRowItemChange(idx, v as string)"
           />
 
           <a-select
@@ -157,7 +157,7 @@
             :value="row.spec_id"
             placeholder="规格"
             :options="specOptionsFor(row)"
-            @change="(v: string) => handleRowSpecChange(idx, v)"
+            @change="(v: SelectValue) => handleRowSpecChange(idx, v as string)"
           />
 
           <a-input-number
@@ -166,7 +166,7 @@
             placeholder="实际库存"
             :min="0"
             :precision="0"
-            @change="(v: number | null) => (row.after_stock = v ?? 0)"
+            @change="(v: string | number | null) => (row.after_stock = (v ?? 0) as number)"
           />
 
           <a-button class="row-del" type="link" danger :disabled="batchRows.length === 1" @click="removeRow(idx)">
@@ -206,6 +206,7 @@ import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons-vue';
 import dayjs, { type Dayjs } from 'dayjs';
+import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { InventoryItem, ItemTypeNode } from '@/types/inventory';
 
@@ -295,7 +296,7 @@ const filterSingleItems = () => {
   }
 };
 
-const handleSingleParentTypeChange = (value: string | undefined) => {
+const handleSingleParentTypeChange = (value: SelectValue) => {
   singleChildTypeId.value = undefined;
   form.item_id = '';
   form.spec_id = '';
@@ -350,7 +351,7 @@ const handleSingleItemChange = () => {
   }
 };
 
-const handleSingleSpecChange = (specId: string) => {
+const handleSingleSpecChange = (specId: SelectValue) => {
   const spec = singleItem.value?.specs?.find((s) => s.spec_id === specId);
   if (spec) {
     form.after_stock = spec.current_stock;
@@ -472,8 +473,9 @@ const removeRow = (idx: number) => {
   batchRows.value.splice(idx, 1);
 };
 
-const filterOption = (input: string, option: { label: string }) =>
-  option.label.toLowerCase().includes(input.toLowerCase());
+// 下拉框搜索过滤（option 参数签名对齐 antd 的 FilterFunc 类型）
+const filterOption = (input: string, option?: DefaultOptionType) =>
+  option!.label.toLowerCase().includes(input.toLowerCase());
 
 function needsSpec(row: BatchRow) {
   const items = getRowItems(row);

@@ -24,10 +24,11 @@
 
       <a-form-item label="出库日期" required>
         <a-date-picker
-          v-model:value="form.date"
+          :value="form.date ?? undefined"
           placeholder="请选择出库日期"
           style="width: 100%"
           :format="'YYYY-MM-DD'"
+          @update:value="form.date = $event as Dayjs | null"
         />
       </a-form-item>
 
@@ -96,7 +97,7 @@ watch(
       form.date = null;
       form.remark = '';
     }
-  }
+  },
 );
 
 /**

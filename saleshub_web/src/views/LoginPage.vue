@@ -115,6 +115,7 @@
 import { ref, reactive } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { message } from 'ant-design-vue';
+import type { Rule } from 'ant-design-vue/es/form';
 import { UserOutlined, LockOutlined, CheckOutlined } from '@ant-design/icons-vue';
 import { useAuthStore } from '@/stores/auth';
 import type { LoginPayload } from '@/types/auth';
@@ -131,7 +132,7 @@ const form = reactive<LoginPayload>({
   password: '',
 });
 
-const rules = {
+const rules: Record<string, Rule[]> = {
   username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 };

@@ -147,7 +147,7 @@
             />
           </template>
           <template v-else-if="column.key === 'actions'">
-            <a-button type="link" size="small" danger @click="handleRemoveDirect(record)"> 移除 </a-button>
+            <a-button type="link" size="small" danger @click="handleRemoveDirect(record as SelectedItem)"> 移除 </a-button>
           </template>
         </template>
       </a-table>
@@ -249,6 +249,8 @@
 import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
+import type { ColumnsType } from 'ant-design-vue/es/table';
+import type { DefaultOptionType, SelectValue } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { Product, InventoryItem, ItemTypeNode, ProductModule, ProductItemRelation } from '@/types/inventory';
 import ModuleItemsEditor from './ModuleItemsEditor.vue';
@@ -309,7 +311,7 @@ const addForm = reactive({
   remark: '',
 });
 
-const columns = [
+const columns: ColumnsType<SelectedItem> = [
   { title: '类型', key: 'item_type', width: 90, align: 'center' },
   { title: '名称', key: 'item_name', width: 100 },
   { title: '编码', key: 'item_code', width: 130, align: 'center' },
@@ -401,8 +403,8 @@ const canAdd = computed(() => {
 
 const totalModuleItems = computed(() => modules.value.reduce((sum, m) => sum + (m.items?.length || 0), 0));
 
-const filterOption = (input: string, option: { label: string }) =>
-  option.label.toLowerCase().includes(input.toLowerCase());
+const filterOption = (input: string, option?: DefaultOptionType) =>
+  (option as DefaultOptionType).label.toLowerCase().includes(input.toLowerCase());
 
 // ============ 数据加载 ============
 const loadTypes = async () => {
@@ -467,13 +469,13 @@ const handleSelectMode = (selectedMode: 'direct' | 'module') => {
 };
 
 // ============ 直接关联模式方法 ============
-const handleParentTypeChange = (value: string | undefined) => {
+const handleParentTypeChange = (value: SelectValue) => {
   addForm.childTypeId = undefined;
   addForm.selectedItemKey = undefined;
   addForm.selectedSpecId = undefined;
 
   if (value) {
-    const parent = allTypes.value.find((t) => t.type_id === value);
+    const parent = allTypes.value.find((t) => t.type_id === (value as string));
     childTypes.value = parent?.children || [];
   } else {
     childTypes.value = [];

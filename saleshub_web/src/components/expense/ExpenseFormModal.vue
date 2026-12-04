@@ -29,22 +29,24 @@
         <a-col :span="6">
           <a-form-item label="支出金额" name="amount" :rules="amountRules">
             <a-input-number
-              v-model:value="form.amount"
+              :value="form.amount ?? undefined"
               placeholder="支出金额"
               :min="0"
               :precision="2"
               style="width: 100%"
+              @change="(v: string | number) => (form.amount = (v as number) ?? null)"
             />
           </a-form-item>
         </a-col>
         <a-col :span="6">
           <a-form-item label="支出日期" name="expense_date" :rules="[{ required: true, message: '请选择支出日期' }]">
             <a-date-picker
-              v-model:value="form.expense_date"
+              :value="form.expense_date ?? undefined"
               placeholder="请选择日期"
               style="width: 100%"
               :format="'YYYY-MM-DD'"
               :allow-clear="false"
+              @change="(v: string | Dayjs) => (form.expense_date = v as Dayjs)"
             />
           </a-form-item>
         </a-col>
@@ -165,7 +167,7 @@
           placeholder="一级类型"
           allow-clear
           :loading="typesLoading"
-          @change="(v: string) => handleRowParentTypeChange(idx, v)"
+          @change="(v: SelectValue) => handleRowParentTypeChange(idx, v as string)"
         >
           <a-select-option v-for="t in parentTypes" :key="t.type_id" :value="t.type_id">
             {{ t.type_name }}
@@ -178,7 +180,7 @@
           placeholder="二级类型"
           allow-clear
           :loading="typesLoading"
-          @change="(v: string) => handleRowChildTypeChange(idx, v)"
+          @change="(v: SelectValue) => handleRowChildTypeChange(idx, v as string)"
         >
           <a-select-option v-for="t in row.childTypes" :key="t.type_id" :value="t.type_id">
             {{ t.type_name }}
@@ -193,7 +195,7 @@
           :filter-option="filterOption"
           :loading="itemsLoading"
           :options="getFilteredItemOptions(row)"
-          @change="(v: string) => handleRowItemChange(idx, v)"
+          @change="(v: SelectValue) => handleRowItemChange(idx, v as string)"
         />
 
         <a-select
@@ -202,7 +204,7 @@
           :value="row.spec_id"
           placeholder="规格"
           :options="specOptionsFor(row)"
-          @change="(v: string) => handleRowSpecChange(idx, v)"
+          @change="(v: SelectValue) => handleRowSpecChange(idx, v as string)"
         />
         <span v-else class="col-spec spec-empty">默认规格</span>
 
@@ -212,16 +214,16 @@
           placeholder="数量"
           :min="1"
           :precision="0"
-          @change="(v: number | null) => (row.quantity = v ?? 1)"
+          @change="(v: string | number) => (row.quantity = (v as number) ?? 1)"
         />
 
         <a-input-number
           class="col-price"
-          :value="row.price"
+          :value="row.price ?? undefined"
           placeholder="单价"
           :min="0"
           :precision="2"
-          @change="(v: number | null) => (row.price = v)"
+          @change="(v: string | number) => (row.price = (v as number) ?? null)"
         />
 
         <span class="col-amount amount-text">{{ rowAmount(row) || '-' }}</span>
@@ -259,6 +261,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
+import type { DefaultOptionType, SelectValue } from 'ant-design-vue/es/select';
 import { DeleteOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons-vue';
 import dayjs, { type Dayjs } from 'dayjs';
 import { inventoryApi } from '@/api/inventory';
@@ -449,8 +452,8 @@ const removeItemRow = (idx: number) => {
 };
 
 /** 零件下拉搜索过滤(按 label 模糊匹配) */
-const filterOption = (input: string, option: { label: string }) =>
-  option.label.toLowerCase().includes(input.toLowerCase());
+const filterOption = (input: string, option: DefaultOptionType | undefined) =>
+  option!.label.toLowerCase().includes(input.toLowerCase());
 
 /** 按行内选择的类型过滤零件选项 */
 const getFilteredItemOptions = (row: ItemRow) => {

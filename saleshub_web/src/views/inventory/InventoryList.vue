@@ -188,7 +188,7 @@
                 <span v-else class="cell-muted">-</span>
               </template>
               <template v-else-if="column.key === 'current_stock'">
-                <span class="stock-num" :class="{ 'text-danger': isSpecWarning(item, spec) }">
+                <span class="stock-num" :class="{ 'text-danger': isSpecWarning(item, spec as ItemSpec) }">
                   {{ spec.current_stock }}{{ item.unit || '' }}
                 </span>
               </template>
@@ -215,8 +215,8 @@
                 </a-spin>
               </template>
               <template v-else-if="column.key === 'warningStatus'">
-                <a-tag :class="isSpecWarning(item, spec) ? 'tag-warning' : 'tag-normal'">
-                  {{ isSpecWarning(item, spec) ? '库存不足' : '正常' }}
+                <a-tag :class="isSpecWarning(item, spec as ItemSpec) ? 'tag-warning' : 'tag-normal'">
+                  {{ isSpecWarning(item, spec as ItemSpec) ? '库存不足' : '正常' }}
                 </a-tag>
               </template>
               <template v-else-if="column.key === 'actions'">
@@ -227,7 +227,7 @@
                     !getSpecAllocation(item.item_id, spec.spec_id) ||
                     getSpecAllocation(item.item_id, spec.spec_id)!.unallocated_stock <= 0
                   "
-                  @click="handleAllocate(item, spec)"
+                  @click="handleAllocate(item, spec as ItemSpec)"
                 >
                   分配仓库
                 </a-button>
@@ -267,13 +267,13 @@
           </template>
 
           <template v-else-if="column.key === 'allSpecs'">
-            <span v-if="isDefaultSpec(record)" class="cell-muted">-</span>
+            <span v-if="isDefaultSpec(record as InventoryItem)" class="cell-muted">-</span>
             <span v-else class="cell-spec">{{ record.specs.length + '个' }}</span>
           </template>
 
           <template v-else-if="column.key === 'totalStock'">
-            <span class="stock-num" :class="{ 'text-danger': isItemWarning(record) }">
-              {{ getTotalStock(record) }}{{ record.unit || '' }}
+            <span class="stock-num" :class="{ 'text-danger': isItemWarning(record as InventoryItem) }">
+              {{ getTotalStock(record as InventoryItem) }}{{ record.unit || '' }}
             </span>
           </template>
 
@@ -282,21 +282,21 @@
           </template>
 
           <template v-else-if="column.key === 'warningStatus'">
-            <a-tag :class="isItemWarning(record) ? 'tag-warning' : 'tag-normal'">
-              {{ isItemWarning(record) ? '库存不足' : '正常' }}
+            <a-tag :class="isItemWarning(record as InventoryItem) ? 'tag-warning' : 'tag-normal'">
+              {{ isItemWarning(record as InventoryItem) ? '库存不足' : '正常' }}
             </a-tag>
           </template>
 
           <template v-else-if="column.key === 'actions'">
             <div class="actions-cell" @click.stop>
               <a-space :size="4">
-                <a-button type="link" size="small" @click="handleDetail(record)">详情</a-button>
-                <a-button type="link" size="small" @click="handleEdit(record)">编辑</a-button>
+                <a-button type="link" size="small" @click="handleDetail(record as InventoryItem)">详情</a-button>
+                <a-button type="link" size="small" @click="handleEdit(record as InventoryItem)">编辑</a-button>
                 <a-popconfirm
                   title="确定要删除此零件吗？"
                   ok-text="删除"
                   cancel-text="取消"
-                  @confirm="handleDelete(record)"
+                  @confirm="handleDelete(record as InventoryItem)"
                   placement="left"
                 >
                   <a-button type="link" size="small" danger>删除</a-button>
@@ -416,7 +416,8 @@
 import { ref, reactive, onMounted, onUnmounted } from 'vue';
 import { message } from 'ant-design-vue';
 import type { ChangeEvent } from 'ant-design-vue/es/_util/EventInterface';
-import type { TablePaginationConfig } from 'ant-design-vue/es/table';
+import type { ColumnsType, TablePaginationConfig } from 'ant-design-vue/es/table';
+import type { SelectValue } from 'ant-design-vue/es/select';
 import { PlusOutlined, SearchOutlined, TagOutlined, AppstoreOutlined, CameraOutlined } from '@ant-design/icons-vue';
 import { inventoryApi, fileApi } from '@/api/inventory';
 import type { InventoryItem, ItemSpec, ItemTypeNode, SpecAllocation } from '@/types/inventory';
@@ -426,7 +427,8 @@ import InventoryItemDetail from '@/components/inventory/InventoryItemDetail.vue'
 import ItemTypeManager from '@/components/inventory/ItemTypeManager.vue';
 import { isMobile, onDeviceChange } from '@/utils/device';
 
-const columns = [
+// 主表格列定义，key 与模板 #bodyCell 中的 column.key 对应
+const columns: ColumnsType<InventoryItem> = [
   { title: '名称', dataIndex: 'name', key: 'name', ellipsis: true, align: 'center', fixed: 'left' },
   { title: '图片', dataIndex: 'image_url', key: 'image', align: 'center' },
   { title: '类型', dataIndex: 'type_full_name', key: 'type', align: 'center' },
@@ -441,7 +443,8 @@ const columns = [
   { title: '操作', key: 'actions', align: 'center', fixed: 'right' },
 ];
 
-const specColumns = [
+// 规格子表格列定义
+const specColumns: ColumnsType<ItemSpec> = [
   { title: '规格名称', dataIndex: 'spec', key: 'spec', width: 120, align: 'center' },
   { title: '价格', dataIndex: 'price', key: 'price', width: 100, align: 'center' },
   { title: '当前库存', dataIndex: 'current_stock', key: 'current_stock', width: 100, align: 'center' },
@@ -719,7 +722,7 @@ const handleReset = () => {
 };
 
 // 一级类型筛选变更时，更新二级类型选项并重置二级选择
-const handleFilterParentChange = (value: string | undefined) => {
+const handleFilterParentChange = (value: SelectValue) => {
   filterChildTypeId.value = undefined;
   if (value) {
     const parent = allTypes.value.find((t) => t.type_id === value);
