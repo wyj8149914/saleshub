@@ -2,7 +2,8 @@ import dayjs from 'dayjs';
 import { EntityManager, In } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { Todo, TodoExecutor, TodoPostpone, TodoType } from '../../entity/todo.entity';
+import { Todo, TodoExecutor, TodoPostpone } from '../../entity/todo.entity';
+import { TodoType } from '../../entity/todoType.entity';
 import {
     CompleteTodoDto,
     CreateTodoDto,

@@ -6,7 +6,8 @@ import {
     ReimburseInvoiceDto,
 } from '../../../dto/invoice.dto';
 import { generateFileUrl } from '../../../config/minio.config';
-import { Expense, SalesOrder } from '../../../entity/finance.entity';
+import { Expense } from '../../../entity/expense.entity';
+import { SalesOrder } from '../../../entity/salesOrder.entity';
 import { InvoiceService } from '../invoice.service';
 
 // ==================== Mock 基础设施 ====================

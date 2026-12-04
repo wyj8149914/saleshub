@@ -4,7 +4,7 @@ import { v7 } from 'uuid';
 import { QueryFailedError } from 'typeorm';
 import { AppDataSource } from '../../config/database.config';
 import { appConfig } from '../../config/env.config';
-import { Invoice } from '../../entity/finance.entity';
+import { Invoice } from '../../entity/invoice.entity';
 import { InvoiceOcrDto, InvoiceUploadDto, INVOICE_DIRECTION_INPUT } from '../../dto/invoice.dto';
 import { getLogger } from '../../utils/logger.util';
 import { fileService } from '../file.service';

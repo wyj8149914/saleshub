@@ -26,7 +26,7 @@ export const salesOrderApi = {
     return http.get<SalesOrderDetail>('/saleshub/order/detail', { params: { order_id } });
   },
 
-  /** 新建销售订单(仅记整单信息;编号 XS+6位递增 服务端生成) */
+  /** 新建销售订单(仅记整单信息;编号 XS+8位日期+3位当日递增 服务端生成) */
   create(payload: SalesOrderCreatePayload) {
     return http.post<{ order_id: string; order_no: string }>('/saleshub/order/create', payload);
   },

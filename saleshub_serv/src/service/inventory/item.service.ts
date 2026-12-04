@@ -1,5 +1,6 @@
-import { InventoryItem, InventoryItemSpec, ProductItem } from '../../entity/product.entity';
-import { ItemType } from '../../entity/product.entity';
+import { InventoryItem, InventoryItemSpec } from '../../entity/item.entity';
+import { ItemType } from '../../entity/itemType.entity';
+import { ProductItem } from '../../entity/product.entity';
 import {
     CreateInventoryItemDto,
     ItemIdDto,

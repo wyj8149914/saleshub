@@ -1,14 +1,14 @@
 import { AppDataSource } from '../../config/database.config';
-import { ItemType } from '../../entity/product.entity';
+import { ItemType } from '../../entity/itemType.entity';
 import {
     CreateItemTypeDto,
     UpdateItemTypeDto,
     DeleteItemTypeDto,
     ListItemTypeDto,
-} from '../../dto/item.dto';
+} from '../../dto/itemType.dto';
 import { getLogger } from '../../utils/logger.util';
 import { v7 } from 'uuid';
-import { InventoryItem } from '../../entity/product.entity';
+import { InventoryItem } from '../../entity/item.entity';
 import { Not } from 'typeorm';
 import { arrayToTree } from '../../utils/util';
 import { recordOperation } from '../log';

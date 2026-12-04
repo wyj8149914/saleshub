@@ -2,7 +2,8 @@ import dayjs from 'dayjs';
 import { EntityManager } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { Invoice, SalesOrder } from '../../entity/finance.entity';
+import { Invoice } from '../../entity/invoice.entity';
+import { SalesOrder } from '../../entity/salesOrder.entity';
 import { MinioFile } from '../../entity/file.entity';
 import {
     BindOrderInvoiceDto,
@@ -102,7 +103,7 @@ export class SalesOrderService {
 
     /**
      * 新建销售订单(POST /order/create)
-     * - 订单编号 XS+6位递增数字 在事务内生成
+     * - 订单编号 XS+8位日期+3位当日递增 在事务内生成
      * - 初始状态:pay_status=1-未收款,received_amount=0,order_status=1-待交货
      *
      * @param dto 新建参数
@@ -687,21 +688,23 @@ export class SalesOrderService {
 }
 
 /**
- * 生成订单编号:XS+6位递增数字(如XS000001)
- * - 取当前最大编号递增;表为空时从 XS000001 开始
+ * 生成订单编号:XS+8位日期+3位当日递增(如XS20261204001)
+ * - 取当日同格式最大序号递增,跨天自动归零;单日上限999
  * - 须在事务内调用,并发唯一冲突由数据库唯一约束兜底
  * - 导出供报价单成交自动生成销售订单时复用
  */
 export async function generateOrderNo(manager: EntityManager): Promise<string> {
+    const today = dayjs().format('YYYYMMDD');
     const result = await manager
         .createQueryBuilder(SalesOrder, 'order')
-        .select('MAX(SUBSTRING(order.order_no, 3)::INTEGER)', 'maxNum')
-        .where('order.order_no ~ :pattern', { pattern: '^XS[0-9]{6}$' })
+        .select('MAX(SUBSTRING(order.order_no, 11)::INTEGER)', 'maxNum')
+        .where('order.order_no ~ :pattern', { pattern: '^XS[0-9]{8}[0-9]{3}$' })
+        .andWhere('SUBSTRING(order.order_no, 3, 8) = :today', { today })
         .getRawOne();
 
     const nextNum = (Number(result?.maxNum) || 0) + 1;
-    if (nextNum > 999999) {
-        throw new BusinessError(9000, '销售订单编号已达上限');
+    if (nextNum > 999) {
+        throw new BusinessError(9000, '销售订单编号已达当日上限');
     }
-    return `XS${String(nextNum).padStart(6, '0')}`;
+    return `XS${today}${String(nextNum).padStart(3, '0')}`;
 }

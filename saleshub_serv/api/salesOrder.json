@@ -2,7 +2,7 @@
     "/saleshub/order/create": {
         "method": "POST",
         "summary": "新建销售订单",
-        "description": "新建一条销售订单，仅记整单信息（客户/联系方式/金额/预交货日期），不拆产品明细行。订单编号 XS+6位递增数字（如 XS000001）在事务内生成。初始状态固定为：已收金额 received_amount=0.00、收款状态 pay_status=1-未收款、订单状态 order_status=1-待交货。订单金额最多两位小数，预交货日期格式 YYYY-MM-DD。合同文件可先调 /saleshub/file/upload 上传后回填 minio_file.relation_id。参数校验失败时 result=1，msg 为具体校验提示（如「客户名称不能为空」「订单金额最多两位小数」「预交货日期格式必须为YYYY-MM-DD」）。事务写入失败时 result=1、msg 为「新建失败」。",
+        "description": "新建一条销售订单，仅记整单信息（客户/联系方式/金额/预交货日期），不拆产品明细行。订单编号 XS+8位日期+3位当日递增（如 XS20261204001）在事务内生成。初始状态固定为：已收金额 received_amount=0.00、收款状态 pay_status=1-未收款、订单状态 order_status=1-待交货。订单金额最多两位小数，预交货日期格式 YYYY-MM-DD。合同文件可先调 /saleshub/file/upload 上传后回填 minio_file.relation_id。参数校验失败时 result=1，msg 为具体校验提示（如「客户名称不能为空」「订单金额最多两位小数」「预交货日期格式必须为YYYY-MM-DD」）。事务写入失败时 result=1、msg 为「新建失败」。",
         "request_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
             "type": "object",
@@ -93,7 +93,7 @@
                         },
                         "order_no": {
                             "type": "string",
-                            "description": "订单编号，格式 XS+6位递增数字（如 XS000001）"
+                            "description": "订单编号，格式 XS+8位日期+3位当日递增（如 XS20261204001）"
                         }
                     }
                 }
@@ -225,7 +225,7 @@
             "pay_status": 2,
             "start_date": "2026-11-01",
             "end_date": "2026-11-30",
-            "keyword": "XS000001"
+            "keyword": "XS20261204001"
         },
         "response_body": {
             "$schema": "http://json-schema.org/draft-04/schema#",
@@ -259,7 +259,7 @@
                                     },
                                     "order_no": {
                                         "type": "string",
-                                        "description": "订单编号，格式 XS+6位递增数字（如 XS000001）"
+                                        "description": "订单编号，格式 XS+8位日期+3位当日递增（如 XS20261204001）"
                                     },
                                     "order_title": {
                                         "type": "string",
@@ -361,7 +361,7 @@
                         },
                         "order_no": {
                             "type": "string",
-                            "description": "订单编号，格式 XS+6位递增数字（如 XS000001）"
+                            "description": "订单编号，格式 XS+8位日期+3位当日递增（如 XS20261204001）"
                         },
                         "order_title": {
                             "type": "string",

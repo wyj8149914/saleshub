@@ -2,7 +2,7 @@ import dayjs from 'dayjs';
 import { EntityManager } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { SalesOrder } from '../../entity/finance.entity';
+import { SalesOrder } from '../../entity/salesOrder.entity';
 import { Customer } from '../../entity/customer.entity';
 import { Quotation, QuotationItem } from '../../entity/quotation.entity';
 import {

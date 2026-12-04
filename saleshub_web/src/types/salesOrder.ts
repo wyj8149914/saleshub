@@ -59,7 +59,7 @@ export interface SalesOrderListQuery {
 export interface SalesOrder {
   /** 销售订单主键 UUID(无连字符,32 位) */
   order_id: string;
-  /** 订单编号,XS+6位递增数字(如 XS000001) */
+  /** 订单编号,XS+8位日期+3位当日递增(如 XS20261204001) */
   order_no: string;
   /** 订单名称 */
   order_title: string;

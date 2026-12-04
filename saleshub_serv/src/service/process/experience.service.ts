@@ -4,9 +4,9 @@ import { AppDataSource } from '../../config/database.config';
 import { generateFileUrl } from '../../config/minio.config';
 import { MinioFile } from '../../entity/file.entity';
 import { User } from '../../entity/user.entity';
-import { ProcessCategory } from '../../entity/process.entity';
+import { ProcessCategory } from '../../entity/processCategory.entity';
 import { ExperienceRecord } from '../../entity/experience.entity';
-import { CATEGORY_TYPE_EXPERIENCE } from '../../dto/process.dto';
+import { CATEGORY_TYPE_EXPERIENCE } from '../../dto/processCategory.dto';
 import {
     CreateExperienceDto,
     ExperienceIdDto,

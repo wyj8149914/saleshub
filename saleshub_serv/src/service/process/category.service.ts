@@ -1,18 +1,19 @@
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { Process, ProcessCategory } from '../../entity/process.entity';
+import { Process } from '../../entity/process.entity';
+import { ProcessCategory } from '../../entity/processCategory.entity';
 import { ExperienceRecord } from '../../entity/experience.entity';
 import { checkAdmin, resolveIncludeStopped } from '../common';
+import { NODE_MOVE_UP } from '../../dto/process.dto';
 import {
     CATEGORY_TYPE_EXPERIENCE,
     CATEGORY_TYPE_PROCESS,
     CreateProcessCategoryDto,
     ListProcessCategoryDto,
     MoveProcessCategoryDto,
-    NODE_MOVE_UP,
     ProcessCategoryIdDto,
     UpdateProcessCategoryDto,
-} from '../../dto/process.dto';
+} from '../../dto/processCategory.dto';
 import { getLogger } from '../../utils/logger.util';
 import { recordOperation } from '../log';
 

@@ -1,6 +1,6 @@
 import { v7 } from 'uuid';
-import { QueryOperationLogDetailDto, QueryOperationLogListDto } from '../../dto/log.dto';
-import { OperationLog } from '../../entity/log.entity';
+import { QueryOperationLogDetailDto, QueryOperationLogListDto } from '../../dto/operationLog.dto';
+import { OperationLog } from '../../entity/operationLog.entity';
 import { User } from '../../entity/user.entity';
 import { LogData } from '../../interface/log.interface';
 import { AppDataSource } from '../../config/database.config';

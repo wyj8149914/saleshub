@@ -1,7 +1,9 @@
 import dayjs from 'dayjs';
 import { In } from 'typeorm';
 import { AppDataSource } from '../../config/database.config';
-import { Expense, Invoice, SalesOrder } from '../../entity/finance.entity';
+import { Expense } from '../../entity/expense.entity';
+import { Invoice } from '../../entity/invoice.entity';
+import { SalesOrder } from '../../entity/salesOrder.entity';
 import { MinioFile } from '../../entity/file.entity';
 import { User } from '../../entity/user.entity';
 import {

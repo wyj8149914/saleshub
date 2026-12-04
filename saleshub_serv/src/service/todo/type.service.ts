@@ -1,7 +1,7 @@
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { TodoType } from '../../entity/todo.entity';
-import { CreateTodoTypeDto, ListTodoTypeDto, TodoTypeIdDto } from '../../dto/todo.dto';
+import { TodoType } from '../../entity/todoType.entity';
+import { CreateTodoTypeDto, ListTodoTypeDto, TodoTypeIdDto } from '../../dto/todoType.dto';
 import { getLogger } from '../../utils/logger.util';
 import { BusinessError } from '../../utils/error.util';
 import { recordOperation } from '../log';

@@ -1,5 +1,5 @@
 import { Warehouse, InventoryItemSpecWarehouse } from '../../entity/warehouse.entity';
-import { InventoryItemSpec } from '../../entity/product.entity';
+import { InventoryItemSpec } from '../../entity/item.entity';
 import { AppDataSource } from '../../config/database.config';
 import { getLogger } from '../../utils/logger.util';
 import { v7 } from 'uuid';

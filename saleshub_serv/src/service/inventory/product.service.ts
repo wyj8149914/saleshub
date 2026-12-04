@@ -1,12 +1,7 @@
 import { EntityManager, IsNull, Not } from 'typeorm';
-import {
-    Product,
-    ProductItem,
-    InventoryItem,
-    InventoryItemSpec,
-    ItemType,
-    ProductModule,
-} from '../../entity/product.entity';
+import { InventoryItem, InventoryItemSpec } from '../../entity/item.entity';
+import { ItemType } from '../../entity/itemType.entity';
+import { Product, ProductItem, ProductModule } from '../../entity/product.entity';
 import { MinioFile } from '../../entity/file.entity';
 import {
     CreateProductDto,

@@ -3,7 +3,8 @@ import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
 import { generateFileUrl } from '../../config/minio.config';
 import { MinioFile } from '../../entity/file.entity';
-import { Process, ProcessCategory, ProcessNode } from '../../entity/process.entity';
+import { Process, ProcessNode } from '../../entity/process.entity';
+import { ProcessCategory } from '../../entity/processCategory.entity';
 import {
     CreateProcessDto,
     CreateProcessNodeDto,

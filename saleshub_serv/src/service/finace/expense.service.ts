@@ -2,7 +2,8 @@ import dayjs from 'dayjs';
 import { EntityManager } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { Expense, ExpenseItem, Invoice } from '../../entity/finance.entity';
+import { Expense, ExpenseItem } from '../../entity/expense.entity';
+import { Invoice } from '../../entity/invoice.entity';
 import { MinioFile } from '../../entity/file.entity';
 import {
     BindInvoiceDto,
@@ -15,7 +16,7 @@ import {
 import { getLogger } from '../../utils/logger.util';
 import { generateFileUrl } from '../../config/minio.config';
 import { recordOperation } from '../log';
-import { InventoryItem, InventoryItemSpec } from '../../entity/product.entity';
+import { InventoryItem, InventoryItemSpec } from '../../entity/item.entity';
 import { StockService } from '../inventory/stock.service';
 import { BusinessError } from '../../utils/error.util';
 

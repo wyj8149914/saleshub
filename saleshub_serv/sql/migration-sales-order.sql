@@ -34,7 +34,7 @@ COMMENT ON TABLE inventory.sales_order IS '销售订单表';
 
 -- 字段注释
 COMMENT ON COLUMN inventory.sales_order.order_id IS '销售订单主键ID';
-COMMENT ON COLUMN inventory.sales_order.order_no IS '订单编号,格式XS+6位递增数字(如XS000001)';
+COMMENT ON COLUMN inventory.sales_order.order_no IS '订单编号,格式XS+8位日期+3位当日递增(如XS20261204001)';
 COMMENT ON COLUMN inventory.sales_order.customer_name IS '客户名称';
 COMMENT ON COLUMN inventory.sales_order.customer_phone IS '客户联系方式';
 COMMENT ON COLUMN inventory.sales_order.amount IS '订单金额';

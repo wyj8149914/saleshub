@@ -1,5 +1,6 @@
 import { AppDataSource } from '../src/config/database.config';
-import { InventoryItem, InventoryItemSpec, ProductItem } from '../src/entity/product.entity';
+import { InventoryItem, InventoryItemSpec } from '../src/entity/item.entity';
+import { ProductItem } from '../src/entity/product.entity';
 import { StockInRecord, StockOutRecord, InventoryCheck } from '../src/entity/stock.entity';
 import { getLogger } from '../src/utils/logger.util';
 import { DataSource } from 'typeorm';

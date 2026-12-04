@@ -455,7 +455,10 @@ describe('QuotationService.updateBizStatus', () => {
         });
 
         expect(result.result).toBe(0);
-        expect(result.datas).toMatchObject({ order_created: true, order_no: 'XS000001' });
+        expect(result.datas).toMatchObject({
+            order_created: true,
+            order_no: `XS${dayjs().format('YYYYMMDD')}001`,
+        });
         const orderArg = mockManager.create.mock.calls.find(
             (call) => call[1]?.order_no !== undefined
         )![1];

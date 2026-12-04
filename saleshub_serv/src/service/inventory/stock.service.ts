@@ -1,9 +1,5 @@
-import {
-    Product,
-    InventoryItem,
-    InventoryItemSpec,
-    ProductItem,
-} from '../../entity/product.entity';
+import { InventoryItem, InventoryItemSpec } from '../../entity/item.entity';
+import { Product, ProductItem } from '../../entity/product.entity';
 import {
     StockInRecord,
     StockOutRecord,
