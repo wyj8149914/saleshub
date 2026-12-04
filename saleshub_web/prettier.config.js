@@ -99,4 +99,13 @@ export default {
    * 默认 false
    */
   singleAttributePerLine: false,
+  // 针对不同文件的覆盖配置
+  //   overrides: [
+  //     {
+  //       files: ['*.html', 'legacy/**/*.js'], // 多模式匹配
+  //       options: {
+  //         tabWidth: 4,
+  //       },
+  //     },
+  //   ],
 };
