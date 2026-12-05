@@ -1,6 +1,8 @@
 import dayjs from 'dayjs';
+import ExcelJS from 'exceljs';
 import {
     ListInvoiceDto,
+    ExportInvoiceDto,
     InvoiceIdDto,
     TaxFileInvoiceDto,
     ReimburseInvoiceDto,
@@ -43,6 +45,7 @@ const mockQueryBuilder = {
     andWhere: jest.fn(),
     subQuery: jest.fn(() => makeSubQueryBuilder()),
     orderBy: jest.fn(),
+    addOrderBy: jest.fn(),
     limit: jest.fn(),
     offset: jest.fn(),
     getCount: jest.fn(),
@@ -95,6 +98,7 @@ describe('InvoiceService', () => {
             mockQueryBuilder.leftJoin,
             mockQueryBuilder.where,
             mockQueryBuilder.orderBy,
+            mockQueryBuilder.addOrderBy,
             mockQueryBuilder.limit,
             mockQueryBuilder.offset,
         ]) {
@@ -128,7 +132,8 @@ describe('InvoiceService', () => {
             expect(mockQueryBuilder.andWhere).not.toHaveBeenCalled();
             expect(mockQueryBuilder.limit).toHaveBeenCalledWith(10);
             expect(mockQueryBuilder.offset).toHaveBeenCalledWith(0);
-            expect(mockQueryBuilder.orderBy).toHaveBeenCalledWith('invoice.create_time', 'DESC');
+            expect(mockQueryBuilder.orderBy).toHaveBeenCalledWith('invoice.invoice_date', 'DESC');
+            expect(mockQueryBuilder.addOrderBy).toHaveBeenCalledWith('invoice.create_time', 'DESC');
             expect(result).toEqual({
                 result: 0,
                 msg: 'success',
@@ -210,6 +215,151 @@ describe('InvoiceService', () => {
             expect(result.result).toBe(1);
             expect(result.msg).toBe('查询失败');
             expect(result.datas).toBeUndefined();
+        });
+    });
+
+    describe('exportExcel(按列表条件导出Excel)', () => {
+        test('多明细发票按明细展开为多行且票面字段列纵向合并;无明细发票单行明细列为空', async () => {
+            mockQueryBuilder.getRawMany.mockResolvedValue([
+                {
+                    invoice_id: 'inv1',
+                    invoice_number: 'N1',
+                    invoice_date: '2026-07-27',
+                    sub_type: 'VatElectronicInvoiceFull',
+                    sub_type_desc: '全电发票',
+                    invoice_direction: 1,
+                    invoice_nature: 1,
+                    invoice_purpose: 2,
+                    seller_name: '漳平市国振贸易有限公司',
+                    seller_tax_id: '91350881MA8UFTP25E',
+                    buyer_name: '深圳公司',
+                    buyer_tax_id: '91440300MAERTR8N8K',
+                    issuer: '刘兴童',
+                    remark: '第一批采购',
+                    pretax_amount: '48.51',
+                    tax_amount: '0.49',
+                    total_amount: '49.00',
+                    is_tax_filed: 1,
+                    is_reimbursed: 2,
+                    user_name: '张三',
+                    create_time: '2026-07-27 10:00:00',
+                    items: [
+                        {
+                            Name: '*印刷品*贴纸',
+                            Specification: '',
+                            Unit: '张',
+                            Quantity: '1',
+                            Total: '48.51',
+                            TaxRate: '1%',
+                            Tax: '0.49',
+                        },
+                        { Name: '纸箱', Unit: '个', Quantity: '2', Total: '10.00', Tax: '0.10' },
+                    ],
+                },
+                {
+                    invoice_id: 'inv2',
+                    invoice_number: 'N2',
+                    invoice_date: '2026-08-01',
+                    sub_type: 'VatSpecialInvoice',
+                    sub_type_desc: null,
+                    invoice_direction: 2,
+                    invoice_nature: null,
+                    invoice_purpose: null,
+                    seller_name: '销项公司',
+                    seller_tax_id: null,
+                    buyer_name: '客户公司',
+                    buyer_tax_id: null,
+                    issuer: null,
+                    remark: null,
+                    pretax_amount: '100.00',
+                    tax_amount: '6.00',
+                    total_amount: '106.00',
+                    is_tax_filed: 2,
+                    is_reimbursed: 1,
+                    user_name: null,
+                    create_time: '2026-08-02 09:00:00',
+                    items: null,
+                },
+            ]);
+
+            const result = await invoiceService.exportExcel({} as ExportInvoiceDto);
+
+            expect(result.result).toBe(0);
+            expect(result.file?.filename).toMatch(/^发票列表导出_\d{14}\.xlsx$/);
+
+            // 读回工作簿校验:表头 + inv1两条明细 + inv2单行 = 4行
+            const readWorkbook = new ExcelJS.Workbook();
+            // exceljs 的 Buffer 类型声明为 ArrayBuffer 扩展,与 Node Buffer 不兼容,此处仅作类型断言
+            await readWorkbook.xlsx.load(result.file!.buffer as unknown as ArrayBuffer);
+            const sheet = readWorkbook.getWorksheet('发票列表');
+            expect(sheet?.getCell('A1').value).toBe('发票号码');
+            expect(sheet?.actualRowCount).toBe(4);
+
+            // inv1 两条明细:票面前19列(A~S)纵向合并,共19个合并区域
+            const merges = sheet?.model.merges ?? [];
+            expect(merges).toContain('A2:A3');
+            expect(merges).toContain('S2:S3');
+            expect(merges).toHaveLength(19);
+
+            // 票面字段取首行值,明细列逐行填写;数值型字符串转数字,税率保持文本
+            expect(sheet?.getCell('A2').value).toBe('N1');
+            expect(sheet?.getCell('D2').value).toBe('进项');
+            expect(sheet?.getCell('E2').value).toBe('实开');
+            expect(sheet?.getCell('F2').value).toBe('差旅费');
+            expect(sheet?.getCell('H2').value).toBe('91350881MA8UFTP25E');
+            expect(sheet?.getCell('J2').value).toBe('91440300MAERTR8N8K');
+            expect(sheet?.getCell('K2').value).toBe(48.51);
+            expect(sheet?.getCell('O2').value).toBe('已报销');
+            expect(sheet?.getCell('R2').value).toBe('刘兴童');
+            expect(sheet?.getCell('S2').value).toBe('第一批采购');
+            expect(sheet?.getCell('T2').value).toBe('*印刷品*贴纸');
+            expect(sheet?.getCell('T3').value).toBe('纸箱');
+            expect(sheet?.getCell('W2').value).toBe(1);
+            expect(sheet?.getCell('Y2').value).toBe(48.51);
+            expect(sheet?.getCell('Z2').value).toBe('1%');
+            expect(sheet?.getCell('AA2').value).toBe(0.49);
+
+            // inv2 无明细:占单行不合并,明细列为空,票面字段直接展示
+            expect(sheet?.getCell('A4').value).toBe('N2');
+            expect(sheet?.getCell('D4').value).toBe('销项');
+            expect(sheet?.getCell('C4').value).toBe('VatSpecialInvoice');
+            expect(sheet?.getCell('O4').value).toBe('未报销');
+            expect(sheet?.getCell('T4').value).toBeNull();
+        });
+
+        test('筛选条件与列表一致且不分页,排序与列表一致', async () => {
+            mockQueryBuilder.getRawMany.mockResolvedValue([]);
+
+            await invoiceService.exportExcel({
+                invoice_direction: 1,
+                keyword: '沃尔玛',
+            } as ExportInvoiceDto);
+
+            expect(mockQueryBuilder.where).toHaveBeenCalledWith('invoice.status = :status', {
+                status: 1,
+            });
+            expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+                'invoice.invoice_direction = :invoiceDirection',
+                { invoiceDirection: 1 }
+            );
+            expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+                '(invoice.invoice_number LIKE :keyword ' +
+                    'OR invoice.seller_name LIKE :keyword ' +
+                    'OR invoice.buyer_name LIKE :keyword)',
+                { keyword: '%沃尔玛%' }
+            );
+            expect(mockQueryBuilder.limit).not.toHaveBeenCalled();
+            expect(mockQueryBuilder.offset).not.toHaveBeenCalled();
+            expect(mockQueryBuilder.orderBy).toHaveBeenCalledWith('invoice.invoice_date', 'DESC');
+            expect(mockQueryBuilder.addOrderBy).toHaveBeenCalledWith('invoice.create_time', 'DESC');
+        });
+
+        test('查询异常:返回 result=1 导出失败', async () => {
+            mockQueryBuilder.getRawMany.mockRejectedValue(new Error('db down'));
+
+            const result = await invoiceService.exportExcel({} as ExportInvoiceDto);
+
+            expect(result).toEqual({ result: 1, msg: '导出失败' });
         });
     });
 

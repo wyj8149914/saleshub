@@ -1,11 +1,13 @@
 import dayjs from 'dayjs';
-import { In } from 'typeorm';
+import ExcelJS from 'exceljs';
+import { In, SelectQueryBuilder } from 'typeorm';
 import { AppDataSource } from '../../config/database.config';
 import { Expense, Invoice, SalesOrder } from '../../entity/finance.entity';
 import { MinioFile } from '../../entity/file.entity';
 import { User } from '../../entity/user.entity';
 import {
     ListInvoiceDto,
+    ExportInvoiceDto,
     InvoiceIdDto,
     TaxFileInvoiceDto,
     ReimburseInvoiceDto,
@@ -63,8 +65,8 @@ interface UnboundInvoiceListResult {
     datas?: { items: InvoiceListItem[] };
 }
 
-/** 发票列表轻量字段查询列(list/listUnbound/listUnboundOrder 共用) */
-const INVOICE_LIST_SELECT = [
+/** 发票轻量字段查询列(list/listUnbound/listUnboundOrder/export 共用,不含明细大字段) */
+const INVOICE_BASE_SELECT = [
     'invoice.invoice_id AS invoice_id',
     'invoice.tag AS tag',
     'invoice.user_id AS user_id',
@@ -93,9 +95,24 @@ const INVOICE_LIST_SELECT = [
     'invoice.status AS status',
     'invoice.invoice_direction AS invoice_direction',
     "to_char(invoice.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
+];
+
+/** 发票列表查询列(list/listUnbound/listUnboundOrder 共用):轻量字段 + 合并的产品名称 */
+const INVOICE_LIST_SELECT = [
+    ...INVOICE_BASE_SELECT,
     // 购买的产品名称:展开明细 items 数组,合并条目 Name(去重,英文逗号分隔)
     "(SELECT string_agg(DISTINCT t->>'Name', ',') " +
         'FROM jsonb_array_elements(invoice.items) t) AS item_names',
+];
+
+/** 发票导出查询列(export 专用):轻量字段 + 税号/开票人/备注 + 明细条目数组(导出时逐条展开为行) */
+const INVOICE_EXPORT_SELECT = [
+    ...INVOICE_BASE_SELECT,
+    'invoice.seller_tax_id AS seller_tax_id',
+    'invoice.buyer_tax_id AS buyer_tax_id',
+    'invoice.issuer AS issuer',
+    'invoice.remark AS remark',
+    'invoice.items AS items',
 ];
 
 /** 发票详情数据(含明细 items 与原始文件地址,排除 detail/raw_response/ocr_request_id/ocr_code) */
@@ -143,6 +160,107 @@ interface InvoiceOpResult {
     msg: string;
 }
 
+/** 发票导出数据行(轻量字段 + 税号/开票人/备注 + 明细条目数组) */
+interface InvoiceExportRow extends InvoiceListItem {
+    seller_tax_id: string | null;
+    buyer_tax_id: string | null;
+    issuer: string | null;
+    remark: string | null;
+    items: Record<string, unknown>[] | null;
+}
+
+/** 发票导出结果(成功时携带 Excel 文件二进制与下载文件名) */
+interface ExportInvoiceResult {
+    result: number;
+    msg: string;
+    file?: { buffer: Buffer; filename: string };
+}
+
+/** 发票性质文案(invoice_nature → Excel 展示) */
+const INVOICE_NATURE_TEXT: Record<number, string> = { 1: '实开', 2: '进项抵扣' };
+
+/** 发票用途文案(invoice_purpose → Excel 展示) */
+const INVOICE_PURPOSE_TEXT: Record<number, string> = {
+    1: '办公资产费',
+    2: '差旅费',
+    3: '成本费',
+    4: '接待费',
+    5: '快递费',
+};
+
+/**
+ * 取明细条目字段值:不同票种 OCR 返回的字段名不同(如数电票 Total/专票 AmountWithoutTax),
+ * 按候选键依次取第一个非空值
+ *
+ * @param item 明细条目原始对象
+ * @param keys 候选字段名列表
+ */
+function getItemValue(item: Record<string, unknown>, keys: string[]): unknown {
+    for (const key of keys) {
+        const value = item[key];
+        if (value !== undefined && value !== null && String(value) !== '') {
+            return value;
+        }
+    }
+    return null;
+}
+
+/**
+ * OCR 字段值转 Excel 单元格值:数值型字符串转数字(便于 Excel 求和),空值转 null
+ */
+function toCellValue(value: unknown): string | number | null {
+    if (value === undefined || value === null) {
+        return null;
+    }
+    if (typeof value === 'number') {
+        return value;
+    }
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (trimmed === '') {
+            return null;
+        }
+        const num = Number(trimmed);
+        // 税率(如 1%)、含单位数量等非纯数值保持原文本
+        return Number.isFinite(num) ? num : trimmed;
+    }
+    return String(value);
+}
+
+/** 发票导出列定义(前19列为票面字段,后8列为明细条目字段) */
+const EXPORT_COLUMNS: { header: string; width: number }[] = [
+    { header: '发票号码', width: 22 },
+    { header: '开票日期', width: 12 },
+    { header: '发票类型', width: 18 },
+    { header: '进销项方向', width: 12 },
+    { header: '发票性质', width: 10 },
+    { header: '发票用途', width: 12 },
+    { header: '销售方名称', width: 30 },
+    { header: '销售方税号', width: 22 },
+    { header: '购买方名称', width: 30 },
+    { header: '购买方税号', width: 22 },
+    { header: '税前金额', width: 12 },
+    { header: '税额', width: 10 },
+    { header: '价税合计', width: 12 },
+    { header: '报税状态', width: 10 },
+    { header: '报销状态', width: 10 },
+    { header: '上传人', width: 10 },
+    { header: '上传时间', width: 20 },
+    { header: '开票人', width: 10 },
+    { header: '备注', width: 24 },
+    { header: '项目名称', width: 24 },
+    { header: '规格型号', width: 12 },
+    { header: '单位', width: 8 },
+    { header: '数量', width: 8 },
+    { header: '单价', width: 10 },
+    { header: '明细金额', width: 12 },
+    { header: '税率', width: 8 },
+    { header: '明细税额', width: 10 },
+];
+
+/** 票面字段列数(第1~19列),发票有多条明细时这些列纵向合并为一个单元格 */
+const INVOICE_COLUMN_COUNT = 19;
+
 export class InvoiceService {
     private invoiceRepository = AppDataSource.getRepository(Invoice);
     private expenseRepository = AppDataSource.getRepository(Expense);
@@ -172,64 +290,13 @@ export class InvoiceService {
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
                 .where('invoice.status = :status', { status: 1 });
 
-            if (dto.invoice_direction) {
-                queryBuilder.andWhere('invoice.invoice_direction = :invoiceDirection', {
-                    invoiceDirection: dto.invoice_direction,
-                });
-            }
-            if (dto.total_amount !== undefined) {
-                // 价税合计精确匹配(NUMERIC 列与数值参数直接比较,numeric 等值不受尾零影响)
-                queryBuilder.andWhere('invoice.total_amount = :totalAmount', {
-                    totalAmount: dto.total_amount,
-                });
-            }
-            if (dto.invoice_nature) {
-                queryBuilder.andWhere('invoice.invoice_nature = :invoiceNature', {
-                    invoiceNature: dto.invoice_nature,
-                });
-            }
-            if (dto.invoice_purpose) {
-                queryBuilder.andWhere('invoice.invoice_purpose = :invoicePurpose', {
-                    invoicePurpose: dto.invoice_purpose,
-                });
-            }
-            if (dto.is_tax_filed) {
-                queryBuilder.andWhere('invoice.is_tax_filed = :isTaxFiled', {
-                    isTaxFiled: dto.is_tax_filed,
-                });
-            }
-            if (dto.is_reimbursed) {
-                queryBuilder.andWhere('invoice.is_reimbursed = :isReimbursed', {
-                    isReimbursed: dto.is_reimbursed,
-                });
-            }
-            if (dto.start_date) {
-                queryBuilder.andWhere('invoice.invoice_date >= :startDate', {
-                    startDate: dto.start_date,
-                });
-            }
-            if (dto.end_date) {
-                // 结束日期含当天:与「止日期次日零点」比较
-                queryBuilder.andWhere('invoice.invoice_date < :endDate', {
-                    endDate: dayjs(dto.end_date).add(1, 'day').format('YYYY-MM-DD'),
-                });
-            }
-            if (dto.keyword) {
-                queryBuilder.andWhere(
-                    '(invoice.invoice_number LIKE :keyword ' +
-                        'OR invoice.seller_name LIKE :keyword ' +
-                        'OR invoice.buyer_name LIKE :keyword)',
-                    { keyword: `%${dto.keyword}%` }
-                );
-            }
-            if (dto.tag) {
-                queryBuilder.andWhere('invoice.tag LIKE :tag', { tag: `%${dto.tag}%` });
-            }
+            this.applyListFilters(queryBuilder, dto);
 
             const start = (dto.pageIndex - 1) * dto.pageSize;
             const total = await queryBuilder.getCount();
             const items = await queryBuilder
-                .orderBy('invoice.create_time', 'DESC')
+                .orderBy('invoice.invoice_date', 'DESC')
+                .addOrderBy('invoice.create_time', 'DESC')
                 .limit(dto.pageSize)
                 .offset(start)
                 .getRawMany<InvoiceListItem>();
@@ -238,6 +305,181 @@ export class InvoiceService {
         } catch (error) {
             this.logger.error('查询发票列表失败:', error);
             return { result: 1, msg: '查询失败' };
+        }
+    }
+
+    /**
+     * 应用列表/导出共用的可选筛选条件(在 status=1 基础查询上追加)
+     * - 进销项方向、价税合计、发票性质、发票用途、报税状态、报销状态、
+     *   开票日期区间(含起止当天)、关键字、标签
+     *
+     * @param queryBuilder 已带基础查询的查询构建器
+     * @param dto 列表或导出查询参数,筛选字段均可选
+     */
+    private applyListFilters(
+        queryBuilder: SelectQueryBuilder<Invoice>,
+        dto: ListInvoiceDto | ExportInvoiceDto
+    ): void {
+        if (dto.invoice_direction) {
+            queryBuilder.andWhere('invoice.invoice_direction = :invoiceDirection', {
+                invoiceDirection: dto.invoice_direction,
+            });
+        }
+        if (dto.total_amount !== undefined) {
+            // 价税合计精确匹配(NUMERIC 列与数值参数直接比较,numeric 等值不受尾零影响)
+            queryBuilder.andWhere('invoice.total_amount = :totalAmount', {
+                totalAmount: dto.total_amount,
+            });
+        }
+        if (dto.invoice_nature) {
+            queryBuilder.andWhere('invoice.invoice_nature = :invoiceNature', {
+                invoiceNature: dto.invoice_nature,
+            });
+        }
+        if (dto.invoice_purpose) {
+            queryBuilder.andWhere('invoice.invoice_purpose = :invoicePurpose', {
+                invoicePurpose: dto.invoice_purpose,
+            });
+        }
+        if (dto.is_tax_filed) {
+            queryBuilder.andWhere('invoice.is_tax_filed = :isTaxFiled', {
+                isTaxFiled: dto.is_tax_filed,
+            });
+        }
+        if (dto.is_reimbursed) {
+            queryBuilder.andWhere('invoice.is_reimbursed = :isReimbursed', {
+                isReimbursed: dto.is_reimbursed,
+            });
+        }
+        if (dto.start_date) {
+            queryBuilder.andWhere('invoice.invoice_date >= :startDate', {
+                startDate: dto.start_date,
+            });
+        }
+        if (dto.end_date) {
+            // 结束日期含当天:与「止日期次日零点」比较
+            queryBuilder.andWhere('invoice.invoice_date < :endDate', {
+                endDate: dayjs(dto.end_date).add(1, 'day').format('YYYY-MM-DD'),
+            });
+        }
+        if (dto.keyword) {
+            queryBuilder.andWhere(
+                '(invoice.invoice_number LIKE :keyword ' +
+                    'OR invoice.seller_name LIKE :keyword ' +
+                    'OR invoice.buyer_name LIKE :keyword)',
+                { keyword: `%${dto.keyword}%` }
+            );
+        }
+        if (dto.tag) {
+            queryBuilder.andWhere('invoice.tag LIKE :tag', { tag: `%${dto.tag}%` });
+        }
+    }
+
+    /**
+     * 按查询条件导出发票Excel(GET /invoice/export)
+     * - 筛选条件与列表查询完全一致(不分页),导出全部匹配的正常状态发票
+     * - 每条明细条目一行;发票有多条明细时,票面字段(前19列)纵向合并为一个单元格
+     * - 无明细的发票占一行,明细列为空
+     * - 排序与列表一致(开票日期、创建时间降序)
+     *
+     * @param dto 列表页查询条件
+     */
+    async exportExcel(dto: ExportInvoiceDto): Promise<ExportInvoiceResult> {
+        try {
+            const queryBuilder = this.invoiceRepository
+                .createQueryBuilder('invoice')
+                .select(INVOICE_EXPORT_SELECT)
+                .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
+                .where('invoice.status = :status', { status: 1 });
+            this.applyListFilters(queryBuilder, dto);
+
+            const rows = await queryBuilder
+                .orderBy('invoice.invoice_date', 'DESC')
+                .addOrderBy('invoice.create_time', 'DESC')
+                .getRawMany<InvoiceExportRow>();
+
+            const workbook = new ExcelJS.Workbook();
+            const sheet = workbook.addWorksheet('发票列表');
+            sheet.columns = EXPORT_COLUMNS.map((col) => ({
+                header: col.header,
+                width: col.width,
+            }));
+            // 表头加粗居中,冻结首行便于滚动查看
+            const headerRow = sheet.getRow(1);
+            headerRow.font = { bold: true };
+            headerRow.alignment = { horizontal: 'center', vertical: 'middle' };
+            sheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+            let currentRow = 2;
+            for (const row of rows) {
+                // 票面字段值(多明细时写在合并区域首行;create_time 为 to_char 结果,类型声明为 Date)
+                const invoiceValues: (string | number | Date | null)[] = [
+                    row.invoice_number,
+                    row.invoice_date instanceof Date
+                        ? dayjs(row.invoice_date).format('YYYY-MM-DD')
+                        : row.invoice_date,
+                    row.sub_type_desc || row.sub_type,
+                    row.invoice_direction === this.DIRECTION_OUTPUT ? '销项' : '进项',
+                    row.invoice_nature != null
+                        ? (INVOICE_NATURE_TEXT[row.invoice_nature] ?? null)
+                        : null,
+                    row.invoice_purpose != null
+                        ? (INVOICE_PURPOSE_TEXT[row.invoice_purpose] ?? null)
+                        : null,
+                    row.seller_name,
+                    row.seller_tax_id,
+                    row.buyer_name,
+                    row.buyer_tax_id,
+                    toCellValue(row.pretax_amount),
+                    toCellValue(row.tax_amount),
+                    toCellValue(row.total_amount),
+                    row.is_tax_filed === 2 ? '已报税' : '未报税',
+                    row.is_reimbursed === 2 ? '已报销' : '未报销',
+                    row.user_name,
+                    row.create_time,
+                    row.issuer,
+                    row.remark,
+                ];
+
+                // 每条明细一行;无明细的发票占一行(明细列为空)
+                const items =
+                    row.items && row.items.length > 0 ? row.items : [{} as Record<string, unknown>];
+                const startRow = currentRow;
+                for (const item of items) {
+                    sheet.addRow([
+                        ...invoiceValues,
+                        toCellValue(getItemValue(item, ['Name'])),
+                        toCellValue(getItemValue(item, ['Specification', 'Spec'])),
+                        toCellValue(getItemValue(item, ['Unit'])),
+                        toCellValue(getItemValue(item, ['Quantity'])),
+                        toCellValue(getItemValue(item, ['Price', 'UnitPrice'])),
+                        toCellValue(getItemValue(item, ['Total', 'AmountWithoutTax'])),
+                        toCellValue(getItemValue(item, ['TaxRate'])),
+                        toCellValue(getItemValue(item, ['Tax', 'TaxAmount'])),
+                    ]);
+                    currentRow++;
+                }
+
+                // 多明细时,票面字段列纵向合并为一个单元格(值保留首行)
+                if (items.length > 1) {
+                    for (let col = 1; col <= INVOICE_COLUMN_COUNT; col++) {
+                        sheet.mergeCells(startRow, col, currentRow - 1, col);
+                    }
+                }
+            }
+
+            const filename = `发票列表导出_${dayjs().format('YYYYMMDDHHmmss')}.xlsx`;
+            const arrayBuffer = (await workbook.xlsx.writeBuffer()) as unknown as ArrayBuffer;
+            this.logger.info('发票列表导出完成:', { count: rows.length, filename });
+
+            return {
+                result: 0,
+                msg: 'success',
+                file: { buffer: Buffer.from(arrayBuffer), filename },
+            };
+        } catch (error) {
+            this.logger.error('发票列表导出失败:', error);
+            return { result: 1, msg: '导出失败' };
         }
     }
 

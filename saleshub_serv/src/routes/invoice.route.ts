@@ -7,6 +7,7 @@ import { BadRequestError } from '../utils/error.util';
 import {
     InvoiceUploadDto,
     ListInvoiceDto,
+    ExportInvoiceDto,
     InvoiceIdDto,
     TaxFileInvoiceDto,
     ReimburseInvoiceDto,
@@ -193,6 +194,41 @@ router.get(
         const result = await invoiceService.list(dto);
         res.locals.datas = result;
         next();
+    })
+);
+
+/**
+ * GET /export
+ * 导出发票列表Excel:按列表页相同查询条件导出全部匹配发票(不分页),含明细条目
+ * (每条明细一行,发票有多条明细时票面字段纵向合并),以 xlsx 二进制流直接返回,
+ * 不走统一 JSON 响应出口(responseEncrypt/notFound 已按 headersSent 跳过已写出的响应)
+ * Query: 同 /list 的筛选条件(均可选,不含分页参数)
+ */
+router.get(
+    '/export',
+    validationMiddleware(ExportInvoiceDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = plainToInstance(ExportInvoiceDto, req.query);
+        const result = await invoiceService.exportExcel(dto);
+
+        if (result.result !== 0 || !result.file) {
+            res.locals.datas = { result: result.result, msg: result.msg };
+            next();
+            return;
+        }
+
+        // 中文文件名按 RFC 5987 编码,filename 为 ASCII 兜底
+        res.setHeader(
+            'Content-Type',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        );
+        res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="invoices.xlsx"; filename*=UTF-8''${encodeURIComponent(
+                result.file.filename
+            )}`
+        );
+        res.send(result.file.buffer);
     })
 );
 

@@ -34,6 +34,10 @@ instance.interceptors.request.use(
 
 instance.interceptors.response.use(
   (response) => {
+    // 二进制文件响应(如 Excel 导出)不走统一 JSON 结构,直接透传由调用方处理
+    if (response.config.responseType === 'blob') {
+      return response;
+    }
     const data = response.data as ApiResponse;
     if (data.result !== 0) {
       const msg = data.msg || '操作失败';

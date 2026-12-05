@@ -38,6 +38,10 @@
           <template #icon><FolderAddOutlined /></template>
           批量识别
         </a-button>
+        <a-button type="primary" :loading="exporting" @click="handleExport">
+          <template #icon><DownloadOutlined /></template>
+          导出Excel
+        </a-button>
       </a-space>
     </div>
 
@@ -121,10 +125,11 @@
  */
 import { onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
-import { FileAddOutlined, FolderAddOutlined } from '@ant-design/icons-vue';
+import { DownloadOutlined, FileAddOutlined, FolderAddOutlined } from '@ant-design/icons-vue';
 import { invoiceApi } from '@/api/invoice';
+import { downloadBlob, parseDispositionFilename } from '@/utils/download';
 import { InvoiceDirection } from '@/types/invoice';
-import type { Invoice, InvoiceListQuery } from '@/types/invoice';
+import type { Invoice, InvoiceExportQuery, InvoiceListQuery } from '@/types/invoice';
 import InvoiceUploadModal from '@/components/invoice/InvoiceUploadModal.vue';
 import InvoiceDetailDrawer from '@/components/invoice/InvoiceDetailDrawer.vue';
 
@@ -156,6 +161,31 @@ const filterAmount = ref<number | undefined>(undefined);
 const filterDateRange = ref<[string, string]>();
 const filterTag = ref('');
 
+/** 组装当前筛选条件(列表查询与 Excel 导出共用,不含分页参数) */
+const buildFilterQuery = (): InvoiceExportQuery => {
+  const query: InvoiceExportQuery = {
+    // 销项页固定只查销项发票
+    invoice_direction: InvoiceDirection.OUTPUT,
+  };
+  if (filterAmount.value !== undefined) {
+    query.total_amount = filterAmount.value;
+  }
+  if (filterDateRange.value?.[0]) {
+    query.start_date = filterDateRange.value[0];
+  }
+  if (filterDateRange.value?.[1]) {
+    query.end_date = filterDateRange.value[1];
+  }
+  if (filterTag.value) {
+    query.tag = filterTag.value;
+  }
+  const keyword = filterKeyword.value.trim();
+  if (keyword) {
+    query.keyword = keyword;
+  }
+  return query;
+};
+
 /** 加载销项发票列表(服务端分页);翻页/筛选/刷新共用 */
 const loadList = async () => {
   loading.value = true;
@@ -163,25 +193,8 @@ const loadList = async () => {
     const query: InvoiceListQuery = {
       pageIndex: pageIndex.value,
       pageSize: pageSize.value,
-      // 销项页固定只查销项发票
-      invoice_direction: InvoiceDirection.OUTPUT,
+      ...buildFilterQuery(),
     };
-    if (filterAmount.value !== undefined) {
-      query.total_amount = filterAmount.value;
-    }
-    if (filterDateRange.value?.[0]) {
-      query.start_date = filterDateRange.value[0];
-    }
-    if (filterDateRange.value?.[1]) {
-      query.end_date = filterDateRange.value[1];
-    }
-    if (filterTag.value) {
-      query.tag = filterTag.value;
-    }
-    const keyword = filterKeyword.value.trim();
-    if (keyword) {
-      query.keyword = keyword;
-    }
 
     const res = await invoiceApi.list(query);
     records.value = res.datas.items || [];
@@ -190,6 +203,34 @@ const loadList = async () => {
     // 错误已由全局拦截器提示
   } finally {
     loading.value = false;
+  }
+};
+
+// ============ Excel 导出 ============
+/** 导出进行中状态,防止重复触发 */
+const exporting = ref(false);
+
+/** 按当前筛选条件导出全部销项发票 Excel(含明细条目,每条明细一行,票面字段合并) */
+const handleExport = async () => {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const res = await invoiceApi.exportExcel(buildFilterQuery());
+    // 服务端出错时返回 JSON(而非 xlsx 流),解析错误信息提示
+    if (res.data.type === 'application/json') {
+      const text = await res.data.text();
+      message.error((JSON.parse(text) as { msg?: string }).msg || '导出失败');
+      return;
+    }
+    const filename = parseDispositionFilename(
+      res.headers['content-disposition'] as string | undefined,
+      '发票列表导出.xlsx',
+    );
+    downloadBlob(res.data, filename);
+  } catch {
+    // 网络等错误已由全局拦截器提示
+  } finally {
+    exporting.value = false;
   }
 };
 
