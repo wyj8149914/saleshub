@@ -13,7 +13,7 @@ import { recordOperation } from '../log';
 import { OrcResponse } from '../../interface/orc.interface';
 
 /** 批量识别并发数:同时调用 OCR 的文件上限,避免压垮 OCR 服务 */
-const UPLOAD_CONCURRENCY = 4;
+const UPLOAD_CONCURRENCY = 3;
 
 /** 单张发票入库结果 */
 interface InvoiceSaveItem {
