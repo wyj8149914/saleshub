@@ -233,6 +233,39 @@ router.get(
 );
 
 /**
+ * GET /exportFiles
+ * 导出发票原始文件ZIP:按列表页相同查询条件导出全部匹配发票的原始文件(不分页),
+ * 文件命名:序号_销售方名称(清理非法字符后截取前10字符)_价税合计.扩展名,
+ * 序号顺序与Excel导出排序一致(开票日期、创建时间降序),无关联原始文件的发票跳过,
+ * 以 zip 二进制流直接返回,不走统一 JSON 响应出口(responseEncrypt/notFound 已按 headersSent 跳过已写出的响应)
+ * Query: 同 /list 的筛选条件(均可选,不含分页参数)
+ */
+router.get(
+    '/exportFiles',
+    validationMiddleware(ExportInvoiceDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = plainToInstance(ExportInvoiceDto, req.query);
+        const result = await invoiceService.exportFiles(dto);
+
+        if (result.result !== 0 || !result.file) {
+            res.locals.datas = { result: result.result, msg: result.msg };
+            next();
+            return;
+        }
+
+        // 中文文件名按 RFC 5987 编码,filename 为 ASCII 兜底
+        res.setHeader('Content-Type', 'application/zip');
+        res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="invoices.zip"; filename*=UTF-8''${encodeURIComponent(
+                result.file.filename
+            )}`
+        );
+        res.send(result.file.buffer);
+    })
+);
+
+/**
  * GET /unboundList
  * 查询未绑定支出费用单的实开进项发票列表:只查正常状态、进项方向(invoice_direction=1)
  * 且发票性质为实开(invoice_nature=1)的发票,排除已被正常状态费用单关联的发票

@@ -39,6 +39,20 @@ export const invoiceApi = {
     });
   },
 
+  /**
+   * 按列表查询条件导出发票原始文件 ZIP(不分页)
+   * 文件命名:序号_销售方名称(前10字符)_价税合计.扩展名,顺序与 Excel 导出排序一致
+   * 以二进制流返回(responseType blob);服务端出错时返回 JSON,调用方需按 blob.type 区分
+   */
+  exportFiles(query: InvoiceExportQuery) {
+    return request.get<Blob>('/saleshub/invoice/exportFiles', {
+      params: query,
+      responseType: 'blob',
+      // 需逐个下载原始文件再打包,耗时比 Excel 导出长,放宽到 2 分钟
+      timeout: 120000,
+    });
+  },
+
   /** 查询发票详情(含明细条目 items 与原文件预览地址 file_url) */
   detail(invoice_id: string) {
     return http.get<InvoiceDetail>('/saleshub/invoice/detail', { params: { invoice_id } });

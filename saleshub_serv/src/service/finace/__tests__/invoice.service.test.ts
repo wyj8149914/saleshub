@@ -21,6 +21,12 @@ jest.mock('../../log', () => ({
     recordOperation: (...args: unknown[]) => mockRecordOperation(...args),
 }));
 
+// p-limit 为 ESM 包,jest(CJS)无法直接解析;原始文件并发下载不在本套覆盖范围,桩化即可
+jest.mock('p-limit', () => ({
+    __esModule: true,
+    default: () => (fn: () => unknown) => fn(),
+}));
+
 /** NOT EXISTS 子查询用的子 QueryBuilder mock:subQuery().select()...getQuery() 链式 */
 function makeSubQueryBuilder() {
     const sub: Record<string, jest.Mock> = {

@@ -42,6 +42,10 @@
           <template #icon><DownloadOutlined /></template>
           导出Excel
         </a-button>
+        <a-button type="primary" :loading="filesExporting" @click="handleExportFiles">
+          <template #icon><FileZipOutlined /></template>
+          导出文件
+        </a-button>
       </a-space>
     </div>
 
@@ -125,7 +129,7 @@
  */
 import { onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
-import { DownloadOutlined, FileAddOutlined, FolderAddOutlined } from '@ant-design/icons-vue';
+import { DownloadOutlined, FileAddOutlined, FileZipOutlined, FolderAddOutlined } from '@ant-design/icons-vue';
 import { invoiceApi } from '@/api/invoice';
 import { downloadBlob, parseDispositionFilename } from '@/utils/download';
 import { InvoiceDirection } from '@/types/invoice';
@@ -231,6 +235,34 @@ const handleExport = async () => {
     // 网络等错误已由全局拦截器提示
   } finally {
     exporting.value = false;
+  }
+};
+
+// ============ 原始文件导出 ============
+/** 原始文件导出进行中状态,防止重复触发 */
+const filesExporting = ref(false);
+
+/** 按当前筛选条件导出全部销项发票原始文件 ZIP(命名:序号_销售方名称_金额,顺序与Excel导出一致) */
+const handleExportFiles = async () => {
+  if (filesExporting.value) return;
+  filesExporting.value = true;
+  try {
+    const res = await invoiceApi.exportFiles(buildFilterQuery());
+    // 服务端出错时返回 JSON(而非 zip 流),解析错误信息提示
+    if (res.data.type === 'application/json') {
+      const text = await res.data.text();
+      message.error((JSON.parse(text) as { msg?: string }).msg || '导出失败');
+      return;
+    }
+    const filename = parseDispositionFilename(
+      res.headers['content-disposition'] as string | undefined,
+      '发票原始文件导出.zip',
+    );
+    downloadBlob(res.data, filename);
+  } catch {
+    // 网络等错误已由全局拦截器提示
+  } finally {
+    filesExporting.value = false;
   }
 };
 
