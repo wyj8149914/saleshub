@@ -125,6 +125,9 @@ export interface InvoiceListQuery {
   tag?: string;
 }
 
+/** 发票列表导出查询参数(筛选条件与 InvoiceListQuery 一致,导出全部匹配结果,不分页) */
+export type InvoiceExportQuery = Omit<InvoiceListQuery, 'pageIndex' | 'pageSize'>;
+
 /** 发票列表项(轻量票面字段,不含明细) */
 export interface Invoice {
   /** 发票主键 UUID(无连字符,32 位) */

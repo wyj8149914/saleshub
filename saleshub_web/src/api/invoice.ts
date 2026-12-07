@@ -1,7 +1,8 @@
-import { http } from '@/utils/request';
+import { http, request } from '@/utils/request';
 import type {
   Invoice,
   InvoiceListQuery,
+  InvoiceExportQuery,
   InvoiceDetail,
   InvoiceUploadResult,
   InvoiceUploadBatchResult,
@@ -24,6 +25,18 @@ export const invoiceApi = {
   /** 分页查询发票列表(仅轻量票面字段) */
   list(query: InvoiceListQuery) {
     return http.get<PaginatedData<Invoice>>('/saleshub/invoice/list', { params: query });
+  },
+
+  /**
+   * 按列表查询条件导出发票 Excel(不分页,含明细条目:每条明细一行,票面字段纵向合并)
+   * 以二进制流返回(responseType blob);服务端出错时返回 JSON,调用方需按 blob.type 区分
+   */
+  exportExcel(query: InvoiceExportQuery) {
+    return request.get<Blob>('/saleshub/invoice/export', {
+      params: query,
+      responseType: 'blob',
+      timeout: 60000,
+    });
   },
 
   /** 查询发票详情(含明细条目 items 与原文件预览地址 file_url) */

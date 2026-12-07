@@ -195,6 +195,83 @@ export class ListInvoiceDto extends PageDto {
 }
 
 /**
+ * 发票列表导出DTO(GET /invoice/export,Query 参数)
+ *
+ * 筛选条件与列表查询(ListInvoiceDto)完全一致,按条件导出全部匹配发票,不分页
+ */
+export class ExportInvoiceDto {
+    /** 进销项方向:1-进项发票,2-销项发票(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([INVOICE_DIRECTION_INPUT, INVOICE_DIRECTION_OUTPUT], {
+        message: '进销项方向只能为1-进项或2-销项',
+    })
+    @IsOptional()
+    invoice_direction: number;
+
+    /** 价税合计金额,精确匹配(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsNumber({ maxDecimalPlaces: 2 }, { message: '金额最多两位小数' })
+    @Min(0, { message: '金额不能为负数' })
+    @IsOptional()
+    total_amount: number;
+
+    /** 发票性质:1-实开,2-进项抵扣(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2], { message: '发票性质只能为1-实开或2-进项抵扣' })
+    @IsOptional()
+    invoice_nature: number;
+
+    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2, 3, 4, 5], {
+        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费',
+    })
+    @IsOptional()
+    invoice_purpose: number;
+
+    /** 开票日期起(含),格式 YYYY-MM-DD(可选) */
+    @IsString()
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '开票日期起格式必须为YYYY-MM-DD' })
+    @IsOptional()
+    start_date: string;
+
+    /** 开票日期止(含),格式 YYYY-MM-DD(可选) */
+    @IsString()
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '开票日期止格式必须为YYYY-MM-DD' })
+    @IsOptional()
+    end_date: string;
+
+    /** 关键字,对发票号码/销售方名称/购买方名称模糊匹配(可选) */
+    @IsString()
+    @MaxLength(100, { message: '关键字长度不能超过100' })
+    @IsOptional()
+    keyword: string;
+
+    /** 标签,对标签模糊匹配(可选) */
+    @IsString()
+    @MaxLength(50, { message: '标签长度不能超过50' })
+    @IsOptional()
+    tag: string;
+
+    /** 是否报税:1-未报税,2-已报税(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2], { message: '报税状态只能为1-未报税或2-已报税' })
+    @IsOptional()
+    is_tax_filed: number;
+
+    /** 是否报销:1-未报销,2-已报销(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2], { message: '报销状态只能为1-未报销或2-已报销' })
+    @IsOptional()
+    is_reimbursed: number;
+}
+
+/**
  * 发票批量报税请求DTO(POST /invoice/taxFile)
  *
  * 列表多选发票后批量设置报税状态;取消报税时同时清空报税时间与操作人

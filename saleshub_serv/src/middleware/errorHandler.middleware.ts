@@ -70,6 +70,10 @@ export function errorHandlerMiddleware(
  * 404处理中间件
  */
 export function notFoundMiddleware(req: Request, res: Response): void {
+    // 响应已写出(二进制文件下载等场景),不再补写404
+    if (res.headersSent) {
+        return;
+    }
     res.status(404).json({
         result: 404,
         msg: `路径 ${req.originalUrl} 不存在`,

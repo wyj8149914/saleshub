@@ -22,6 +22,10 @@ export async function responseEncrypt(
     res: Response,
     next: NextFunction
 ): Promise<void> {
+    // 二进制文件响应(如Excel导出)已在路由内直接写出,跳过统一JSON出口
+    if (res.headersSent) {
+        return next();
+    }
     const result = res.locals.datas;
     if (result === undefined || result === null) {
         return next();

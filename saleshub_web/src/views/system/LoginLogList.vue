@@ -88,10 +88,10 @@ import type { LoginLog, LoginLogListQuery } from '@/types/log';
 const columns = [
   { title: '用户名', dataIndex: 'username', key: 'username', width: 140, fixed: 'left' as const },
   { title: '登录结果', key: 'result', width: 100 },
-  { title: '失败原因', dataIndex: 'fail_msg', key: 'fail_msg', ellipsis: true },
   { title: '登录IP', dataIndex: 'ip', key: 'ip', width: 140 },
   { title: '登录时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
   { title: '客户端(User-Agent)', dataIndex: 'user_agent', key: 'user_agent', width: 320, ellipsis: true },
+  { title: '失败原因', dataIndex: 'fail_msg', key: 'fail_msg', ellipsis: true },
 ];
 
 // ============ 列表状态 ============
