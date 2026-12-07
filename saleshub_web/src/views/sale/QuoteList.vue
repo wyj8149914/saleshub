@@ -58,7 +58,8 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <a-space :size="0">
+            <!-- 操作按钮两行网格布局,按列对齐 -->
+            <div class="action-grid">
               <a-button type="link" size="small" @click="openDetail(record as QuoteListItem)">详情</a-button>
               <!-- PDF 预览:服务端按模板实时渲染 -->
               <a-button
@@ -78,7 +79,7 @@
                 size="small"
                 @click="openSuccess(record as QuoteListItem)"
               >
-                成交
+                生成销售单
               </a-button>
               <!-- 状态改回:未成交可恢复已报价,已报价/成交可标记未成交 -->
               <a-button
@@ -106,7 +107,7 @@
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
-            </a-space>
+            </div>
           </template>
         </template>
       </a-table>
@@ -151,7 +152,7 @@ const columns = [
   { title: '总金额', key: 'total_amount', width: 120, align: 'right' as const },
   { title: '状态', key: 'biz_status', width: 90 },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
-  { title: '操作', key: 'action', width: 330, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 240, fixed: 'right' as const },
 ];
 
 const authStore = useAuthStore();
@@ -352,6 +353,14 @@ onMounted(() => {
 .amount-text {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* 操作列:按钮两行网格布局,三列等宽对齐 */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  justify-items: center;
+  row-gap: 2px;
 }
 
 .table-card {

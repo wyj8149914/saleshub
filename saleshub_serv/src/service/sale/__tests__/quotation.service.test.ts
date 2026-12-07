@@ -390,7 +390,10 @@ describe('QuotationService.updateBizStatus', () => {
     const baseQuote = {
         quote_id: 'q1',
         quote_no: 'BJ20261204001',
+        customer_id: 'cust1',
         customer_name: '广东明阳',
+        customer_address: '中山市火炬开发区火炬大道13号之二(1层)',
+        contact_name: '吴博',
         contact_phone: '0760-28112299',
         total_amount: '14000.00',
         delivery_note: '货期7天内',
@@ -464,8 +467,11 @@ describe('QuotationService.updateBizStatus', () => {
         )![1];
         expect(orderArg).toMatchObject({
             order_title: '明阳底电池采购',
+            customer_id: baseQuote.customer_id,
             customer_name: baseQuote.customer_name,
-            customer_phone: baseQuote.contact_phone,
+            contact_name: baseQuote.contact_name,
+            contact_phone: baseQuote.contact_phone,
+            contact_address: baseQuote.customer_address,
             amount: '14000.00',
             received_amount: '0.00',
             delivery_date: null,

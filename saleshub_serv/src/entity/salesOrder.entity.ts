@@ -4,6 +4,7 @@ import { Entity, Column, PrimaryColumn } from 'typeorm';
  * 销售订单实体
  *
  * 仅记整单信息(客户/联系方式/金额/预交货日期),不拆产品明细行
+ * - 客户信息与报价单一致:档案ID + 快照冗余(名称/联系人/联系方式/联系地址),档案变更不影响历史订单
  * - 交货状态:1-待交货,2-已交货,3-已完成,4-已取消(取消即终态,不另设软删除字段)
  * - 收款状态:由已收金额推导(0-未收,部分-部分收款,足额-已收款)
  */
@@ -14,7 +15,11 @@ export class SalesOrder {
 
     // ============ 单据信息 ============
 
-    @Column({ type: 'varchar', length: 50, comment: '订单编号,格式XS+8位日期+3位当日递增(如XS20261204001)' })
+    @Column({
+        type: 'varchar',
+        length: 50,
+        comment: '订单编号,格式XS+8位日期+3位当日递增(如XS20261204001)',
+    })
     order_no: string;
 
     @Column({ type: 'varchar', length: 100, comment: '订单名称' })
@@ -23,16 +28,32 @@ export class SalesOrder {
     @Column({ type: 'varchar', length: 32, comment: '创建人用户ID' })
     user_id: string;
 
-    // ============ 客户信息 ============
+    // ============ 客户信息(快照冗余,与报价单一致) ============
 
-    @Column({ type: 'varchar', length: 100, comment: '客户名称' })
+    @Column({
+        type: 'varchar',
+        length: 32,
+        nullable: true,
+        comment: '客户档案ID(customer.customer_id,存量订单可能为空)',
+    })
+    customer_id: string | null;
+
+    @Column({ type: 'varchar', length: 100, comment: '客户名称(快照)' })
     customer_name: string;
 
-    @Column({ type: 'varchar', length: 20, comment: '客户联系方式' })
-    customer_phone: string;
+    @Column({
+        type: 'varchar',
+        length: 50,
+        nullable: true,
+        comment: '联系人(快照,存量订单可能为空)',
+    })
+    contact_name: string | null;
 
-    @Column({ type: 'varchar', length: 255, nullable: true, comment: '收货地址(选填)' })
-    address: string | null;
+    @Column({ type: 'varchar', length: 20, comment: '联系方式(快照)' })
+    contact_phone: string;
+
+    @Column({ type: 'varchar', length: 255, nullable: true, comment: '联系地址(快照,选填)' })
+    contact_address: string | null;
 
     // ============ 金额与状态 ============
 

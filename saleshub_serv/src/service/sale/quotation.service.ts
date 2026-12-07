@@ -489,8 +489,8 @@ export class QuotationService {
      * 报价单业务状态变更(POST /quote/updateStatus)
      * - 状态可在 已报价/成交/未成交 间自由切换,传入相同状态幂等成功
      * - 标记成交(2)时自动生成销售订单(编号复用订单编号生成逻辑):
-     *   客户字段取报价单快照,金额=报价总金额,创建人=操作人,
-     *   地址/交货日期留空待订单侧维护,备注带入报价说明与来源单号
+     *   客户字段取报价单快照(档案ID/名称/联系人/联系方式/联系地址),金额=报价总金额,
+     *   创建人=操作人,交货日期留空待订单侧维护,备注带入报价说明与来源单号
      * - 幂等保证:同一报价单只生成一张订单;状态改回后订单保留不删,
      *   再次成交直接关联既有订单并提示;成交状态但订单缺失时自动补建
      *
@@ -681,9 +681,11 @@ export class QuotationService {
                 order_no: orderNo,
                 order_title: orderTitle,
                 user_id: dto.user_id,
+                customer_id: quote.customer_id,
                 customer_name: quote.customer_name,
-                customer_phone: quote.contact_phone,
-                address: null,
+                contact_name: quote.contact_name,
+                contact_phone: quote.contact_phone,
+                contact_address: quote.customer_address,
                 amount: quote.total_amount,
                 received_amount: '0.00',
                 pay_status: PAY_STATUS_UNPAID,

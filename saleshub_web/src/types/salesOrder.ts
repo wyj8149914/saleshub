@@ -65,12 +65,16 @@ export interface SalesOrder {
   order_title: string;
   /** 创建人用户 ID */
   user_id: string;
-  /** 客户名称 */
+  /** 客户档案 ID,存量订单可能为 null */
+  customer_id: string | null;
+  /** 客户名称(快照) */
   customer_name: string;
-  /** 客户联系方式 */
-  customer_phone: string;
-  /** 收货地址,可能为 null */
-  address: string | null;
+  /** 联系人(快照),存量订单可能为 null */
+  contact_name: string | null;
+  /** 联系方式(快照) */
+  contact_phone: string;
+  /** 联系地址(快照,选填) */
+  contact_address: string | null;
   /** 订单金额,数字字符串(如 12800.00) */
   amount: string;
   /** 已收金额,数字字符串(如 5000.00) */
@@ -117,12 +121,8 @@ export interface SalesOrderCreatePayload {
   user_id: string;
   /** 订单名称,最长 100 字符 */
   order_title: string;
-  /** 客户名称,最长 100 字符 */
-  customer_name: string;
-  /** 客户联系方式,最长 20 字符 */
-  customer_phone: string;
-  /** 收货地址(可选,最长 255 字符) */
-  address?: string;
+  /** 客户档案 ID,客户信息(名称/联系人/联系方式/联系地址)由服务端从档案带出快照 */
+  customer_id: string;
   /** 订单金额,最多两位小数 */
   amount: number;
   /** 预交货日期,YYYY-MM-DD */
@@ -137,9 +137,8 @@ export interface SalesOrderCreatePayload {
 export interface SalesOrderUpdatePayload {
   order_id: string;
   order_title?: string;
-  customer_name?: string;
-  customer_phone?: string;
-  address?: string;
+  /** 客户档案 ID(可选,传入时服务端重新带出客户快照) */
+  customer_id?: string;
   /** 修改后服务端按已收金额重新推导收款状态 */
   amount?: number;
   delivery_date?: string;

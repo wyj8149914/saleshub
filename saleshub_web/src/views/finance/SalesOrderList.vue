@@ -93,9 +93,10 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <a-space :size="0">
+            <!-- 操作按钮两行网格布局,按列对齐 -->
+            <div class="action-grid">
               <a-button type="link" size="small" @click="openDetail(record as SalesOrder)">详情</a-button>
-              <a-button type="link" size="small" @click="openForm(record as SalesOrder)">修改</a-button>
+              <a-button type="link" size="small" @click="openForm(record as SalesOrder)">编辑</a-button>
               <!-- 关联销项发票:已取消订单不可关联 -->
               <a-button
                 v-if="record.order_status !== OrderStatus.CANCELLED"
@@ -132,7 +133,7 @@
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
-            </a-space>
+            </div>
           </template>
         </template>
       </a-table>
@@ -192,7 +193,8 @@ const columns = [
   { title: '订单编号', dataIndex: 'order_no', key: 'order_no', width: 110, fixed: 'left' as const },
   { title: '订单名称', dataIndex: 'order_title', key: 'order_title', width: 150, ellipsis: true },
   { title: '客户名称', dataIndex: 'customer_name', key: 'customer_name', width: 160, ellipsis: true },
-  { title: '联系方式', dataIndex: 'customer_phone', key: 'customer_phone', width: 130 },
+  { title: '联系人', dataIndex: 'contact_name', key: 'contact_name', width: 100, ellipsis: true },
+  { title: '联系方式', dataIndex: 'contact_phone', key: 'contact_phone', width: 130 },
   { title: '订单金额', dataIndex: 'amount', key: 'amount', width: 120, align: 'right' as const },
   { title: '已收金额', dataIndex: 'received_amount', key: 'received_amount', width: 120, align: 'right' as const },
   { title: '收款状态', key: 'pay_status', width: 110 },
@@ -200,7 +202,7 @@ const columns = [
   { title: '预交货日期', key: 'delivery_date', width: 110 },
   { title: '关联发票', dataIndex: 'invoice_number', key: 'invoice_number', width: 180, ellipsis: true },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
-  { title: '操作', key: 'action', width: 320, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 240, fixed: 'right' as const },
 ];
 
 // ============ 列表状态 ============
@@ -389,6 +391,14 @@ onMounted(() => {
 .amount-text {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* 操作列:按钮两行网格布局,三列等宽对齐 */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  justify-items: center;
+  row-gap: 2px;
 }
 
 .table-card {

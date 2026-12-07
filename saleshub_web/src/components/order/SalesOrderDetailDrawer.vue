@@ -13,9 +13,10 @@
           <a-descriptions-item label="订单名称" :span="1">{{ detail.order_title }}</a-descriptions-item>
 
           <a-descriptions-item label="客户名称">{{ detail.customer_name }}</a-descriptions-item>
-          <a-descriptions-item label="客户联系方式">{{ detail.customer_phone }}</a-descriptions-item>
+          <a-descriptions-item label="联系人">{{ detail.contact_name || '-' }}</a-descriptions-item>
 
-          <a-descriptions-item label="收货地址" :span="2">{{ detail.address || '-' }}</a-descriptions-item>
+          <a-descriptions-item label="联系方式">{{ detail.contact_phone }}</a-descriptions-item>
+          <a-descriptions-item label="联系地址">{{ detail.contact_address || '-' }}</a-descriptions-item>
 
           <a-descriptions-item label="订单金额">
             <span class="amount-text">¥{{ detail.amount }}</span>

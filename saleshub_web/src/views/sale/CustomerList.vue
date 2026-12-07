@@ -59,7 +59,7 @@
 
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
-              <a-button type="link" size="small" @click="openForm(record as Customer)">修改</a-button>
+              <a-button type="link" size="small" @click="openForm(record as Customer)">编辑</a-button>
               <!-- 停用/启用:无物理删除,停用后不出现在新建报价单的客户下拉中 -->
               <a-popconfirm
                 v-if="record.status === CustomerStatus.NORMAL"

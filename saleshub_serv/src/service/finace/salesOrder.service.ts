@@ -2,6 +2,7 @@ import dayjs from 'dayjs';
 import { EntityManager } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
+import { Customer } from '../../entity/customer.entity';
 import { Invoice } from '../../entity/invoice.entity';
 import { SalesOrder } from '../../entity/salesOrder.entity';
 import { MinioFile } from '../../entity/file.entity';
@@ -54,9 +55,14 @@ interface OrderListItem {
     order_no: string;
     order_title: string | null;
     user_id: string;
+    /** 客户档案ID(存量订单可能为null) */
+    customer_id: string | null;
     customer_name: string;
-    customer_phone: string;
-    address: string | null;
+    /** 联系人(存量订单可能为null) */
+    contact_name: string | null;
+    contact_phone: string;
+    /** 联系地址(选填) */
+    contact_address: string | null;
     amount: string;
     received_amount: string;
     pay_status: number;
@@ -99,17 +105,38 @@ interface OrderDetailResult {
 export class SalesOrderService {
     private orderRepository = AppDataSource.getRepository(SalesOrder);
     private invoiceRepository = AppDataSource.getRepository(Invoice);
+    private customerRepository = AppDataSource.getRepository(Customer);
     private logger = getLogger('SALES_ORDER_SERV');
+
+    /**
+     * 校验客户档案存在且正常,返回快照所需字段
+     *
+     * @param customerId 客户档案ID
+     * @returns 客户档案记录,不存在或已停用返回 null
+     */
+    private async findNormalCustomer(customerId: string): Promise<Customer | null> {
+        return this.customerRepository.findOne({
+            where: { customer_id: customerId, status: STATUS_NORMAL },
+        });
+    }
 
     /**
      * 新建销售订单(POST /order/create)
      * - 订单编号 XS+8位日期+3位当日递增 在事务内生成
+     * - 客户信息与报价单一致:按客户档案ID校验档案并带出快照
+     *   (客户名称/联系人/联系方式/联系地址),档案后续变更不影响本单
      * - 初始状态:pay_status=1-未收款,received_amount=0,order_status=1-待交货
      *
      * @param dto 新建参数
      */
     async create(dto: CreateOrderDto): Promise<OrderCreateResult> {
         try {
+            // 1. 校验客户档案存在且正常
+            const customer = await this.findNormalCustomer(dto.customer_id);
+            if (!customer) {
+                return { result: 1, msg: '客户档案不存在或已停用' };
+            }
+
             const saved = await AppDataSource.transaction(async (manager) => {
                 const orderNo = await generateOrderNo(manager);
                 const now = new Date();
@@ -118,9 +145,11 @@ export class SalesOrderService {
                     order_no: orderNo,
                     order_title: dto.order_title,
                     user_id: dto.user_id,
-                    customer_name: dto.customer_name,
-                    customer_phone: dto.customer_phone,
-                    address: dto.address ?? null,
+                    customer_id: customer.customer_id,
+                    customer_name: customer.customer_name,
+                    contact_name: customer.contact_name,
+                    contact_phone: customer.contact_phone,
+                    contact_address: customer.address,
                     amount: dto.amount.toFixed(2),
                     received_amount: '0.00',
                     pay_status: PAY_STATUS_UNPAID,
@@ -151,7 +180,7 @@ export class SalesOrderService {
                 newValue: JSON.stringify({
                     order_no: saved.order_no,
                     order_title: dto.order_title,
-                    customer_name: dto.customer_name,
+                    customer_name: customer.customer_name,
                     amount: dto.amount,
                     delivery_date: dto.delivery_date,
                 }),
@@ -182,6 +211,8 @@ export class SalesOrderService {
      * 修改销售订单(POST /order/update)
      * - 仅正常状态(status=1)订单可修改;订单编号与创建人不可改
      * - 仅可修改基本信息,全部字段可选,仅更新传入字段
+     * - 客户信息与报价单一致:传入 customer_id 时校验档案并重新带出快照
+     *   (客户名称/联系人/联系方式/联系地址),不传则保持原有客户信息
      * - 修改订单金额时,按已收金额与新金额重新推导收款状态落库
      *
      * @param dto 修改参数(order_id 必填,其余可选)
@@ -196,7 +227,16 @@ export class SalesOrderService {
                 return { result: 1, msg: '销售订单不存在或已停用' };
             }
 
-            // 2. 更新基本信息;金额变更时重算收款状态(以分为单位比较,避免浮点误差)
+            // 2. 传入客户档案ID时校验档案并重新带出快照
+            let customerSnapshot: Customer | null = null;
+            if (dto.customer_id !== undefined) {
+                customerSnapshot = await this.findNormalCustomer(dto.customer_id);
+                if (!customerSnapshot) {
+                    return { result: 1, msg: '客户档案不存在或已停用' };
+                }
+            }
+
+            // 3. 更新基本信息;金额变更时重算收款状态(以分为单位比较,避免浮点误差)
             const newAmount = dto.amount !== undefined ? dto.amount.toFixed(2) : order.amount;
             const payStatus = this.derivePayStatus(order.received_amount, newAmount);
 
@@ -204,9 +244,11 @@ export class SalesOrderService {
                 { order_id: dto.order_id },
                 {
                     order_title: dto.order_title ?? order.order_title,
-                    customer_name: dto.customer_name ?? order.customer_name,
-                    customer_phone: dto.customer_phone ?? order.customer_phone,
-                    address: dto.address ?? order.address,
+                    customer_id: customerSnapshot?.customer_id ?? order.customer_id,
+                    customer_name: customerSnapshot?.customer_name ?? order.customer_name,
+                    contact_name: customerSnapshot?.contact_name ?? order.contact_name,
+                    contact_phone: customerSnapshot?.contact_phone ?? order.contact_phone,
+                    contact_address: customerSnapshot?.address ?? order.contact_address,
                     amount: newAmount,
                     pay_status: payStatus,
                     delivery_date: dto.delivery_date
@@ -229,14 +271,14 @@ export class SalesOrderService {
                 oldValue: JSON.stringify({
                     order_title: order.order_title,
                     customer_name: order.customer_name,
-                    customer_phone: order.customer_phone,
+                    contact_phone: order.contact_phone,
                     amount: order.amount,
                     delivery_date: order.delivery_date,
                 }),
                 newValue: JSON.stringify({
                     order_title: dto.order_title ?? order.order_title,
-                    customer_name: dto.customer_name ?? order.customer_name,
-                    customer_phone: dto.customer_phone ?? order.customer_phone,
+                    customer_name: customerSnapshot?.customer_name ?? order.customer_name,
+                    contact_phone: customerSnapshot?.contact_phone ?? order.contact_phone,
                     amount: newAmount,
                     delivery_date: dto.delivery_date ?? order.delivery_date,
                 }),
@@ -275,9 +317,11 @@ export class SalesOrderService {
                     'order.order_id AS order_id',
                     'order.order_no AS order_no',
                     'order.order_title AS order_title',
+                    'order.customer_id AS customer_id',
                     'order.customer_name AS customer_name',
-                    'order.customer_phone AS customer_phone',
-                    'order.address AS address',
+                    'order.contact_name AS contact_name',
+                    'order.contact_phone AS contact_phone',
+                    'order.contact_address AS contact_address',
                     'order.amount AS amount',
                     'order.received_amount AS received_amount',
                     'order.pay_status AS pay_status',
@@ -354,9 +398,11 @@ export class SalesOrderService {
                     'order.order_no AS order_no',
                     'order.order_title AS order_title',
                     'order.user_id AS user_id',
+                    'order.customer_id AS customer_id',
                     'order.customer_name AS customer_name',
-                    'order.customer_phone AS customer_phone',
-                    'order.address AS address',
+                    'order.contact_name AS contact_name',
+                    'order.contact_phone AS contact_phone',
+                    'order.contact_address AS contact_address',
                     'order.amount AS amount',
                     'order.received_amount AS received_amount',
                     'order.pay_status AS pay_status',
