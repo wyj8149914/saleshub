@@ -5,12 +5,14 @@ import { QueryFailedError } from 'typeorm';
 import { AppDataSource } from '../../config/database.config';
 import { appConfig } from '../../config/env.config';
 import { Invoice } from '../../entity/invoice.entity';
-import { InvoiceOcrDto, InvoiceUploadDto, INVOICE_DIRECTION_INPUT } from '../../dto/invoice.dto';
+import { InvoiceOcrDto, InvoiceUploadDto } from '../../dto/invoice.dto';
 import { getLogger } from '../../utils/logger.util';
 import { fileService } from '../file.service';
 import { mapInvoiceItem } from './invoice.mapper';
 import { recordOperation } from '../log';
 import { OrcResponse } from '../../interface/orc.interface';
+import { CommonStatus } from '../../interfaces/common.enum';
+import { InvoiceDirection } from '../../interfaces/invoice.enum';
 
 /** 批量识别并发数:同时调用 OCR 的文件上限,避免压垮 OCR 服务 */
 const UPLOAD_CONCURRENCY = 3;
@@ -154,10 +156,10 @@ export class InvoiceOcrService {
                     invoice.tag = dto.tag;
                 }
                 // 进销项方向:未传默认进项(兼容识别重试等历史调用)
-                const direction = dto.invoice_direction ?? INVOICE_DIRECTION_INPUT;
+                const direction = dto.invoice_direction ?? InvoiceDirection.Input;
                 invoice.invoice_direction = direction;
                 // 业务属性:进项发票按上传方指定入库;销项发票不收集性质/用途,即使误传也强制留空
-                if (direction === INVOICE_DIRECTION_INPUT) {
+                if (direction === InvoiceDirection.Input) {
                     invoice.invoice_nature = dto.invoice_nature ?? null;
                     invoice.invoice_purpose = dto.invoice_purpose ?? null;
                 } else {
@@ -168,7 +170,7 @@ export class InvoiceOcrService {
                 invoice.is_tax_filed = 1;
                 invoice.ocr_request_id = ocrResponse.datas.RequestId;
                 invoice.ocr_code = item.Code;
-                invoice.status = 1;
+                invoice.status = CommonStatus.Normal;
                 invoice.create_time = now;
                 invoice.update_time = now;
 
@@ -216,11 +218,8 @@ export class InvoiceOcrService {
         dto: InvoiceUploadDto
     ): Promise<UploadOcrResult> {
         // 0. 进项发票须提供发票性质与用途(销项发票不收集,跳过校验)
-        const direction = dto.invoice_direction ?? INVOICE_DIRECTION_INPUT;
-        if (
-            direction === INVOICE_DIRECTION_INPUT &&
-            (!dto.invoice_nature || !dto.invoice_purpose)
-        ) {
+        const direction = dto.invoice_direction ?? InvoiceDirection.Input;
+        if (direction === InvoiceDirection.Input && (!dto.invoice_nature || !dto.invoice_purpose)) {
             return { result: 1, msg: '进项发票须选择发票性质与发票用途' };
         }
 
@@ -367,7 +366,7 @@ export class InvoiceOcrService {
 
         // 查重:同一发票号码只保留一条记录
         const existing = await this.invoiceRepository.findOne({
-            where: { invoice_number: invoice.invoice_number, status: 1 },
+            where: { invoice_number: invoice.invoice_number, status: CommonStatus.Normal },
         });
         if (existing) {
             this.logger.info('发票已存在,跳过入库:', { invoice_number: invoice.invoice_number });

@@ -11,6 +11,7 @@ import {
     Min,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { ORDER_STATUS_VALUES, PAY_STATUS_VALUES } from '../interfaces/salesOrder.enum';
 
 /** 销售订单金额上限(NUMERIC(12,2) 最大 9999999999.99) */
 export const ORDER_MAX_AMOUNT = 9999999999.99;
@@ -125,14 +126,14 @@ export class ListOrderDto extends PageDto {
     /** 订单状态:1-待交货,2-已交货,3-已完成,4-已取消(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4], { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
+    @IsIn(ORDER_STATUS_VALUES, { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
     @IsOptional()
     order_status: number;
 
     /** 收款状态:1-未收款,2-部分收款,3-已收款(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3], { message: '收款状态只能为1-未收款,2-部分收款,3-已收款' })
+    @IsIn(PAY_STATUS_VALUES, { message: '收款状态只能为1-未收款,2-部分收款,3-已收款' })
     @IsOptional()
     pay_status: number;
 
@@ -198,7 +199,7 @@ export class UpdateOrderStatusDto {
     /** 目标订单状态:1-待交货,2-已交货,3-已完成,4-已取消 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4], { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
+    @IsIn(ORDER_STATUS_VALUES, { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
     order_status: number;
 }
 

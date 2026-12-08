@@ -39,43 +39,9 @@ import { BusinessError } from '../../utils/error.util';
 import { checkAdmin } from '../common';
 import { recordOperation } from '../log';
 import { stockService } from '../inventory';
-
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态(软删除) */
-const STATUS_DISABLED = 2;
-
-/** 生产订单状态:1-待生产 */
-const PROD_PENDING = 1;
-/** 生产订单状态:2-生产中 */
-const PROD_IN_PRODUCTION = 2;
-/** 生产订单状态:3-检验中 */
-const PROD_INSPECTING = 3;
-/** 生产订单状态:4-包装中 */
-const PROD_PACKAGING = 4;
-/** 生产订单状态:5-待发货 */
-const PROD_AWAIT_SHIP = 5;
-/** 生产订单状态:6-已发货 */
-const PROD_SHIPPED = 6;
-/** 生产订单状态:9-已取消 */
-const PROD_CANCELLED = 9;
-
-/** 步骤类型:2-备料BOM */
-const STEP_TYPE_BOM = 2;
-/** 步骤类型:3-制备 */
-const STEP_TYPE_MAKE = 3;
-
-/** 是否类标记:1-否/未完成/未判定 */
-const FLAG_NO = 1;
-/** 是否类标记:2-是/已完成/合格 */
-const FLAG_YES = 2;
-
-/** 销售订单状态:4-已取消(终态) */
-const ORDER_STATUS_CANCELLED = 4;
-/** 销售订单状态:1-待交货(可发货) */
-const ORDER_STATUS_PENDING_DELIVERY = 1;
-/** 销售订单状态:2-已交货(发货后回写) */
-const ORDER_STATUS_DELIVERED = 2;
+import { CommonStatus, YesNo } from '../../interfaces/common.enum';
+import { OrderStatus } from '../../interfaces/salesOrder.enum';
+import { ProductionStatus, StepType } from '../../interfaces/production.enum';
 
 /** 列表条目 */
 interface ProductionListItem {
@@ -157,12 +123,12 @@ export class ProductionOrderService {
 
             // 2. 校验销售订单存在且未取消
             const order = await this.salesOrderRepository.findOne({
-                where: { order_id: dto.sales_order_id, status: STATUS_NORMAL },
+                where: { order_id: dto.sales_order_id, status: CommonStatus.Normal },
             });
             if (!order) {
                 return { result: 1, msg: '销售订单不存在或已停用' };
             }
-            if (order.order_status === ORDER_STATUS_CANCELLED) {
+            if (order.order_status === OrderStatus.Cancelled) {
                 return { result: 1, msg: '已取消的销售订单不可创建生产订单' };
             }
 
@@ -172,7 +138,7 @@ export class ProductionOrderService {
                 return { result: 1, msg: '产品行存在重复产品' };
             }
             const products = await this.productRepository.find({
-                where: { product_id: In(productIds), status: STATUS_NORMAL },
+                where: { product_id: In(productIds), status: CommonStatus.Normal },
             });
             if (products.length !== productIds.length) {
                 return { result: 1, msg: '产品不存在或已停用' };
@@ -181,18 +147,18 @@ export class ProductionOrderService {
 
             // 4. 校验同一产品未出现在该订单其它未取消的生产订单中
             const activeProductions = await this.productionRepository.find({
-                where: { sales_order_id: dto.sales_order_id, status: STATUS_NORMAL },
+                where: { sales_order_id: dto.sales_order_id, status: CommonStatus.Normal },
                 select: ['production_id', 'production_no'],
             });
             const activeIds = activeProductions
-                .filter((p) => p.production_status !== PROD_CANCELLED)
+                .filter((p) => p.production_status !== ProductionStatus.Cancelled)
                 .map((p) => p.production_id);
             if (activeIds.length) {
                 const conflicts = await this.itemRepository
                     .createQueryBuilder('item')
                     .where('item.production_id IN (:...ids)', { ids: activeIds })
                     .andWhere('item.product_id IN (:...productIds)', { productIds })
-                    .andWhere('item.status = :status', { status: STATUS_NORMAL })
+                    .andWhere('item.status = :status', { status: CommonStatus.Normal })
                     .getMany();
                 if (conflicts.length) {
                     const names = [
@@ -232,10 +198,10 @@ export class ProductionOrderService {
                     sales_order_id: order.order_id,
                     sales_order_no: order.order_no,
                     template_id: stepTemplate.template_id,
-                    production_status: PROD_PENDING,
+                    production_status: ProductionStatus.Pending,
                     remark: dto.remark ?? null,
                     user_id: dto.user_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 });
@@ -249,7 +215,7 @@ export class ProductionOrderService {
                         product_id: item.product_id,
                         product_name: productMap.get(item.product_id)?.name ?? '',
                         quantity: item.quantity,
-                        status: STATUS_NORMAL,
+                        status: CommonStatus.Normal,
                         create_time: now,
                         update_time: now,
                     })
@@ -258,7 +224,7 @@ export class ProductionOrderService {
 
                 // 由步骤模板生成步骤实例(严格串行)
                 const templateItems = await manager.find(ProductionStepTemplateItem, {
-                    where: { template_id: stepTemplate.template_id, status: STATUS_NORMAL },
+                    where: { template_id: stepTemplate.template_id, status: CommonStatus.Normal },
                     order: { sort_order: 'ASC' },
                 });
                 const stepRows = templateItems.map((tplItem) =>
@@ -270,13 +236,13 @@ export class ProductionOrderService {
                         sort_order: tplItem.sort_order,
                         deadline: null,
                         owner_user_id: null,
-                        add_todo: FLAG_YES,
+                        add_todo: YesNo.Yes,
                         todo_id: null,
-                        is_completed: FLAG_NO,
+                        is_completed: YesNo.No,
                         completed_time: null,
                         make_type: null,
                         supplier_note: null,
-                        status: STATUS_NORMAL,
+                        status: CommonStatus.Normal,
                         create_time: now,
                         update_time: now,
                     })
@@ -287,7 +253,10 @@ export class ProductionOrderService {
 
                 // 由检验模板生成检验项实例(未判定)
                 const inspItems = await manager.find(InspectionTemplateItem, {
-                    where: { template_id: inspectionTemplate.template_id, status: STATUS_NORMAL },
+                    where: {
+                        template_id: inspectionTemplate.template_id,
+                        status: CommonStatus.Normal,
+                    },
                     order: { sort_order: 'ASC' },
                 });
                 const inspRows = inspItems.map((tplItem) =>
@@ -296,10 +265,10 @@ export class ProductionOrderService {
                         production_id: production.production_id,
                         item_name: tplItem.item_name,
                         criteria: tplItem.criteria,
-                        is_passed: FLAG_NO,
+                        is_passed: YesNo.No,
                         remark: null,
                         sort_order: tplItem.sort_order,
-                        status: STATUS_NORMAL,
+                        status: CommonStatus.Normal,
                         create_time: now,
                         update_time: now,
                     })
@@ -373,7 +342,7 @@ export class ProductionOrderService {
                     'po.user_id AS user_id',
                     "to_char(po.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('po.status = :status', { status: STATUS_NORMAL });
+                .where('po.status = :status', { status: CommonStatus.Normal });
 
             // 状态筛选:单值或逗号分隔列表
             if (dto.production_status) {
@@ -438,7 +407,7 @@ export class ProductionOrderService {
     async listByOrder(salesOrderId: string): Promise<ProductionListResult> {
         try {
             const rows = await this.productionRepository.find({
-                where: { sales_order_id: salesOrderId, status: STATUS_NORMAL },
+                where: { sales_order_id: salesOrderId, status: CommonStatus.Normal },
                 order: { create_time: 'DESC' },
             });
             const itemsMap = await this.loadProductSummary(rows.map((row) => row.production_id));
@@ -468,7 +437,7 @@ export class ProductionOrderService {
     async detail(dto: ProductionIdDto): Promise<ProductionDetailResult> {
         try {
             const production = await this.productionRepository.findOne({
-                where: { production_id: dto.production_id, status: STATUS_NORMAL },
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
             });
             if (!production) {
                 return { result: 1, msg: '生产订单不存在或已停用' };
@@ -477,23 +446,23 @@ export class ProductionOrderService {
             // 并行查询各子表数据
             const [items, steps, stepMaterials, inspections, packageMaterials] = await Promise.all([
                 this.itemRepository.find({
-                    where: { production_id: production.production_id, status: STATUS_NORMAL },
+                    where: { production_id: production.production_id, status: CommonStatus.Normal },
                     order: { create_time: 'ASC' },
                 }),
                 this.stepRepository.find({
-                    where: { production_id: production.production_id, status: STATUS_NORMAL },
+                    where: { production_id: production.production_id, status: CommonStatus.Normal },
                     order: { sort_order: 'ASC' },
                 }),
                 this.stepMaterialRepository.find({
-                    where: { production_id: production.production_id, status: STATUS_NORMAL },
+                    where: { production_id: production.production_id, status: CommonStatus.Normal },
                     order: { create_time: 'ASC' },
                 }),
                 this.inspectionRepository.find({
-                    where: { production_id: production.production_id, status: STATUS_NORMAL },
+                    where: { production_id: production.production_id, status: CommonStatus.Normal },
                     order: { sort_order: 'ASC' },
                 }),
                 this.packageMaterialRepository.find({
-                    where: { production_id: production.production_id, status: STATUS_NORMAL },
+                    where: { production_id: production.production_id, status: CommonStatus.Normal },
                     order: { create_time: 'ASC' },
                 }),
             ]);
@@ -593,21 +562,21 @@ export class ProductionOrderService {
             }
 
             const production = await this.productionRepository.findOne({
-                where: { production_id: dto.production_id, status: STATUS_NORMAL },
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
             });
             if (!production) {
                 return { result: 1, msg: '生产订单不存在或已停用' };
             }
             if (
-                production.production_status === PROD_SHIPPED ||
-                production.production_status === PROD_CANCELLED
+                production.production_status === ProductionStatus.Shipped ||
+                production.production_status === ProductionStatus.Cancelled
             ) {
                 return { result: 1, msg: '已发货/已取消的生产订单不可取消' };
             }
 
             await this.productionRepository.update(
                 { production_id: dto.production_id },
-                { production_status: PROD_CANCELLED, update_time: new Date() }
+                { production_status: ProductionStatus.Cancelled, update_time: new Date() }
             );
             this.logger.info('生产订单取消完成:', { production_id: dto.production_id });
 
@@ -620,7 +589,7 @@ export class ProductionOrderService {
                 targetId: production.production_id,
                 targetName: production.production_no,
                 oldValue: JSON.stringify({ production_status: production.production_status }),
-                newValue: JSON.stringify({ production_status: PROD_CANCELLED }),
+                newValue: JSON.stringify({ production_status: ProductionStatus.Cancelled }),
             });
             return { result: 0, msg: 'success' };
         } catch (error) {
@@ -651,7 +620,7 @@ export class ProductionOrderService {
             }
 
             const production = await this.productionRepository.findOne({
-                where: { production_id: dto.production_id, status: STATUS_NORMAL },
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
             });
             if (!production) {
                 return { result: 1, msg: '生产订单不存在或已停用' };
@@ -666,7 +635,7 @@ export class ProductionOrderService {
                 .select('MAX(step.sort_order)', 'maxSort')
                 .where('step.production_id = :pid AND step.status = :status', {
                     pid: production.production_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                 })
                 .getRawOne<{ maxSort: number }>();
             const now = new Date();
@@ -679,14 +648,14 @@ export class ProductionOrderService {
                     sort_order: Number(maxRow?.maxSort ?? -1) + 1,
                     deadline: dto.deadline ? new Date(`${dto.deadline}T00:00:00`) : null,
                     owner_user_id: dto.owner_user_id ?? null,
-                    add_todo: dto.add_todo ?? FLAG_YES,
+                    add_todo: dto.add_todo ?? YesNo.Yes,
                     todo_id: null,
-                    is_completed: FLAG_NO,
+                    is_completed: YesNo.No,
                     completed_time: null,
-                    make_type: dto.step_type === STEP_TYPE_MAKE ? (dto.make_type ?? null) : null,
+                    make_type: dto.step_type === StepType.Make ? (dto.make_type ?? null) : null,
                     supplier_note:
-                        dto.step_type === STEP_TYPE_MAKE ? (dto.supplier_note ?? null) : null,
-                    status: STATUS_NORMAL,
+                        dto.step_type === StepType.Make ? (dto.supplier_note ?? null) : null,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 })
@@ -733,13 +702,13 @@ export class ProductionOrderService {
     async updateStep(dto: UpdateStepDto): Promise<ProductionOpResult> {
         try {
             const step = await this.stepRepository.findOne({
-                where: { step_id: dto.step_id, status: STATUS_NORMAL },
+                where: { step_id: dto.step_id, status: CommonStatus.Normal },
             });
             if (!step) {
                 return { result: 1, msg: '步骤不存在或已停用' };
             }
             const production = await this.productionRepository.findOne({
-                where: { production_id: step.production_id, status: STATUS_NORMAL },
+                where: { production_id: step.production_id, status: CommonStatus.Normal },
             });
             if (!production) {
                 return { result: 1, msg: '生产订单不存在或已停用' };
@@ -754,7 +723,7 @@ export class ProductionOrderService {
             if (!this.isStepEditableStatus(production.production_status)) {
                 return { result: 1, msg: '当前阶段不可修改生产步骤' };
             }
-            if (step.is_completed === FLAG_YES) {
+            if (step.is_completed === YesNo.Yes) {
                 return { result: 1, msg: '已完成步骤不可修改' };
             }
 
@@ -765,7 +734,7 @@ export class ProductionOrderService {
             }
             step.owner_user_id = dto.owner_user_id ?? step.owner_user_id;
             step.add_todo = dto.add_todo ?? step.add_todo;
-            if (step.step_type === STEP_TYPE_MAKE) {
+            if (step.step_type === StepType.Make) {
                 step.make_type = dto.make_type ?? step.make_type;
                 step.supplier_note = dto.supplier_note ?? step.supplier_note;
             }
@@ -817,13 +786,13 @@ export class ProductionOrderService {
     async completeStep(dto: StepIdDto): Promise<ProductionOpResult> {
         try {
             const step = await this.stepRepository.findOne({
-                where: { step_id: dto.step_id, status: STATUS_NORMAL },
+                where: { step_id: dto.step_id, status: CommonStatus.Normal },
             });
             if (!step) {
                 return { result: 1, msg: '步骤不存在或已停用' };
             }
             const production = await this.productionRepository.findOne({
-                where: { production_id: step.production_id, status: STATUS_NORMAL },
+                where: { production_id: step.production_id, status: CommonStatus.Normal },
             });
             if (!production) {
                 return { result: 1, msg: '生产订单不存在或已停用' };
@@ -836,13 +805,13 @@ export class ProductionOrderService {
             }
 
             if (
-                production.production_status !== PROD_PENDING &&
-                production.production_status !== PROD_IN_PRODUCTION
+                production.production_status !== ProductionStatus.Pending &&
+                production.production_status !== ProductionStatus.InProduction
             ) {
                 return { result: 1, msg: '当前阶段不可完成生产步骤' };
             }
             // 幂等:已完成直接成功
-            if (step.is_completed === FLAG_YES) {
+            if (step.is_completed === YesNo.Yes) {
                 return { result: 0, msg: 'success' };
             }
 
@@ -850,16 +819,16 @@ export class ProductionOrderService {
             const prevUncompleted = await this.stepRepository
                 .createQueryBuilder('step')
                 .where('step.production_id = :pid', { pid: production.production_id })
-                .andWhere('step.status = :status', { status: STATUS_NORMAL })
+                .andWhere('step.status = :status', { status: CommonStatus.Normal })
                 .andWhere('step.sort_order < :sortOrder', { sortOrder: step.sort_order })
-                .andWhere('step.is_completed = :uncompleted', { uncompleted: FLAG_NO })
+                .andWhere('step.is_completed = :uncompleted', { uncompleted: YesNo.No })
                 .getCount();
             if (prevUncompleted > 0) {
                 return { result: 1, msg: '前序步骤未全部完成,不可完成当前步骤' };
             }
 
             // 备料BOM步骤:合并出库(事务外校验+出库,出库自身原子)
-            if (step.step_type === STEP_TYPE_BOM) {
+            if (step.step_type === StepType.Bom) {
                 const stockMsg = await this.stockOutForStep(step, production);
                 if (stockMsg) {
                     return { result: 1, msg: stockMsg };
@@ -872,15 +841,15 @@ export class ProductionOrderService {
                 await manager.update(
                     ProductionStep,
                     { step_id: step.step_id },
-                    { is_completed: FLAG_YES, completed_time: now, update_time: now }
+                    { is_completed: YesNo.Yes, completed_time: now, update_time: now }
                 );
 
                 // 关联待办自动完结
                 if (step.todo_id) {
                     await manager.update(
                         Todo,
-                        { todo_id: step.todo_id, status: STATUS_NORMAL },
-                        { is_completed: FLAG_YES, completed_time: now, update_time: now }
+                        { todo_id: step.todo_id, status: CommonStatus.Normal },
+                        { is_completed: YesNo.Yes, completed_time: now, update_time: now }
                     );
                 }
 
@@ -888,10 +857,11 @@ export class ProductionOrderService {
                 const remaining = await manager
                     .createQueryBuilder(ProductionStep, 'step')
                     .where('step.production_id = :pid', { pid: production.production_id })
-                    .andWhere('step.status = :status', { status: STATUS_NORMAL })
-                    .andWhere('step.is_completed = :uncompleted', { uncompleted: FLAG_NO })
+                    .andWhere('step.status = :status', { status: CommonStatus.Normal })
+                    .andWhere('step.is_completed = :uncompleted', { uncompleted: YesNo.No })
                     .getCount();
-                const nextStatus = remaining === 0 ? PROD_INSPECTING : PROD_IN_PRODUCTION;
+                const nextStatus =
+                    remaining === 0 ? ProductionStatus.Inspecting : ProductionStatus.InProduction;
                 await manager.update(
                     ProductionOrder,
                     { production_id: production.production_id },
@@ -908,7 +878,7 @@ export class ProductionOrderService {
                 targetType: 'production_step',
                 targetId: step.step_id,
                 targetName: step.step_name,
-                newValue: JSON.stringify({ is_completed: FLAG_YES }),
+                newValue: JSON.stringify({ is_completed: YesNo.Yes }),
             });
             return { result: 0, msg: 'success' };
         } catch (error) {
@@ -941,13 +911,13 @@ export class ProductionOrderService {
             }
 
             const step = await this.stepRepository.findOne({
-                where: { step_id: dto.step_id, status: STATUS_NORMAL },
+                where: { step_id: dto.step_id, status: CommonStatus.Normal },
             });
             if (!step) {
                 return { result: 1, msg: '步骤不存在或已停用' };
             }
             const production = await this.productionRepository.findOne({
-                where: { production_id: step.production_id, status: STATUS_NORMAL },
+                where: { production_id: step.production_id, status: CommonStatus.Normal },
             });
             if (!production) {
                 return { result: 1, msg: '生产订单不存在或已停用' };
@@ -955,7 +925,7 @@ export class ProductionOrderService {
             if (!this.isStepEditableStatus(production.production_status)) {
                 return { result: 1, msg: '当前阶段不可删除生产步骤' };
             }
-            if (step.is_completed === FLAG_YES) {
+            if (step.is_completed === YesNo.Yes) {
                 return { result: 1, msg: '已完成步骤不可删除' };
             }
 
@@ -964,24 +934,28 @@ export class ProductionOrderService {
                 await manager.update(
                     ProductionStep,
                     { step_id: step.step_id },
-                    { status: STATUS_DISABLED, update_time: now }
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
                 await manager.update(
                     ProductionStepMaterial,
-                    { step_id: step.step_id, status: STATUS_NORMAL },
-                    { status: STATUS_DISABLED, update_time: now }
+                    { step_id: step.step_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
                 // 未完成待办一并删除
                 if (step.todo_id) {
                     await manager.update(
                         Todo,
-                        { todo_id: step.todo_id, status: STATUS_NORMAL, is_completed: FLAG_NO },
-                        { status: STATUS_DISABLED, update_time: now }
+                        {
+                            todo_id: step.todo_id,
+                            status: CommonStatus.Normal,
+                            is_completed: YesNo.No,
+                        },
+                        { status: CommonStatus.Disabled, update_time: now }
                     );
                 }
                 // 剩余步骤重新排序
                 const remaining = await manager.find(ProductionStep, {
-                    where: { production_id: production.production_id, status: STATUS_NORMAL },
+                    where: { production_id: production.production_id, status: CommonStatus.Normal },
                     order: { sort_order: 'ASC' },
                 });
                 for (let i = 0; i < remaining.length; i++) {
@@ -1032,16 +1006,16 @@ export class ProductionOrderService {
                 return { result: 1, msg: '步骤ID不能为空' };
             }
             const step = await this.stepRepository.findOne({
-                where: { step_id: dto.step_id, status: STATUS_NORMAL },
+                where: { step_id: dto.step_id, status: CommonStatus.Normal },
             });
             if (!step) {
                 return { result: 1, msg: '步骤不存在或已停用' };
             }
-            if (step.step_type !== STEP_TYPE_BOM) {
+            if (step.step_type !== StepType.Bom) {
                 return { result: 1, msg: '仅备料BOM步骤可添加补充零件' };
             }
             const production = await this.productionRepository.findOne({
-                where: { production_id: step.production_id, status: STATUS_NORMAL },
+                where: { production_id: step.production_id, status: CommonStatus.Normal },
             });
             if (!production) {
                 return { result: 1, msg: '生产订单不存在或已停用' };
@@ -1056,13 +1030,13 @@ export class ProductionOrderService {
             if (!this.isStepEditableStatus(production.production_status)) {
                 return { result: 1, msg: '当前阶段不可修改备料清单' };
             }
-            if (step.is_completed === FLAG_YES) {
+            if (step.is_completed === YesNo.Yes) {
                 return { result: 1, msg: '备料已完成,不可修改补充零件' };
             }
 
             // 校验零件规格存在
             const spec = await this.inventorySpecRepository.findOne({
-                where: { spec_id: dto.spec_id, item_id: dto.item_id, status: STATUS_NORMAL },
+                where: { spec_id: dto.spec_id, item_id: dto.item_id, status: CommonStatus.Normal },
             });
             if (!spec) {
                 return { result: 1, msg: '零件规格不存在或已停用' };
@@ -1077,7 +1051,7 @@ export class ProductionOrderService {
                     item_id: dto.item_id,
                     spec_id: dto.spec_id,
                     quantity: dto.quantity,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 })
@@ -1123,19 +1097,19 @@ export class ProductionOrderService {
     async deleteStepMaterial(dto: MaterialIdDto): Promise<ProductionOpResult> {
         try {
             const material = await this.stepMaterialRepository.findOne({
-                where: { material_id: dto.material_id, status: STATUS_NORMAL },
+                where: { material_id: dto.material_id, status: CommonStatus.Normal },
             });
             if (!material) {
                 return { result: 1, msg: '补充零件不存在或已停用' };
             }
             const step = await this.stepRepository.findOne({
-                where: { step_id: material.step_id, status: STATUS_NORMAL },
+                where: { step_id: material.step_id, status: CommonStatus.Normal },
             });
             if (!step) {
                 return { result: 1, msg: '步骤不存在或已停用' };
             }
             const production = await this.productionRepository.findOne({
-                where: { production_id: material.production_id, status: STATUS_NORMAL },
+                where: { production_id: material.production_id, status: CommonStatus.Normal },
             });
             if (!production) {
                 return { result: 1, msg: '生产订单不存在或已停用' };
@@ -1150,13 +1124,13 @@ export class ProductionOrderService {
             if (!this.isStepEditableStatus(production.production_status)) {
                 return { result: 1, msg: '当前阶段不可修改备料清单' };
             }
-            if (step.is_completed === FLAG_YES) {
+            if (step.is_completed === YesNo.Yes) {
                 return { result: 1, msg: '备料已完成,不可修改补充零件' };
             }
 
             await this.stepMaterialRepository.update(
                 { material_id: dto.material_id },
-                { status: STATUS_DISABLED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('备料补充零件删除完成:', { material_id: dto.material_id });
             await recordOperation({
@@ -1197,15 +1171,15 @@ export class ProductionOrderService {
             }
 
             const inspection = await this.inspectionRepository.findOne({
-                where: { inspection_id: dto.inspection_id, status: STATUS_NORMAL },
+                where: { inspection_id: dto.inspection_id, status: CommonStatus.Normal },
             });
             if (!inspection) {
                 return { result: 1, msg: '检验项不存在或已停用' };
             }
             const production = await this.productionRepository.findOne({
-                where: { production_id: inspection.production_id, status: STATUS_NORMAL },
+                where: { production_id: inspection.production_id, status: CommonStatus.Normal },
             });
-            if (!production || production.production_status !== PROD_INSPECTING) {
+            if (!production || production.production_status !== ProductionStatus.Inspecting) {
                 return { result: 1, msg: '仅检验中状态可修改检验项' };
             }
 
@@ -1267,9 +1241,9 @@ export class ProductionOrderService {
             }
 
             const production = await this.productionRepository.findOne({
-                where: { production_id: dto.production_id, status: STATUS_NORMAL },
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
             });
-            if (!production || production.production_status !== PROD_INSPECTING) {
+            if (!production || production.production_status !== ProductionStatus.Inspecting) {
                 return { result: 1, msg: '仅检验中状态可添加检验项' };
             }
 
@@ -1278,7 +1252,7 @@ export class ProductionOrderService {
                 .select('MAX(insp.sort_order)', 'maxSort')
                 .where('insp.production_id = :pid AND insp.status = :status', {
                     pid: production.production_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                 })
                 .getRawOne<{ maxSort: number }>();
             const now = new Date();
@@ -1288,10 +1262,10 @@ export class ProductionOrderService {
                     production_id: production.production_id,
                     item_name: dto.item_name,
                     criteria: dto.criteria ?? null,
-                    is_passed: FLAG_NO,
+                    is_passed: YesNo.No,
                     remark: null,
                     sort_order: Number(maxRow?.maxSort ?? -1) + 1,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 })
@@ -1338,21 +1312,21 @@ export class ProductionOrderService {
             }
 
             const inspection = await this.inspectionRepository.findOne({
-                where: { inspection_id: dto.inspection_id, status: STATUS_NORMAL },
+                where: { inspection_id: dto.inspection_id, status: CommonStatus.Normal },
             });
             if (!inspection) {
                 return { result: 1, msg: '检验项不存在或已停用' };
             }
             const production = await this.productionRepository.findOne({
-                where: { production_id: inspection.production_id, status: STATUS_NORMAL },
+                where: { production_id: inspection.production_id, status: CommonStatus.Normal },
             });
-            if (!production || production.production_status !== PROD_INSPECTING) {
+            if (!production || production.production_status !== ProductionStatus.Inspecting) {
                 return { result: 1, msg: '仅检验中状态可删除检验项' };
             }
 
             await this.inspectionRepository.update(
                 { inspection_id: dto.inspection_id },
-                { status: STATUS_DISABLED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('检验项删除完成:', { inspection_id: dto.inspection_id });
             await recordOperation({
@@ -1395,20 +1369,20 @@ export class ProductionOrderService {
             }
 
             const production = await this.productionRepository.findOne({
-                where: { production_id: dto.production_id, status: STATUS_NORMAL },
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
             });
-            if (!production || production.production_status !== PROD_INSPECTING) {
+            if (!production || production.production_status !== ProductionStatus.Inspecting) {
                 return { result: 1, msg: '仅检验中状态可完成检验' };
             }
 
             // 校验:至少一项且全部合格
             const items = await this.inspectionRepository.find({
-                where: { production_id: production.production_id, status: STATUS_NORMAL },
+                where: { production_id: production.production_id, status: CommonStatus.Normal },
             });
             if (items.length === 0) {
                 return { result: 1, msg: '请先添加检验项' };
             }
-            const unpassed = items.filter((item) => item.is_passed !== FLAG_YES);
+            const unpassed = items.filter((item) => item.is_passed !== YesNo.Yes);
             if (unpassed.length) {
                 const names = unpassed
                     .filter((item) => item.is_passed === 3)
@@ -1425,7 +1399,7 @@ export class ProductionOrderService {
             await this.productionRepository.update(
                 { production_id: production.production_id },
                 {
-                    production_status: PROD_PACKAGING,
+                    production_status: ProductionStatus.Packaging,
                     inspection_completed_time: now,
                     update_time: now,
                 }
@@ -1439,7 +1413,7 @@ export class ProductionOrderService {
                 targetType: 'production_order',
                 targetId: production.production_id,
                 targetName: production.production_no,
-                newValue: JSON.stringify({ production_status: PROD_PACKAGING }),
+                newValue: JSON.stringify({ production_status: ProductionStatus.Packaging }),
             });
             return { result: 0, msg: 'success' };
         } catch (error) {
@@ -1473,14 +1447,14 @@ export class ProductionOrderService {
             }
 
             const production = await this.productionRepository.findOne({
-                where: { production_id: dto.production_id, status: STATUS_NORMAL },
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
             });
-            if (!production || production.production_status !== PROD_PACKAGING) {
+            if (!production || production.production_status !== ProductionStatus.Packaging) {
                 return { result: 1, msg: '仅包装中状态可添加包装材料' };
             }
 
             const spec = await this.inventorySpecRepository.findOne({
-                where: { spec_id: dto.spec_id, item_id: dto.item_id, status: STATUS_NORMAL },
+                where: { spec_id: dto.spec_id, item_id: dto.item_id, status: CommonStatus.Normal },
             });
             if (!spec) {
                 return { result: 1, msg: '零件规格不存在或已停用' };
@@ -1494,7 +1468,7 @@ export class ProductionOrderService {
                     item_id: dto.item_id,
                     spec_id: dto.spec_id,
                     quantity: dto.quantity,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 })
@@ -1542,21 +1516,21 @@ export class ProductionOrderService {
             }
 
             const material = await this.packageMaterialRepository.findOne({
-                where: { material_id: dto.material_id, status: STATUS_NORMAL },
+                where: { material_id: dto.material_id, status: CommonStatus.Normal },
             });
             if (!material) {
                 return { result: 1, msg: '包装材料不存在或已停用' };
             }
             const production = await this.productionRepository.findOne({
-                where: { production_id: material.production_id, status: STATUS_NORMAL },
+                where: { production_id: material.production_id, status: CommonStatus.Normal },
             });
-            if (!production || production.production_status !== PROD_PACKAGING) {
+            if (!production || production.production_status !== ProductionStatus.Packaging) {
                 return { result: 1, msg: '仅包装中状态可删除包装材料' };
             }
 
             await this.packageMaterialRepository.update(
                 { material_id: dto.material_id },
-                { status: STATUS_DISABLED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('包装材料删除完成:', { material_id: dto.material_id });
             await recordOperation({
@@ -1596,15 +1570,15 @@ export class ProductionOrderService {
             }
 
             const production = await this.productionRepository.findOne({
-                where: { production_id: dto.production_id, status: STATUS_NORMAL },
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
             });
-            if (!production || production.production_status !== PROD_PACKAGING) {
+            if (!production || production.production_status !== ProductionStatus.Packaging) {
                 return { result: 1, msg: '仅包装中状态可完成包装' };
             }
 
             // 材料清单非空时出库
             const materials = await this.packageMaterialRepository.find({
-                where: { production_id: production.production_id, status: STATUS_NORMAL },
+                where: { production_id: production.production_id, status: CommonStatus.Normal },
             });
             if (materials.length) {
                 const stockItems = this.mergeStockItems(
@@ -1628,7 +1602,7 @@ export class ProductionOrderService {
             await this.productionRepository.update(
                 { production_id: production.production_id },
                 {
-                    production_status: PROD_AWAIT_SHIP,
+                    production_status: ProductionStatus.AwaitShip,
                     package_completed_time: now,
                     update_time: now,
                 }
@@ -1642,7 +1616,7 @@ export class ProductionOrderService {
                 targetType: 'production_order',
                 targetId: production.production_id,
                 targetName: production.production_no,
-                newValue: JSON.stringify({ production_status: PROD_AWAIT_SHIP }),
+                newValue: JSON.stringify({ production_status: ProductionStatus.AwaitShip }),
             });
             return { result: 0, msg: 'success' };
         } catch (error) {
@@ -1678,24 +1652,24 @@ export class ProductionOrderService {
             }
 
             const order = await this.salesOrderRepository.findOne({
-                where: { order_id: dto.order_id, status: STATUS_NORMAL },
+                where: { order_id: dto.order_id, status: CommonStatus.Normal },
             });
             if (!order) {
                 return { result: 1, msg: '销售订单不存在或已停用' };
             }
-            if (order.order_status !== ORDER_STATUS_PENDING_DELIVERY) {
+            if (order.order_status !== OrderStatus.PendingDelivery) {
                 return { result: 1, msg: '仅待交货状态的销售订单可发货' };
             }
 
             // 校验关联生产订单全部待发货
             const productions = await this.productionRepository.find({
-                where: { sales_order_id: order.order_id, status: STATUS_NORMAL },
+                where: { sales_order_id: order.order_id, status: CommonStatus.Normal },
             });
             const activeProductions = productions.filter(
-                (p) => p.production_status !== PROD_CANCELLED
+                (p) => p.production_status !== ProductionStatus.Cancelled
             );
             const notReady = activeProductions.filter(
-                (p) => p.production_status !== PROD_AWAIT_SHIP
+                (p) => p.production_status !== ProductionStatus.AwaitShip
             );
             if (notReady.length) {
                 const noList = notReady.map((p) => p.production_no).join('、');
@@ -1712,7 +1686,7 @@ export class ProductionOrderService {
                         shipment_no: dto.shipment_no,
                         shipment_images: dto.shipment_images,
                         shipment_time: now,
-                        order_status: ORDER_STATUS_DELIVERED,
+                        order_status: OrderStatus.Delivered,
                         update_time: now,
                     }
                 );
@@ -1721,10 +1695,10 @@ export class ProductionOrderService {
                         ProductionOrder,
                         {
                             sales_order_id: order.order_id,
-                            production_status: PROD_AWAIT_SHIP,
-                            status: STATUS_NORMAL,
+                            production_status: ProductionStatus.AwaitShip,
+                            status: CommonStatus.Normal,
                         },
-                        { production_status: PROD_SHIPPED, update_time: now }
+                        { production_status: ProductionStatus.Shipped, update_time: now }
                     );
                 }
             });
@@ -1743,7 +1717,7 @@ export class ProductionOrderService {
                 targetName: order.order_no,
                 oldValue: JSON.stringify({ order_status: order.order_status }),
                 newValue: JSON.stringify({
-                    order_status: ORDER_STATUS_DELIVERED,
+                    order_status: OrderStatus.Delivered,
                     shipment_no: dto.shipment_no,
                     shipment_images: dto.shipment_images,
                 }),
@@ -1772,7 +1746,10 @@ export class ProductionOrderService {
      * 判断当前订单状态是否允许调整步骤(待生产/生产中)
      */
     private isStepEditableStatus(productionStatus: number): boolean {
-        return productionStatus === PROD_PENDING || productionStatus === PROD_IN_PRODUCTION;
+        return (
+            productionStatus === ProductionStatus.Pending ||
+            productionStatus === ProductionStatus.InProduction
+        );
     }
 
     /**
@@ -1788,7 +1765,7 @@ export class ProductionOrderService {
     ): Promise<any | string> {
         if (templateId) {
             const template = await repository.findOne({
-                where: { template_id: templateId, status: STATUS_NORMAL },
+                where: { template_id: templateId, status: CommonStatus.Normal },
             });
             if (!template) {
                 return `${label}不存在或已停用`;
@@ -1796,7 +1773,7 @@ export class ProductionOrderService {
             return template;
         }
         const defaultTemplate = await repository.findOne({
-            where: { is_default: FLAG_YES, status: STATUS_NORMAL },
+            where: { is_default: YesNo.Yes, status: CommonStatus.Normal },
         });
         if (!defaultTemplate) {
             return `未找到默认${label},请指定${label}`;
@@ -1814,12 +1791,12 @@ export class ProductionOrderService {
     ): Promise<string | null> {
         // 1. 产品行BOM展开:数量 = 单台数量 × 生产数量
         const items = await this.itemRepository.find({
-            where: { production_id: production.production_id, status: STATUS_NORMAL },
+            where: { production_id: production.production_id, status: CommonStatus.Normal },
         });
         const bomParts: { item_id: string; spec_id: string; quantity: number }[] = [];
         for (const item of items) {
             const bomRows = await this.productItemRepository.find({
-                where: { product_id: item.product_id, status: STATUS_NORMAL },
+                where: { product_id: item.product_id, status: CommonStatus.Normal },
             });
             for (const row of bomRows) {
                 bomParts.push({
@@ -1832,7 +1809,7 @@ export class ProductionOrderService {
 
         // 2. 补充零件
         const extras = await this.stepMaterialRepository.find({
-            where: { step_id: step.step_id, status: STATUS_NORMAL },
+            where: { step_id: step.step_id, status: CommonStatus.Normal },
         });
         for (const extra of extras) {
             bomParts.push({
@@ -1888,7 +1865,7 @@ export class ProductionOrderService {
         operatorId: string
     ): Promise<void> {
         try {
-            const wantTodo = step.add_todo === FLAG_YES && !!step.owner_user_id && !!step.deadline;
+            const wantTodo = step.add_todo === YesNo.Yes && !!step.owner_user_id && !!step.deadline;
             const title = `${production.production_no}-${step.step_name}`;
 
             if (wantTodo) {
@@ -1896,7 +1873,7 @@ export class ProductionOrderService {
                 // 已关联待办:更新标题/截止日期并重置执行人
                 if (step.todo_id) {
                     const todo = await this.todoRepository.findOne({
-                        where: { todo_id: step.todo_id, status: STATUS_NORMAL },
+                        where: { todo_id: step.todo_id, status: CommonStatus.Normal },
                     });
                     if (todo) {
                         const now = new Date();
@@ -1929,12 +1906,12 @@ export class ProductionOrderService {
                         type_id: null,
                         priority: 4,
                         deadline,
-                        is_completed: FLAG_NO,
+                        is_completed: YesNo.No,
                         completed_time: null,
                         attachments: null,
                         remark: '生产订单自动生成',
                         user_id: operatorId,
-                        status: STATUS_NORMAL,
+                        status: CommonStatus.Normal,
                         create_time: now,
                         update_time: now,
                     })
@@ -1955,11 +1932,11 @@ export class ProductionOrderService {
             } else if (step.todo_id) {
                 // 关闭添加待办:未完成待办删除,已完成保留
                 const todo = await this.todoRepository.findOne({
-                    where: { todo_id: step.todo_id, status: STATUS_NORMAL },
+                    where: { todo_id: step.todo_id, status: CommonStatus.Normal },
                 });
-                if (todo && todo.is_completed === FLAG_NO) {
+                if (todo && todo.is_completed === YesNo.No) {
                     await this.todoRepository.update(todo.todo_id, {
-                        status: STATUS_DISABLED,
+                        status: CommonStatus.Disabled,
                         update_time: new Date(),
                     });
                 }
@@ -1985,7 +1962,7 @@ export class ProductionOrderService {
             return map;
         }
         const items = await this.itemRepository.find({
-            where: { production_id: In(productionIds), status: STATUS_NORMAL },
+            where: { production_id: In(productionIds), status: CommonStatus.Normal },
         });
         for (const item of items) {
             const prev = map.get(item.production_id);
@@ -2080,7 +2057,7 @@ export class ProductionOrderService {
             .where('pi.product_id IN (:...productIds)', {
                 productIds: [...new Set(items.map((i) => i.product_id))],
             })
-            .andWhere('pi.status = :status', { status: STATUS_NORMAL })
+            .andWhere('pi.status = :status', { status: CommonStatus.Normal })
             .getRawMany<{
                 product_id: string;
                 item_id: string;

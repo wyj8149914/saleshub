@@ -16,14 +16,10 @@ import {
 } from '../../dto/processCategory.dto';
 import { getLogger } from '../../utils/logger.util';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
 
 /** 非管理员操作流程分类的拒绝文案 */
 const ADMIN_DENY_MSG = '无权限操作,仅管理员可维护流程资料';
-
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态(软删除) */
-const STATUS_STOPPED = 2;
 
 /**
  * 按分类类型返回展示名称(用于日志与提示文案)
@@ -92,7 +88,7 @@ export class ProcessCategoryService {
             const dup = await this.categoryRepository.findOne({
                 where: {
                     category_name: dto.category_name,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     category_type: categoryType,
                 },
             });
@@ -102,7 +98,7 @@ export class ProcessCategoryService {
 
             // 排序号追加到同类型正常分类末尾
             const lastCategory = await this.categoryRepository.findOne({
-                where: { status: STATUS_NORMAL, category_type: categoryType },
+                where: { status: CommonStatus.Normal, category_type: categoryType },
                 order: { sort: 'DESC' },
             });
             const sort = (lastCategory?.sort ?? 0) + 1;
@@ -116,7 +112,7 @@ export class ProcessCategoryService {
                     category_type: categoryType,
                     sort,
                     user_id: dto.user_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 })
@@ -167,7 +163,7 @@ export class ProcessCategoryService {
             }
 
             const category = await this.categoryRepository.findOne({
-                where: { category_id: dto.category_id, status: STATUS_NORMAL },
+                where: { category_id: dto.category_id, status: CommonStatus.Normal },
             });
             if (!category) {
                 return { result: 1, msg: '流程分类不存在或已停用' };
@@ -176,7 +172,7 @@ export class ProcessCategoryService {
             const dup = await this.categoryRepository.findOne({
                 where: {
                     category_name: dto.category_name,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     // 重名校验按分类自身类型限定范围(类型创建后不可变更)
                     category_type: category.category_type,
                 },
@@ -236,7 +232,7 @@ export class ProcessCategoryService {
             }
 
             const category = await this.categoryRepository.findOne({
-                where: { category_id: dto.category_id, status: STATUS_NORMAL },
+                where: { category_id: dto.category_id, status: CommonStatus.Normal },
             });
             if (!category) {
                 return { result: 1, msg: '流程分类不存在或已停用' };
@@ -245,14 +241,14 @@ export class ProcessCategoryService {
             // 按分类类型检查归层数据:经验分类查经验记录,流程分类查流程
             if (category.category_type === CATEGORY_TYPE_EXPERIENCE) {
                 const usingRecord = await this.experienceRecordRepository.findOne({
-                    where: { category_id: dto.category_id, status: STATUS_NORMAL },
+                    where: { category_id: dto.category_id, status: CommonStatus.Normal },
                 });
                 if (usingRecord) {
                     return { result: 1, msg: '该分类下存在正常状态的经验记录,无法停用' };
                 }
             } else {
                 const usingProcess = await this.processRepository.findOne({
-                    where: { category_id: dto.category_id, status: STATUS_NORMAL },
+                    where: { category_id: dto.category_id, status: CommonStatus.Normal },
                 });
                 if (usingProcess) {
                     return { result: 1, msg: '该分类下存在正常状态的流程,无法停用' };
@@ -261,7 +257,7 @@ export class ProcessCategoryService {
 
             await this.categoryRepository.update(
                 { category_id: dto.category_id },
-                { status: STATUS_STOPPED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('流程分类停用完成:', { category_id: dto.category_id });
 
@@ -310,13 +306,13 @@ export class ProcessCategoryService {
             if (!category) {
                 return { result: 1, msg: '流程分类不存在' };
             }
-            if (category.status === STATUS_NORMAL) {
+            if (category.status === CommonStatus.Normal) {
                 return { result: 0, msg: 'success' };
             }
 
             await this.categoryRepository.update(
                 { category_id: dto.category_id },
-                { status: STATUS_NORMAL, update_time: new Date() }
+                { status: CommonStatus.Normal, update_time: new Date() }
             );
             this.logger.info('流程分类恢复完成:', { category_id: dto.category_id });
 
@@ -360,7 +356,7 @@ export class ProcessCategoryService {
             }
 
             const category = await this.categoryRepository.findOne({
-                where: { category_id: dto.category_id, status: STATUS_NORMAL },
+                where: { category_id: dto.category_id, status: CommonStatus.Normal },
             });
             if (!category) {
                 return { result: 1, msg: '流程分类不存在或已停用' };
@@ -368,7 +364,7 @@ export class ProcessCategoryService {
 
             // 同类型正常分类按排序号升序排列,与相邻分类交换
             const categories = await this.categoryRepository.find({
-                where: { status: STATUS_NORMAL, category_type: category.category_type },
+                where: { status: CommonStatus.Normal, category_type: category.category_type },
                 order: { sort: 'ASC' },
             });
             const index = categories.findIndex((item) => item.category_id === category.category_id);
@@ -437,7 +433,9 @@ export class ProcessCategoryService {
         try {
             const includeStopped = await resolveIncludeStopped(dto.user_id, dto.include_stopped);
 
-            const where: Record<string, number> = includeStopped ? {} : { status: STATUS_NORMAL };
+            const where: Record<string, number> = includeStopped
+                ? {}
+                : { status: CommonStatus.Normal };
             if (dto.category_type) {
                 where.category_type = dto.category_type;
             }

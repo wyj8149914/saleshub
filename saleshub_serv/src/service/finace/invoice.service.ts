@@ -20,6 +20,8 @@ import {
 import { getLogger } from '../../utils/logger.util';
 import { generateFileUrl, getFileBuffer, minioConfig } from '../../config/minio.config';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
+import { InvoiceDirection } from '../../interfaces/invoice.enum';
 
 /** 发票列表条目(轻量字段,不含明细等 JSONB 大字段) */
 interface InvoiceListItem {
@@ -334,8 +336,6 @@ export class InvoiceService {
     private logger = getLogger('INVOICE_SERV');
 
     /** 进销项方向:1-进项发票,2-销项发票 */
-    private readonly DIRECTION_INPUT = 1;
-    private readonly DIRECTION_OUTPUT = 2;
 
     /**
      * 分页查询发票列表(GET /invoice/list)
@@ -354,7 +354,7 @@ export class InvoiceService {
                 .createQueryBuilder('invoice')
                 .select(INVOICE_LIST_SELECT)
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
-                .where('invoice.status = :status', { status: 1 });
+                .where('invoice.status = :status', { status: CommonStatus.Normal });
 
             this.applyListFilters(queryBuilder, dto);
 
@@ -456,7 +456,7 @@ export class InvoiceService {
                 .createQueryBuilder('invoice')
                 .select(INVOICE_EXPORT_SELECT)
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
-                .where('invoice.status = :status', { status: 1 });
+                .where('invoice.status = :status', { status: CommonStatus.Normal });
             this.applyListFilters(queryBuilder, dto);
 
             const rows = await queryBuilder
@@ -486,7 +486,7 @@ export class InvoiceService {
                         ? dayjs(row.invoice_date).format('YYYY-MM-DD')
                         : row.invoice_date,
                     row.sub_type_desc || row.sub_type,
-                    row.invoice_direction === this.DIRECTION_OUTPUT ? '销项' : '进项',
+                    row.invoice_direction === InvoiceDirection.Output ? '销项' : '进项',
                     row.invoice_nature != null
                         ? (INVOICE_NATURE_TEXT[row.invoice_nature] ?? null)
                         : null,
@@ -574,7 +574,7 @@ export class InvoiceService {
                     'file.bucket AS file_bucket',
                     'file.mime_type AS file_mime_type',
                 ])
-                .where('invoice.status = :status', { status: 1 });
+                .where('invoice.status = :status', { status: CommonStatus.Normal });
             this.applyListFilters(queryBuilder, dto);
 
             // 排序与Excel导出一致,zip内文件序号(1起)即该顺序
@@ -660,9 +660,9 @@ export class InvoiceService {
                 .createQueryBuilder('invoice')
                 .select(INVOICE_LIST_SELECT)
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
-                .where('invoice.status = :status', { status: 1 })
+                .where('invoice.status = :status', { status: CommonStatus.Normal })
                 .andWhere('invoice.invoice_direction = :invoiceDirection', {
-                    invoiceDirection: this.DIRECTION_INPUT,
+                    invoiceDirection: InvoiceDirection.Input,
                 })
                 .andWhere('invoice.invoice_nature = :invoiceNature', { invoiceNature: 1 })
                 // NOT EXISTS 过滤已被正常状态费用单关联的发票
@@ -698,9 +698,9 @@ export class InvoiceService {
                 .createQueryBuilder('invoice')
                 .select(INVOICE_LIST_SELECT)
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
-                .where('invoice.status = :status', { status: 1 })
+                .where('invoice.status = :status', { status: CommonStatus.Normal })
                 .andWhere('invoice.invoice_direction = :invoiceDirection', {
-                    invoiceDirection: this.DIRECTION_OUTPUT,
+                    invoiceDirection: InvoiceDirection.Output,
                 })
                 // NOT EXISTS 过滤已被正常状态订单关联的发票
                 .andWhere((qb) => {
@@ -780,7 +780,7 @@ export class InvoiceService {
                 ])
                 .where('invoice.invoice_id = :invoiceId AND invoice.status = :status', {
                     invoiceId: dto.invoice_id,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .getRawOne();
 
@@ -823,8 +823,8 @@ export class InvoiceService {
             const validInvoices = await this.invoiceRepository.find({
                 where: {
                     invoice_id: In(dto.invoice_ids),
-                    status: 1,
-                    invoice_direction: this.DIRECTION_INPUT,
+                    status: CommonStatus.Normal,
+                    invoice_direction: InvoiceDirection.Input,
                     is_tax_filed: isFiled ? 1 : 2,
                 },
                 select: ['invoice_id', 'invoice_number'],
@@ -854,8 +854,8 @@ export class InvoiceService {
             const updateResult = await this.invoiceRepository.update(
                 {
                     invoice_id: In(dto.invoice_ids),
-                    status: 1,
-                    invoice_direction: this.DIRECTION_INPUT,
+                    status: CommonStatus.Normal,
+                    invoice_direction: InvoiceDirection.Input,
                     is_tax_filed: isFiled ? 1 : 2,
                 },
                 {
@@ -921,8 +921,8 @@ export class InvoiceService {
             const validInvoices = await this.invoiceRepository.find({
                 where: {
                     invoice_id: In(dto.invoice_ids),
-                    status: 1,
-                    invoice_direction: this.DIRECTION_INPUT,
+                    status: CommonStatus.Normal,
+                    invoice_direction: InvoiceDirection.Input,
                     is_reimbursed: isReimbursed ? 1 : 2,
                 },
                 select: ['invoice_id', 'invoice_number'],
@@ -952,8 +952,8 @@ export class InvoiceService {
             const updateResult = await this.invoiceRepository.update(
                 {
                     invoice_id: In(dto.invoice_ids),
-                    status: 1,
-                    invoice_direction: this.DIRECTION_INPUT,
+                    status: CommonStatus.Normal,
+                    invoice_direction: InvoiceDirection.Input,
                     is_reimbursed: isReimbursed ? 1 : 2,
                 },
                 {
@@ -1010,7 +1010,7 @@ export class InvoiceService {
     async delete(dto: InvoiceIdDto): Promise<InvoiceOpResult> {
         try {
             const invoice = await this.invoiceRepository.findOne({
-                where: { invoice_id: dto.invoice_id, status: 1 },
+                where: { invoice_id: dto.invoice_id, status: CommonStatus.Normal },
             });
             if (!invoice) {
                 return { result: 1, msg: '发票不存在或已作废' };
@@ -1018,7 +1018,7 @@ export class InvoiceService {
 
             // 已被正常状态费用单关联:拒绝删除,提示费用单编号
             const bound = await this.expenseRepository.findOne({
-                where: { invoice_id: dto.invoice_id, status: 1 },
+                where: { invoice_id: dto.invoice_id, status: CommonStatus.Normal },
                 select: ['expense_no'],
             });
             if (bound) {
@@ -1030,7 +1030,7 @@ export class InvoiceService {
 
             // 已被正常状态销售订单关联:拒绝删除,提示订单编号(销项发票场景)
             const boundOrder = await this.salesOrderRepository.findOne({
-                where: { invoice_id: dto.invoice_id, status: 1 },
+                where: { invoice_id: dto.invoice_id, status: CommonStatus.Normal },
                 select: ['order_no'],
             });
             if (boundOrder) {
@@ -1042,7 +1042,7 @@ export class InvoiceService {
 
             await this.invoiceRepository.update(
                 { invoice_id: dto.invoice_id },
-                { status: 2, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('发票删除完成:', { invoice_id: dto.invoice_id });
 

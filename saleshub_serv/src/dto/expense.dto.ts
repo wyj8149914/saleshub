@@ -15,6 +15,7 @@ import {
     ValidateNested,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { EXPENSE_TYPE_VALUES } from '../interfaces/expense.enum';
 
 /** 支出费用单金额上限(NUMERIC(12,2) 最大 9999999999.99) */
 export const EXPENSE_MAX_AMOUNT = 9999999999.99;
@@ -66,7 +67,7 @@ export class CreateExpenseDto {
     /** 费用类型:1-有发票采购,2-无发票支出 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '费用类型只能为1-有发票采购或2-无发票支出' })
+    @IsIn(EXPENSE_TYPE_VALUES, { message: '费用类型只能为1-有发票采购或2-无发票支出' })
     expense_type: number;
 
     /** 费用名称(可选) */
@@ -253,7 +254,7 @@ export class ListExpenseDto extends PageDto {
     /** 费用类型:1-有发票采购,2-无发票支出(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '费用类型只能为1-有发票采购或2-无发票支出' })
+    @IsIn(EXPENSE_TYPE_VALUES, { message: '费用类型只能为1-有发票采购或2-无发票支出' })
     @IsOptional()
     expense_type: number;
 

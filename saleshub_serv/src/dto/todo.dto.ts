@@ -13,9 +13,10 @@ import {
     MinLength,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { TODO_PRIORITY_VALUES } from '../interfaces/todo.enum';
+import { YES_NO_VALUES } from '../interfaces/common.enum';
 
 /** 重要程度:1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急 */
-export const TODO_PRIORITIES = [1, 2, 3, 4];
 
 /**
  * 创建待办事项请求DTO(POST /todo/create)
@@ -38,7 +39,7 @@ export class CreateTodoDto {
     /** 重要程度:1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急 */
     @Type(() => Number)
     @IsInt()
-    @IsIn(TODO_PRIORITIES, {
+    @IsIn(TODO_PRIORITY_VALUES, {
         message: '重要程度只能为1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急',
     })
     priority: number;
@@ -98,7 +99,7 @@ export class UpdateTodoDto {
     /** 重要程度(可选) */
     @Type(() => Number)
     @IsInt()
-    @IsIn(TODO_PRIORITIES, {
+    @IsIn(TODO_PRIORITY_VALUES, {
         message: '重要程度只能为1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急',
     })
     @IsOptional()
@@ -150,7 +151,7 @@ export class ListTodoDto extends PageDto {
     /** 重要程度(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn(TODO_PRIORITIES, {
+    @IsIn(TODO_PRIORITY_VALUES, {
         message: '重要程度只能为1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急',
     })
     @IsOptional()
@@ -159,7 +160,7 @@ export class ListTodoDto extends PageDto {
     /** 是否完成:1-否,2-是(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否完成只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否完成只能为1-否,2-是' })
     @IsOptional()
     is_completed?: number;
 
@@ -213,7 +214,7 @@ export class CompleteTodoDto {
     /** 是否完成:1-否,2-是 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否完成只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否完成只能为1-否,2-是' })
     is_completed: number;
 }
 

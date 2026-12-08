@@ -11,6 +11,7 @@ import {
     ValidateNested,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { YES_NO_VALUES } from '../interfaces/common.enum';
 
 export class ItemSpecDto {
     @IsNotEmpty({ message: '规格值不能为空' })
@@ -54,7 +55,7 @@ export class CreateInventoryItemDto {
     @IsOptional()
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否定制必须是1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否定制必须是1-否,2-是' })
     is_custom?: number;
 
     @IsOptional()
@@ -91,7 +92,7 @@ export class ListInventoryItemDto extends PageDto {
 
     @IsOptional()
     @Type(() => Number)
-    @IsIn([1, 2], { message: '是否定制必须是1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否定制必须是1-否,2-是' })
     is_custom?: number;
 }
 

@@ -18,15 +18,7 @@ import { getLogger } from '../../utils/logger.util';
 import { BusinessError } from '../../utils/error.util';
 import { checkAdmin } from '../common';
 import { recordOperation } from '../log';
-
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态(软删除) */
-const STATUS_DISABLED = 2;
-/** 是否默认模板:1-否 */
-const NOT_DEFAULT = 1;
-/** 是否默认模板:2-是 */
-const IS_DEFAULT = 2;
+import { CommonStatus, YesNo } from '../../interfaces/common.enum';
 
 /** 模板项列表条目 */
 interface TemplateItemRow {
@@ -100,10 +92,10 @@ export class ProductionTemplateService {
                 const template = manager.create(ProductionStepTemplate, {
                     template_id: v7().replace(/-/g, ''),
                     template_name: dto.template_name,
-                    is_default: dto.is_default ?? NOT_DEFAULT,
+                    is_default: dto.is_default ?? YesNo.No,
                     remark: dto.remark ?? null,
                     user_id: dto.user_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 });
@@ -113,7 +105,7 @@ export class ProductionTemplateService {
                 await this.saveStepTemplateItems(manager, template.template_id, dto.steps);
 
                 // 设为默认时取消其它模板的默认标记
-                if (template.is_default === IS_DEFAULT) {
+                if (template.is_default === YesNo.Yes) {
                     await this.clearOtherDefaults(
                         manager,
                         ProductionStepTemplate,
@@ -162,7 +154,7 @@ export class ProductionTemplateService {
             }
 
             const template = await this.stepTemplateRepository.findOne({
-                where: { template_id: dto.template_id, status: STATUS_NORMAL },
+                where: { template_id: dto.template_id, status: CommonStatus.Normal },
             });
             if (!template) {
                 return { result: 1, msg: '模板不存在或已停用' };
@@ -185,12 +177,12 @@ export class ProductionTemplateService {
                     await manager.update(
                         ProductionStepTemplateItem,
                         { template_id: dto.template_id },
-                        { status: STATUS_DISABLED, update_time: new Date() }
+                        { status: CommonStatus.Disabled, update_time: new Date() }
                     );
                     await this.saveStepTemplateItems(manager, dto.template_id, dto.steps);
                 }
 
-                if ((dto.is_default ?? template.is_default) === IS_DEFAULT) {
+                if ((dto.is_default ?? template.is_default) === YesNo.Yes) {
                     await this.clearOtherDefaults(manager, ProductionStepTemplate, dto.template_id);
                 }
             });
@@ -241,7 +233,7 @@ export class ProductionTemplateService {
             }
 
             const template = await this.stepTemplateRepository.findOne({
-                where: { template_id: dto.template_id, status: STATUS_NORMAL },
+                where: { template_id: dto.template_id, status: CommonStatus.Normal },
             });
             if (!template) {
                 return { result: 1, msg: '模板不存在或已停用' };
@@ -251,12 +243,12 @@ export class ProductionTemplateService {
                 await manager.update(
                     ProductionStepTemplate,
                     { template_id: dto.template_id },
-                    { status: STATUS_DISABLED, update_time: new Date() }
+                    { status: CommonStatus.Disabled, update_time: new Date() }
                 );
                 await manager.update(
                     ProductionStepTemplateItem,
                     { template_id: dto.template_id },
-                    { status: STATUS_DISABLED, update_time: new Date() }
+                    { status: CommonStatus.Disabled, update_time: new Date() }
                 );
             });
 
@@ -292,14 +284,14 @@ export class ProductionTemplateService {
     async listStepTemplates(): Promise<TemplateListResult<StepTemplateRow>> {
         try {
             const templates = await this.stepTemplateRepository.find({
-                where: { status: STATUS_NORMAL },
+                where: { status: CommonStatus.Normal },
                 order: { create_time: 'DESC' },
             });
             const items = templates.length
                 ? await this.stepTemplateItemRepository.find({
                       where: {
                           template_id: In(templates.map((t) => t.template_id)),
-                          status: STATUS_NORMAL,
+                          status: CommonStatus.Normal,
                       },
                       order: { sort_order: 'ASC' },
                   })
@@ -351,10 +343,10 @@ export class ProductionTemplateService {
                 const template = manager.create(InspectionTemplate, {
                     template_id: v7().replace(/-/g, ''),
                     template_name: dto.template_name,
-                    is_default: dto.is_default ?? NOT_DEFAULT,
+                    is_default: dto.is_default ?? YesNo.No,
                     remark: dto.remark ?? null,
                     user_id: dto.user_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 });
@@ -362,7 +354,7 @@ export class ProductionTemplateService {
 
                 await this.saveInspectionTemplateItems(manager, template.template_id, dto.items);
 
-                if (template.is_default === IS_DEFAULT) {
+                if (template.is_default === YesNo.Yes) {
                     await this.clearOtherDefaults(
                         manager,
                         InspectionTemplate,
@@ -411,7 +403,7 @@ export class ProductionTemplateService {
             }
 
             const template = await this.inspectionTemplateRepository.findOne({
-                where: { template_id: dto.template_id, status: STATUS_NORMAL },
+                where: { template_id: dto.template_id, status: CommonStatus.Normal },
             });
             if (!template) {
                 return { result: 1, msg: '模板不存在或已停用' };
@@ -433,12 +425,12 @@ export class ProductionTemplateService {
                     await manager.update(
                         InspectionTemplateItem,
                         { template_id: dto.template_id },
-                        { status: STATUS_DISABLED, update_time: new Date() }
+                        { status: CommonStatus.Disabled, update_time: new Date() }
                     );
                     await this.saveInspectionTemplateItems(manager, dto.template_id, dto.items);
                 }
 
-                if ((dto.is_default ?? template.is_default) === IS_DEFAULT) {
+                if ((dto.is_default ?? template.is_default) === YesNo.Yes) {
                     await this.clearOtherDefaults(manager, InspectionTemplate, dto.template_id);
                 }
             });
@@ -489,7 +481,7 @@ export class ProductionTemplateService {
             }
 
             const template = await this.inspectionTemplateRepository.findOne({
-                where: { template_id: dto.template_id, status: STATUS_NORMAL },
+                where: { template_id: dto.template_id, status: CommonStatus.Normal },
             });
             if (!template) {
                 return { result: 1, msg: '模板不存在或已停用' };
@@ -499,12 +491,12 @@ export class ProductionTemplateService {
                 await manager.update(
                     InspectionTemplate,
                     { template_id: dto.template_id },
-                    { status: STATUS_DISABLED, update_time: new Date() }
+                    { status: CommonStatus.Disabled, update_time: new Date() }
                 );
                 await manager.update(
                     InspectionTemplateItem,
                     { template_id: dto.template_id },
-                    { status: STATUS_DISABLED, update_time: new Date() }
+                    { status: CommonStatus.Disabled, update_time: new Date() }
                 );
             });
 
@@ -539,14 +531,14 @@ export class ProductionTemplateService {
     async listInspectionTemplates(): Promise<TemplateListResult<InspectionTemplateRow>> {
         try {
             const templates = await this.inspectionTemplateRepository.find({
-                where: { status: STATUS_NORMAL },
+                where: { status: CommonStatus.Normal },
                 order: { create_time: 'DESC' },
             });
             const items = templates.length
                 ? await this.inspectionTemplateItemRepository.find({
                       where: {
                           template_id: In(templates.map((t) => t.template_id)),
-                          status: STATUS_NORMAL,
+                          status: CommonStatus.Normal,
                       },
                       order: { sort_order: 'ASC' },
                   })
@@ -598,7 +590,7 @@ export class ProductionTemplateService {
                 step_name: step.step_name,
                 step_type: step.step_type,
                 sort_order: index,
-                status: STATUS_NORMAL,
+                status: CommonStatus.Normal,
                 create_time: now,
                 update_time: now,
             })
@@ -622,7 +614,7 @@ export class ProductionTemplateService {
                 item_name: item.item_name,
                 criteria: item.criteria ?? null,
                 sort_order: index,
-                status: STATUS_NORMAL,
+                status: CommonStatus.Normal,
                 create_time: now,
                 update_time: now,
             })
@@ -642,10 +634,10 @@ export class ProductionTemplateService {
         await manager
             .createQueryBuilder()
             .update(entity)
-            .set({ is_default: NOT_DEFAULT, update_time: new Date() })
+            .set({ is_default: YesNo.No, update_time: new Date() })
             .where('template_id != :keepId AND status = :status', {
                 keepId: keepTemplateId,
-                status: STATUS_NORMAL,
+                status: CommonStatus.Normal,
             })
             .execute();
     }

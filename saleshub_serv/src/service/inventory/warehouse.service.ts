@@ -12,6 +12,7 @@ import {
     ListSpecWarehouseStockDto,
 } from '../../dto/warehouse.dto';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
 
 export class WarehouseService {
     private warehouseRepository = AppDataSource.getRepository(Warehouse);
@@ -62,7 +63,7 @@ export class WarehouseService {
     async update(dto: UpdateWarehouseDto) {
         try {
             const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: 1 },
+                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
             });
             if (!warehouse) {
                 return { result: 1, msg: '仓库不存在' };
@@ -105,7 +106,7 @@ export class WarehouseService {
     async delete(dto: DeleteWarehouseDto) {
         try {
             const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: 1 },
+                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
             });
             if (!warehouse) {
                 return { result: 1, msg: '仓库不存在' };
@@ -123,7 +124,7 @@ export class WarehouseService {
                 return { result: 1, msg: '该仓库存在库存，无法删除' };
             }
 
-            warehouse.status = 2;
+            warehouse.status = CommonStatus.Disabled;
             warehouse.update_time = new Date();
             await this.warehouseRepository.save(warehouse);
 
@@ -134,8 +135,8 @@ export class WarehouseService {
                 targetType: 'warehouse',
                 targetId: warehouse.warehouse_id,
                 targetName: warehouse.name,
-                oldValue: JSON.stringify({ name: warehouse.name, status: 1 }),
-                newValue: JSON.stringify({ status: 2 }),
+                oldValue: JSON.stringify({ name: warehouse.name, status: CommonStatus.Normal }),
+                newValue: JSON.stringify({ status: CommonStatus.Disabled }),
             });
             return { result: 0, msg: '删除成功' };
         } catch (error) {
@@ -184,7 +185,7 @@ export class WarehouseService {
         try {
             // 校验规格存在
             const spec = await this.specRepository.findOne({
-                where: { spec_id: dto.spec_id, status: 1 },
+                where: { spec_id: dto.spec_id, status: CommonStatus.Normal },
             });
             if (!spec) {
                 return { result: 1, msg: '规格不存在' };
@@ -192,7 +193,7 @@ export class WarehouseService {
 
             // 校验仓库存在
             const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: 1 },
+                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
             });
             if (!warehouse) {
                 return { result: 1, msg: '仓库不存在' };
@@ -225,7 +226,11 @@ export class WarehouseService {
 
             // 查询是否已存在该规格在该仓库的记录
             let specWarehouse = await this.specWarehouseRepository.findOne({
-                where: { spec_id: dto.spec_id, warehouse_id: dto.warehouse_id, status: 1 },
+                where: {
+                    spec_id: dto.spec_id,
+                    warehouse_id: dto.warehouse_id,
+                    status: CommonStatus.Normal,
+                },
             });
 
             const now = new Date();
@@ -241,7 +246,7 @@ export class WarehouseService {
                 specWarehouse.spec_id = dto.spec_id;
                 specWarehouse.warehouse_id = dto.warehouse_id;
                 specWarehouse.current_stock = dto.quantity;
-                specWarehouse.status = 1;
+                specWarehouse.status = CommonStatus.Normal;
                 specWarehouse.create_time = now;
                 await this.specWarehouseRepository.save(specWarehouse);
             }
@@ -281,7 +286,7 @@ export class WarehouseService {
     async listSpecWarehouseStock(dto: ListSpecWarehouseStockDto) {
         try {
             const spec = await this.specRepository.findOne({
-                where: { spec_id: dto.spec_id, status: 1 },
+                where: { spec_id: dto.spec_id, status: CommonStatus.Normal },
             });
             if (!spec) {
                 return { result: 1, msg: '规格不存在' };

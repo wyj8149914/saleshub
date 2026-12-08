@@ -9,11 +9,7 @@ import {
 } from '../../dto/customer.dto';
 import { getLogger } from '../../utils/logger.util';
 import { recordOperation } from '../log';
-
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态 */
-const STATUS_DISABLED = 2;
+import { CommonStatus } from '../../interfaces/common.enum';
 
 /** 新建/修改/停用启用响应 */
 interface CustomerOpResult {
@@ -80,7 +76,7 @@ export class CustomerService {
                 contact_phone: dto.contact_phone,
                 address: dto.address ?? null,
                 remark: dto.remark ?? null,
-                status: STATUS_NORMAL,
+                status: CommonStatus.Normal,
                 create_time: now,
                 update_time: now,
             });
@@ -132,7 +128,7 @@ export class CustomerService {
     async update(dto: UpdateCustomerDto): Promise<CustomerOpResult> {
         try {
             const customer = await this.customerRepository.findOne({
-                where: { customer_id: dto.customer_id, status: STATUS_NORMAL },
+                where: { customer_id: dto.customer_id, status: CommonStatus.Normal },
             });
             if (!customer) {
                 return { result: 1, msg: '客户档案不存在或已停用' };
@@ -214,7 +210,7 @@ export class CustomerService {
                     'customer.status AS status',
                     "to_char(customer.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('customer.status = :status', { status: dto.status ?? STATUS_NORMAL });
+                .where('customer.status = :status', { status: dto.status ?? CommonStatus.Normal });
 
             if (dto.keyword) {
                 queryBuilder.andWhere(
@@ -273,7 +269,7 @@ export class CustomerService {
                 operationType: 'CUSTOMER',
                 operationCode: 'update_customer_status',
                 operationDesc:
-                    dto.status === STATUS_DISABLED
+                    dto.status === CommonStatus.Disabled
                         ? `停用客户「${customer.customer_name}」`
                         : `启用客户「${customer.customer_name}」`,
                 targetType: 'customer',

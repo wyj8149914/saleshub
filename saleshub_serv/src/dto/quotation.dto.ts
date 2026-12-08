@@ -14,6 +14,7 @@ import {
     ValidateNested,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { QUOTATION_BIZ_STATUS_VALUES } from '../interfaces/quotation.enum';
 
 /** 报价单金额上限(NUMERIC(12,2) 最大 9999999999.99) */
 export const QUOTE_MAX_AMOUNT = 9999999999.99;
@@ -182,7 +183,7 @@ export class ListQuotationDto extends PageDto {
     /** 业务状态:1-已报价,2-成交,3-未成交(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3], { message: '业务状态只能为1-已报价,2-成交,3-未成交' })
+    @IsIn(QUOTATION_BIZ_STATUS_VALUES, { message: '业务状态只能为1-已报价,2-成交,3-未成交' })
     @IsOptional()
     biz_status: number;
 
@@ -224,7 +225,7 @@ export class UpdateQuoteBizStatusDto {
     /** 目标业务状态:1-已报价,2-成交,3-未成交 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3], { message: '业务状态只能为1-已报价,2-成交,3-未成交' })
+    @IsIn(QUOTATION_BIZ_STATUS_VALUES, { message: '业务状态只能为1-已报价,2-成交,3-未成交' })
     biz_status: number;
 
     /** 生成订单的订单名称(可选,仅成交时生效;不传由服务端按客户名称生成默认值) */

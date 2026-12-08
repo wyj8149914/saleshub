@@ -19,17 +19,10 @@ import { generateOrderNo } from '../finace/salesOrder.service';
 import { fileService } from '../file.service';
 import { recordOperation } from '../log';
 import { generateQuotePdfBuffer, renderQuoteHtml } from './quotationPdf';
+import { CommonStatus } from '../../interfaces/common.enum';
+import { QuotationBizStatus } from '../../interfaces/quotation.enum';
+import { OrderStatus, PayStatus } from '../../interfaces/salesOrder.enum';
 
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态(软删除) */
-const STATUS_DISABLED = 2;
-/** 业务状态:1-已报价(创建即此状态) */
-const QUOTE_STATUS_QUOTED = 1;
-/** 业务状态:2-成交(自动生成销售订单) */
-const QUOTE_STATUS_SUCCESS = 2;
-/** 收款状态:1-未收款(成交生成订单的初始收款状态) */
-const PAY_STATUS_UNPAID = 1;
 /** 报价有效期默认天数 */
 const DEFAULT_VALID_DAYS = 15;
 
@@ -118,7 +111,7 @@ export class QuotationService {
         try {
             // 1. 校验客户档案存在且正常
             const customer = await this.customerRepository.findOne({
-                where: { customer_id: dto.customer_id, status: STATUS_NORMAL },
+                where: { customer_id: dto.customer_id, status: CommonStatus.Normal },
             });
             if (!customer) {
                 return { result: 1, msg: '客户档案不存在或已停用' };
@@ -141,8 +134,8 @@ export class QuotationService {
                     invoice_note: dto.invoice_note ?? null,
                     valid_days: dto.valid_days ?? DEFAULT_VALID_DAYS,
                     total_amount: this.calcTotalAmount(dto.items),
-                    biz_status: QUOTE_STATUS_QUOTED,
-                    status: STATUS_NORMAL,
+                    biz_status: QuotationBizStatus.Quoted,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 });
@@ -211,7 +204,7 @@ export class QuotationService {
         try {
             // 1. 校验报价单存在
             const quote = await this.quotationRepository.findOne({
-                where: { quote_id: dto.quote_id, status: STATUS_NORMAL },
+                where: { quote_id: dto.quote_id, status: CommonStatus.Normal },
             });
             if (!quote) {
                 return { result: 1, msg: '报价单不存在或已停用' };
@@ -222,7 +215,7 @@ export class QuotationService {
                 dto.items !== undefined ||
                 dto.customer_id !== undefined ||
                 dto.quote_date !== undefined;
-            if (quote.biz_status === QUOTE_STATUS_SUCCESS && locksDetail) {
+            if (quote.biz_status === QuotationBizStatus.Success && locksDetail) {
                 return { result: 1, msg: '已成交报价单不可修改明细、客户或报价日期' };
             }
 
@@ -236,7 +229,7 @@ export class QuotationService {
             } | null = null;
             if (dto.customer_id !== undefined) {
                 const customer = await this.customerRepository.findOne({
-                    where: { customer_id: dto.customer_id, status: STATUS_NORMAL },
+                    where: { customer_id: dto.customer_id, status: CommonStatus.Normal },
                 });
                 if (!customer) {
                     return { result: 1, msg: '客户档案不存在或已停用' };
@@ -275,8 +268,8 @@ export class QuotationService {
                     // 旧行软删,再写入新行,保持明细历史可追溯
                     await manager.update(
                         QuotationItem,
-                        { quote_id: quote.quote_id, status: STATUS_NORMAL },
-                        { status: STATUS_DISABLED, update_time: new Date() }
+                        { quote_id: quote.quote_id, status: CommonStatus.Normal },
+                        { status: CommonStatus.Disabled, update_time: new Date() }
                     );
                     await manager.save(this.buildItemEntities(manager, quote.quote_id, dto.items!));
                 }
@@ -349,7 +342,7 @@ export class QuotationService {
                     'quote.biz_status AS biz_status',
                     "to_char(quote.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('quote.status = :status', { status: STATUS_NORMAL });
+                .where('quote.status = :status', { status: CommonStatus.Normal });
 
             if (dto.biz_status) {
                 queryBuilder.andWhere('quote.biz_status = :bizStatus', {
@@ -411,7 +404,7 @@ export class QuotationService {
                 ])
                 .where('quote.quote_id = :quoteId AND quote.status = :status', {
                     quoteId: dto.quote_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                 })
                 .getRawOne<QuoteDetailData>();
 
@@ -420,7 +413,7 @@ export class QuotationService {
             }
 
             const items = await this.quotationItemRepository.find({
-                where: { quote_id: dto.quote_id, status: STATUS_NORMAL },
+                where: { quote_id: dto.quote_id, status: CommonStatus.Normal },
                 order: { sort_order: 'ASC' },
             });
 
@@ -441,7 +434,7 @@ export class QuotationService {
     async delete(dto: QuoteIdDto): Promise<QuoteOpResult> {
         try {
             const quote = await this.quotationRepository.findOne({
-                where: { quote_id: dto.quote_id, status: STATUS_NORMAL },
+                where: { quote_id: dto.quote_id, status: CommonStatus.Normal },
             });
             if (!quote) {
                 return { result: 1, msg: '报价单不存在或已停用' };
@@ -449,7 +442,7 @@ export class QuotationService {
 
             await this.quotationRepository.update(
                 { quote_id: dto.quote_id },
-                { status: STATUS_DISABLED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('报价单删除完成:', {
                 quote_id: dto.quote_id,
@@ -499,18 +492,21 @@ export class QuotationService {
     async updateBizStatus(dto: UpdateQuoteBizStatusDto): Promise<QuoteOpResult> {
         try {
             const quote = await this.quotationRepository.findOne({
-                where: { quote_id: dto.quote_id, status: STATUS_NORMAL },
+                where: { quote_id: dto.quote_id, status: CommonStatus.Normal },
             });
             if (!quote) {
                 return { result: 1, msg: '报价单不存在或已停用' };
             }
 
             // 非成交状态:重复设置幂等成功
-            if (quote.biz_status === dto.biz_status && dto.biz_status !== QUOTE_STATUS_SUCCESS) {
+            if (
+                quote.biz_status === dto.biz_status &&
+                dto.biz_status !== QuotationBizStatus.Success
+            ) {
                 return { result: 0, msg: 'success' };
             }
 
-            if (dto.biz_status === QUOTE_STATUS_SUCCESS) {
+            if (dto.biz_status === QuotationBizStatus.Success) {
                 return await this.markQuoteSuccess(quote, dto);
             }
 
@@ -639,15 +635,15 @@ export class QuotationService {
     ): Promise<QuoteOpResult> {
         // 1. 幂等:已有正常订单则直接关联
         const existing = await this.orderRepository.findOne({
-            where: { quote_id: quote.quote_id, status: STATUS_NORMAL },
+            where: { quote_id: quote.quote_id, status: CommonStatus.Normal },
             select: ['order_id', 'order_no'],
         });
         if (existing) {
-            if (quote.biz_status !== QUOTE_STATUS_SUCCESS) {
+            if (quote.biz_status !== QuotationBizStatus.Success) {
                 // 状态曾被改回,现重新成交:恢复成交状态即可
                 await this.quotationRepository.update(
                     { quote_id: quote.quote_id },
-                    { biz_status: QUOTE_STATUS_SUCCESS, update_time: new Date() }
+                    { biz_status: QuotationBizStatus.Success, update_time: new Date() }
                 );
                 await recordOperation({
                     operationType: 'QUOTE',
@@ -657,7 +653,7 @@ export class QuotationService {
                     targetType: 'quotation',
                     targetId: quote.quote_id,
                     targetName: quote.quote_no,
-                    newValue: JSON.stringify({ biz_status: QUOTE_STATUS_SUCCESS }),
+                    newValue: JSON.stringify({ biz_status: QuotationBizStatus.Success }),
                 });
             }
             return {
@@ -688,12 +684,12 @@ export class QuotationService {
                 contact_address: quote.customer_address,
                 amount: quote.total_amount,
                 received_amount: '0.00',
-                pay_status: PAY_STATUS_UNPAID,
+                pay_status: PayStatus.Unpaid,
                 delivery_date: null,
-                order_status: 1,
+                order_status: OrderStatus.PendingDelivery,
                 remark: this.composeOrderRemark(quote),
                 quote_id: quote.quote_id,
-                status: STATUS_NORMAL,
+                status: CommonStatus.Normal,
                 create_time: now,
                 update_time: now,
             });
@@ -701,7 +697,7 @@ export class QuotationService {
             await manager.update(
                 Quotation,
                 { quote_id: quote.quote_id },
-                { biz_status: QUOTE_STATUS_SUCCESS, update_time: now }
+                { biz_status: QuotationBizStatus.Success, update_time: now }
             );
 
             this.logger.info('报价单成交生成订单完成:', {
@@ -723,7 +719,7 @@ export class QuotationService {
             targetName: quote.quote_no,
             oldValue: JSON.stringify({ biz_status: quote.biz_status }),
             newValue: JSON.stringify({
-                biz_status: QUOTE_STATUS_SUCCESS,
+                biz_status: QuotationBizStatus.Success,
                 order_id: order.order_id,
                 order_no: order.order_no,
             }),
@@ -815,7 +811,7 @@ export class QuotationService {
                 price: item.price.toFixed(2),
                 amount: (Math.round(item.quantity * item.price * 100) / 100).toFixed(2),
                 remark: item.remark ?? null,
-                status: STATUS_NORMAL,
+                status: CommonStatus.Normal,
                 create_time: now,
                 update_time: now,
             })

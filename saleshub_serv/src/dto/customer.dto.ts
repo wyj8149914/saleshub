@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { PageDto } from './base.dto';
+import { COMMON_STATUS_VALUES } from '../interfaces/common.enum';
 
 /**
  * 新建客户档案请求DTO(POST /customer/create)
@@ -91,7 +92,7 @@ export class ListCustomerDto extends PageDto {
     /** 状态:1-正常,2-停用(可选,不传查正常) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '状态只能为1-正常,2-停用' })
+    @IsIn(COMMON_STATUS_VALUES, { message: '状态只能为1-正常,2-停用' })
     @IsOptional()
     status: number;
 
@@ -127,6 +128,6 @@ export class UpdateCustomerStatusDto {
     /** 目标状态:1-正常,2-停用 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '状态只能为1-正常,2-停用' })
+    @IsIn(COMMON_STATUS_VALUES, { message: '状态只能为1-正常,2-停用' })
     status: number;
 }

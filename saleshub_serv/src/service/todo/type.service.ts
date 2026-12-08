@@ -5,11 +5,7 @@ import { CreateTodoTypeDto, ListTodoTypeDto, TodoTypeIdDto } from '../../dto/tod
 import { getLogger } from '../../utils/logger.util';
 import { BusinessError } from '../../utils/error.util';
 import { recordOperation } from '../log';
-
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态(软删除) */
-const STATUS_DELETED = 2;
+import { CommonStatus } from '../../interfaces/common.enum';
 
 /** 创建响应 */
 interface TodoTypeCreateResult {
@@ -55,7 +51,7 @@ export class TodoTypeService {
             const typeId = await AppDataSource.transaction(async (manager) => {
                 // 类型名唯一性校验(并发重名由数据库唯一约束兜底)
                 const exists = await manager.findOne(TodoType, {
-                    where: { type_name: dto.type_name, status: STATUS_NORMAL },
+                    where: { type_name: dto.type_name, status: CommonStatus.Normal },
                 });
                 if (exists) {
                     throw new BusinessError(9000, '类型名称已存在');
@@ -66,7 +62,7 @@ export class TodoTypeService {
                     type_id: v7().replace(/-/g, ''),
                     type_name: dto.type_name,
                     user_id: dto.user_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 });
@@ -124,7 +120,7 @@ export class TodoTypeService {
                     'type.status AS status',
                     "to_char(type.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('type.status = :status', { status: STATUS_NORMAL });
+                .where('type.status = :status', { status: CommonStatus.Normal });
 
             if (dto.keyword) {
                 queryBuilder.andWhere('type.type_name LIKE :keyword', {
@@ -153,7 +149,7 @@ export class TodoTypeService {
     async delete(dto: TodoTypeIdDto): Promise<TodoTypeOpResult> {
         try {
             const type = await this.typeRepository.findOne({
-                where: { type_id: dto.type_id, status: STATUS_NORMAL },
+                where: { type_id: dto.type_id, status: CommonStatus.Normal },
             });
             if (!type) {
                 return { result: 1, msg: '待办类型不存在或已删除' };
@@ -161,7 +157,7 @@ export class TodoTypeService {
 
             await this.typeRepository.update(
                 { type_id: dto.type_id },
-                { status: STATUS_DELETED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('待办类型删除完成:', { type_id: dto.type_id });
 

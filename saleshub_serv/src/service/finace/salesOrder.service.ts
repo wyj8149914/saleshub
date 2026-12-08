@@ -20,21 +20,9 @@ import { getLogger } from '../../utils/logger.util';
 import { generateFileUrl } from '../../config/minio.config';
 import { BusinessError } from '../../utils/error.util';
 import { recordOperation } from '../log';
-
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态(软删除) */
-const STATUS_DISABLED = 2;
-/** 订单状态:4-已取消(终态) */
-const ORDER_STATUS_CANCELLED = 4;
-/** 收款状态:1-未收款 */
-const PAY_STATUS_UNPAID = 1;
-/** 收款状态:2-部分收款 */
-const PAY_STATUS_PARTIAL = 2;
-/** 收款状态:3-已收款 */
-const PAY_STATUS_PAID = 3;
-/** 进销项方向:2-销项发票(订单仅可关联销项发票) */
-const DIRECTION_OUTPUT = 2;
+import { CommonStatus } from '../../interfaces/common.enum';
+import { OrderStatus, PayStatus } from '../../interfaces/salesOrder.enum';
+import { InvoiceDirection } from '../../interfaces/invoice.enum';
 
 /** 新建响应 */
 interface OrderCreateResult {
@@ -130,7 +118,7 @@ export class SalesOrderService {
      */
     private async findNormalCustomer(customerId: string): Promise<Customer | null> {
         return this.customerRepository.findOne({
-            where: { customer_id: customerId, status: STATUS_NORMAL },
+            where: { customer_id: customerId, status: CommonStatus.Normal },
         });
     }
 
@@ -166,12 +154,12 @@ export class SalesOrderService {
                     contact_address: customer.address,
                     amount: dto.amount.toFixed(2),
                     received_amount: '0.00',
-                    pay_status: PAY_STATUS_UNPAID,
+                    pay_status: PayStatus.Unpaid,
                     delivery_date: new Date(`${dto.delivery_date}T00:00:00`),
-                    order_status: 1,
+                    order_status: OrderStatus.PendingDelivery,
                     remark: dto.remark ?? null,
                     contract_file_id: dto.contract_file_id ?? null,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 });
@@ -235,7 +223,7 @@ export class SalesOrderService {
         try {
             // 1. 校验订单存在
             const order = await this.orderRepository.findOne({
-                where: { order_id: dto.order_id, status: STATUS_NORMAL },
+                where: { order_id: dto.order_id, status: CommonStatus.Normal },
             });
             if (!order) {
                 return { result: 1, msg: '销售订单不存在或已停用' };
@@ -346,7 +334,7 @@ export class SalesOrderService {
                     'invoice.invoice_number AS invoice_number',
                     "to_char(order.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('order.status = :status', { status: STATUS_NORMAL });
+                .where('order.status = :status', { status: CommonStatus.Normal });
 
             if (dto.order_status) {
                 queryBuilder.andWhere('order.order_status = :orderStatus', {
@@ -439,7 +427,7 @@ export class SalesOrderService {
                 ])
                 .where('order.order_id = :orderId AND order.status = :status', {
                     orderId: dto.order_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                 })
                 .getRawOne<OrderDetailData>();
 
@@ -489,7 +477,7 @@ export class SalesOrderService {
     async delete(dto: OrderIdDto): Promise<OrderOpResult> {
         try {
             const order = await this.orderRepository.findOne({
-                where: { order_id: dto.order_id, status: STATUS_NORMAL },
+                where: { order_id: dto.order_id, status: CommonStatus.Normal },
             });
             if (!order) {
                 return { result: 1, msg: '销售订单不存在或已停用' };
@@ -497,7 +485,7 @@ export class SalesOrderService {
 
             await this.orderRepository.update(
                 { order_id: dto.order_id },
-                { status: STATUS_DISABLED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('销售订单删除完成:', {
                 order_id: dto.order_id,
@@ -546,12 +534,12 @@ export class SalesOrderService {
         try {
             // 1. 校验订单存在且未取消
             const order = await this.orderRepository.findOne({
-                where: { order_id: dto.order_id, status: STATUS_NORMAL },
+                where: { order_id: dto.order_id, status: CommonStatus.Normal },
             });
             if (!order) {
                 return { result: 1, msg: '销售订单不存在或已停用' };
             }
-            if (order.order_status === ORDER_STATUS_CANCELLED) {
+            if (order.order_status === OrderStatus.Cancelled) {
                 return { result: 1, msg: '已取消订单不可收款' };
             }
 
@@ -622,12 +610,12 @@ export class SalesOrderService {
     async updateStatus(dto: UpdateOrderStatusDto): Promise<OrderOpResult> {
         try {
             const order = await this.orderRepository.findOne({
-                where: { order_id: dto.order_id, status: STATUS_NORMAL },
+                where: { order_id: dto.order_id, status: CommonStatus.Normal },
             });
             if (!order) {
                 return { result: 1, msg: '销售订单不存在或已停用' };
             }
-            if (order.order_status === ORDER_STATUS_CANCELLED) {
+            if (order.order_status === OrderStatus.Cancelled) {
                 return { result: 1, msg: '已取消订单为终态,不可变更状态' };
             }
             if (order.order_status === dto.order_status) {
@@ -680,7 +668,7 @@ export class SalesOrderService {
         try {
             // 1. 校验订单存在且正常
             const order = await this.orderRepository.findOne({
-                where: { order_id: dto.order_id, status: STATUS_NORMAL },
+                where: { order_id: dto.order_id, status: CommonStatus.Normal },
             });
             if (!order) {
                 return { result: 1, msg: '销售订单不存在或已停用' };
@@ -693,19 +681,19 @@ export class SalesOrderService {
 
             // 3. 校验发票存在且为销项发票
             const invoice = await this.invoiceRepository.findOne({
-                where: { invoice_id: dto.invoice_id, status: STATUS_NORMAL },
+                where: { invoice_id: dto.invoice_id, status: CommonStatus.Normal },
                 select: ['invoice_id', 'invoice_direction'],
             });
             if (!invoice) {
                 return { result: 1, msg: '发票不存在或已作废' };
             }
-            if (invoice.invoice_direction !== DIRECTION_OUTPUT) {
+            if (invoice.invoice_direction !== InvoiceDirection.Output) {
                 return { result: 1, msg: '仅销项发票可关联销售订单' };
             }
 
             // 4. 校验发票未被其他订单关联
             const bound = await this.orderRepository.findOne({
-                where: { invoice_id: dto.invoice_id, status: STATUS_NORMAL },
+                where: { invoice_id: dto.invoice_id, status: CommonStatus.Normal },
                 select: ['order_id', 'order_no'],
             });
             if (bound && bound.order_id !== dto.order_id) {
@@ -777,7 +765,7 @@ export class SalesOrderService {
                 'COUNT(*) FILTER (WHERE po.production_status = 6) AS shipped',
             ])
             .where('po.sales_order_id IN (:...orderIds)', { orderIds })
-            .andWhere('po.status = :status', { status: STATUS_NORMAL })
+            .andWhere('po.status = :status', { status: CommonStatus.Normal })
             .andWhere('po.production_status != :cancelled', { cancelled: 9 })
             .groupBy('po.sales_order_id')
             .getRawMany<{ sales_order_id: string; total: string; shipped: string }>();
@@ -809,12 +797,12 @@ export class SalesOrderService {
         const receivedCent = Math.round(Number(receivedAmountStr) * 100);
         const amountCent = Math.round(Number(amountStr) * 100);
         if (receivedCent <= 0) {
-            return PAY_STATUS_UNPAID;
+            return PayStatus.Unpaid;
         }
         if (receivedCent >= amountCent) {
-            return PAY_STATUS_PAID;
+            return PayStatus.Paid;
         }
-        return PAY_STATUS_PARTIAL;
+        return PayStatus.Partial;
     }
 }
 

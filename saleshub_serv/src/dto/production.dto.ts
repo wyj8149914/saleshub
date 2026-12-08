@@ -14,6 +14,13 @@ import {
     ValidateNested,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import {
+    INSPECT_RESULT_VALUES,
+    MAKE_TYPE_VALUES,
+    PRODUCTION_STATUS_VALUES,
+    STEP_TYPE_VALUES,
+} from '../interfaces/production.enum';
+import { YES_NO_VALUES } from '../interfaces/common.enum';
 
 /**
  * 生产订单模块请求DTO
@@ -40,7 +47,7 @@ export class StepTemplateItemDto {
     /** 步骤类型:1-普通,2-备料BOM,3-制备 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3], { message: '步骤类型只能为1-普通,2-备料BOM,3-制备' })
+    @IsIn(STEP_TYPE_VALUES, { message: '步骤类型只能为1-普通,2-备料BOM,3-制备' })
     step_type: number;
 }
 
@@ -62,7 +69,7 @@ export class CreateStepTemplateDto {
     /** 是否默认模板:1-否,2-是(设为默认时其余模板自动取消默认) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否默认只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否默认只能为1-否,2-是' })
     @IsOptional()
     is_default?: number;
 
@@ -105,7 +112,7 @@ export class UpdateStepTemplateDto {
     /** 是否默认模板:1-否,2-是(可选) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否默认只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否默认只能为1-否,2-是' })
     @IsOptional()
     is_default?: number;
 
@@ -176,7 +183,7 @@ export class CreateInspectionTemplateDto {
     /** 是否默认模板:1-否,2-是(可选) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否默认只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否默认只能为1-否,2-是' })
     @IsOptional()
     is_default?: number;
 
@@ -217,7 +224,7 @@ export class UpdateInspectionTemplateDto {
     /** 是否默认模板:1-否,2-是(可选) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否默认只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否默认只能为1-否,2-是' })
     @IsOptional()
     is_default?: number;
 
@@ -306,7 +313,7 @@ export class ListProductionDto extends PageDto {
     /** 生产订单状态(可选,单值筛选) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4, 5, 6, 9], {
+    @IsIn(PRODUCTION_STATUS_VALUES, {
         message: '生产订单状态只能为1-待生产,2-生产中,3-检验中,4-包装中,5-待发货,6-已发货,9-已取消',
     })
     @IsOptional()
@@ -373,7 +380,7 @@ export class AddStepDto {
     /** 步骤类型:1-普通,2-备料BOM,3-制备 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3], { message: '步骤类型只能为1-普通,2-备料BOM,3-制备' })
+    @IsIn(STEP_TYPE_VALUES, { message: '步骤类型只能为1-普通,2-备料BOM,3-制备' })
     step_type: number;
 
     /** 截止日期 YYYY-MM-DD(可选) */
@@ -391,14 +398,14 @@ export class AddStepDto {
     /** 是否添加待办:1-否,2-是(默认2-是) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否添加待办只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否添加待办只能为1-否,2-是' })
     @IsOptional()
     add_todo?: number;
 
     /** 制备方式:1-自制,2-外包(仅制备型步骤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '制备方式只能为1-自制,2-外包' })
+    @IsIn(MAKE_TYPE_VALUES, { message: '制备方式只能为1-自制,2-外包' })
     @IsOptional()
     make_type?: number;
 
@@ -447,14 +454,14 @@ export class UpdateStepDto {
     /** 是否添加待办:1-否,2-是(可选) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否添加待办只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否添加待办只能为1-否,2-是' })
     @IsOptional()
     add_todo?: number;
 
     /** 制备方式:1-自制,2-外包(可选) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '制备方式只能为1-自制,2-外包' })
+    @IsIn(MAKE_TYPE_VALUES, { message: '制备方式只能为1-自制,2-外包' })
     @IsOptional()
     make_type?: number;
 
@@ -573,7 +580,7 @@ export class UpdateInspectionDto {
     /** 是否合格:1-未判定,2-合格,3-不合格(可选) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3], { message: '是否合格只能为1-未判定,2-合格,3-不合格' })
+    @IsIn(INSPECT_RESULT_VALUES, { message: '是否合格只能为1-未判定,2-合格,3-不合格' })
     @IsOptional()
     is_passed?: number;
 
