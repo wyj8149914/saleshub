@@ -93,6 +93,10 @@ export interface SalesOrder {
   invoice_id: string | null;
   /** 关联销项发票号码(联查),未关联时为 null */
   invoice_number: string | null;
+  /** 生产进度:该订单名下生产订单总数(不含取消,无生产订单为 0) */
+  production_total: number;
+  /** 生产进度:其中已发货数量 */
+  production_shipped: number;
   /** 状态:1-正常 */
   status: number;
   /** 创建时间,YYYY-MM-DD HH24:MI:SS 格式字符串 */
@@ -105,10 +109,18 @@ export interface SalesOrderPageData {
   items: SalesOrder[];
 }
 
-/** 销售订单详情(含更新时间与合同文件预览地址) */
+/** 销售订单详情(含更新时间、合同文件预览地址与发货信息) */
 export interface SalesOrderDetail extends SalesOrder {
   /** 更新时间,YYYY-MM-DD HH24:MI:SS 格式字符串 */
   update_time: string;
+  /** 发货单号(未发货为 null) */
+  shipment_no: string | null;
+  /** 发货图片 relation_id 列表(未发货为 null) */
+  shipment_images: string[] | null;
+  /** 发货时间,YYYY-MM-DD HH24:MI:SS 格式字符串(未发货为 null) */
+  shipment_time: string | null;
+  /** 发货图片预览地址列表(与 shipment_images 顺序一致) */
+  shipment_image_urls?: string[];
   /** 合同文件预览地址;未上传合同或原始文件缺失时无此字段 */
   contract_url?: string;
 }

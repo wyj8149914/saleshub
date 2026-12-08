@@ -80,6 +80,19 @@
             </a-tag>
           </template>
 
+          <template v-else-if="column.key === 'production_progress'">
+            <a-tag v-if="record.production_total === 0" color="default">未生产</a-tag>
+            <a-tag
+              v-else-if="record.production_shipped === record.production_total"
+              color="success"
+            >
+              已发货 {{ record.production_shipped }}/{{ record.production_total }}
+            </a-tag>
+            <a-tag v-else color="blue">
+              进行中 {{ record.production_shipped }}/{{ record.production_total }}
+            </a-tag>
+          </template>
+
           <template v-else-if="column.key === 'delivery_date'">
             {{ formatDatePart(record.delivery_date) }}
           </template>
@@ -105,6 +118,15 @@
                 @click="openBindInvoice(record as SalesOrder)"
               >
                 关联发票
+              </a-button>
+              <!-- 发货:仅 admin,待交货状态可发货(校验关联生产订单全部待发货) -->
+              <a-button
+                v-if="isAdmin && record.order_status === OrderStatus.PENDING"
+                type="link"
+                size="small"
+                @click="openShip(record as SalesOrder)"
+              >
+                发货
               </a-button>
               <!-- 收款:已收款或已取消订单不可再收款 -->
               <a-button
@@ -153,6 +175,9 @@
 
     <!-- 关联销项发票弹窗 -->
     <SalesOrderBindInvoiceModal v-model:open="bindInvoiceOpen" :order="bindInvoiceTarget" @success="loadList" />
+
+    <!-- 发货弹窗 -->
+    <ShipModal v-model:open="shipOpen" :order="shipTarget" @success="loadList" />
   </div>
 </template>
 
@@ -168,11 +193,17 @@ import { PlusOutlined } from '@ant-design/icons-vue';
 import { salesOrderApi } from '@/api/salesOrder';
 import { ORDER_STATUS_LABELS, PAY_STATUS_LABELS, OrderStatus, PayStatus } from '@/types/salesOrder';
 import type { SalesOrder, SalesOrderListQuery } from '@/types/salesOrder';
+import { useAuthStore } from '@/stores/auth';
 import SalesOrderFormModal from '@/components/order/SalesOrderFormModal.vue';
 import SalesOrderDetailDrawer from '@/components/order/SalesOrderDetailDrawer.vue';
 import SalesOrderReceiveModal from '@/components/order/SalesOrderReceiveModal.vue';
 import SalesOrderStatusModal from '@/components/order/SalesOrderStatusModal.vue';
 import SalesOrderBindInvoiceModal from '@/components/order/SalesOrderBindInvoiceModal.vue';
+import ShipModal from '@/components/order/ShipModal.vue';
+
+const authStore = useAuthStore();
+/** 是否管理员:发货仅 admin 可操作 */
+const isAdmin = computed(() => authStore.isAdmin);
 
 /** 订单状态标签颜色 */
 const ORDER_STATUS_COLORS: Record<number, string> = {
@@ -199,6 +230,7 @@ const columns = [
   { title: '已收金额', dataIndex: 'received_amount', key: 'received_amount', width: 120, align: 'right' as const },
   { title: '收款状态', key: 'pay_status', width: 110 },
   { title: '订单状态', key: 'order_status', width: 100 },
+  { title: '生产进度', key: 'production_progress', width: 130 },
   { title: '预交货日期', key: 'delivery_date', width: 110 },
   { title: '关联发票', dataIndex: 'invoice_number', key: 'invoice_number', width: 180, ellipsis: true },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
@@ -339,6 +371,15 @@ const bindInvoiceTarget = ref<SalesOrder | null>(null);
 const openBindInvoice = (record: SalesOrder) => {
   bindInvoiceTarget.value = record;
   bindInvoiceOpen.value = true;
+};
+
+// ============ 发货弹窗 ============
+const shipOpen = ref(false);
+const shipTarget = ref<SalesOrder | null>(null);
+
+const openShip = (record: SalesOrder) => {
+  shipTarget.value = record;
+  shipOpen.value = true;
 };
 
 /**

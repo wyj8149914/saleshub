@@ -6,7 +6,7 @@ import { Entity, Column, PrimaryColumn } from 'typeorm';
  * - 剩余天数不落库,由 截止日期-当前日期 查询时计算
  * - 延期时直接更新 deadline,历史延期见 TodoPostpone 记录
  * - 是否完成是整条待办的总体状态,不按执行人拆分
- * - 附件以 JSONB 数组存 minio_file.relation_id 列表
+ * - 附件以 VARCHAR 数组存 minio_file.relation_id 列表
  */
 @Entity({ schema: 'inventory', name: 'todo' })
 export class Todo {
@@ -55,9 +55,10 @@ export class Todo {
     // ============ 附件与备注 ============
 
     @Column({
-        type: 'jsonb',
+        type: 'varchar',
+        array: true,
         nullable: true,
-        comment: '附件relation_id列表(JSONB数组,每项为minio_file.relation_id)',
+        comment: '附件relation_id列表(VARCHAR数组,每项为minio_file.relation_id)',
     })
     attachments: string[] | null;
 

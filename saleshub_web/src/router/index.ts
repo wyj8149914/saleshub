@@ -163,7 +163,7 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
-    // 生产管理:全部为占位页
+    // 生产管理:生产订单(生成制作/检验/包装共用列表组件,固定状态过滤不同)+步骤/检验模板管理
     path: '/production',
     component: () => import('@/layouts/DefaultLayout.vue'),
     redirect: '/production/making',
@@ -172,32 +172,34 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'making',
         name: 'ProductionMaking',
-        component: UnderConstruction,
-        meta: { title: '生成制作' },
+        component: () => import('@/views/production/ProductionOrderList.vue'),
+        meta: { title: '生产制作' },
       },
       {
         path: 'inspection',
         name: 'ProductionInspection',
-        component: UnderConstruction,
+        component: () => import('@/views/production/ProductionOrderList.vue'),
+        props: { fixedStatusList: [3] },
         meta: { title: '检验' },
       },
       {
         path: 'packaging',
         name: 'ProductionPackaging',
-        component: UnderConstruction,
+        component: () => import('@/views/production/ProductionOrderList.vue'),
+        props: { fixedStatusList: [4, 5] },
         meta: { title: '包装' },
       },
       {
         path: 'making-steps',
         name: 'ProductionMakingSteps',
-        component: UnderConstruction,
-        meta: { title: '生成步骤' },
+        component: () => import('@/views/production/StepTemplateList.vue'),
+        meta: { title: '生产步骤', requiresAdmin: true },
       },
       {
         path: 'inspection-steps',
         name: 'ProductionInspectionSteps',
-        component: UnderConstruction,
-        meta: { title: '检验步骤' },
+        component: () => import('@/views/production/InspectionTemplateList.vue'),
+        meta: { title: '检验步骤', requiresAdmin: true },
       },
     ],
   },

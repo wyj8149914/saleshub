@@ -2,6 +2,7 @@ import { Application, Router } from 'express';
 import invoiceRouter from './invoice.route';
 import expenseRouter from './expense.route';
 import salesOrderRouter from './salesOrder.route';
+import productionRouter from './production.route';
 import customerRouter from './customer.route';
 import quotationRouter from './quotation.route';
 import todoRouter from './todo.route';
@@ -49,6 +50,7 @@ export function initializeRoutes(app: Application): void {
     app.use(`${apiPrefix}/invoice`, invoiceRouter);
     app.use(`${apiPrefix}/expense`, expenseRouter);
     app.use(`${apiPrefix}/order`, salesOrderRouter);
+    app.use(`${apiPrefix}/production`, productionRouter);
     app.use(`${apiPrefix}/customer`, customerRouter);
     app.use(`${apiPrefix}/quote`, quotationRouter);
     app.use(`${apiPrefix}/todo`, todoRouter);

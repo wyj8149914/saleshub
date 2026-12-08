@@ -1,10 +1,11 @@
 import dayjs from 'dayjs';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
 import { Customer } from '../../entity/customer.entity';
 import { Invoice } from '../../entity/invoice.entity';
 import { SalesOrder } from '../../entity/salesOrder.entity';
+import { ProductionOrder } from '../../entity/productionOrder.entity';
 import { MinioFile } from '../../entity/file.entity';
 import {
     BindOrderInvoiceDto,
@@ -74,6 +75,10 @@ interface OrderListItem {
     invoice_id: string | null;
     /** 关联销项发票号码(未关联为null) */
     invoice_number: string | null;
+    /** 生产进度:该订单名下生产订单总数(不含取消,无生产订单为0) */
+    production_total: number;
+    /** 生产进度:其中已发货数量 */
+    production_shipped: number;
     status: number;
     create_time: string;
 }
@@ -85,10 +90,17 @@ interface OrderListResult {
     datas?: { total: number; items: OrderListItem[] };
 }
 
-/** 详情数据(含合同文件预览地址) */
-interface OrderDetailData extends Omit<OrderListItem, 'create_time'> {
-    create_time: string;
+/** 详情数据(在列表条目基础上增加更新时间、发货信息与合同文件预览地址) */
+interface OrderDetailData extends OrderListItem {
     update_time: string;
+    /** 发货单号(未发货为null) */
+    shipment_no: string | null;
+    /** 发货图片relation_id列表(未发货为null) */
+    shipment_images: string[] | null;
+    /** 发货时间(未发货为null) */
+    shipment_time: string | null;
+    /** 发货图片预览地址列表(与 shipment_images 顺序一致) */
+    shipment_image_urls?: string[];
     /** 合同文件预览地址(文件缺失时无此字段) */
     contract_url?: string;
     /** 内部联查字段(object_name 仅用于生成预览地址) */
@@ -104,6 +116,8 @@ interface OrderDetailResult {
 
 export class SalesOrderService {
     private orderRepository = AppDataSource.getRepository(SalesOrder);
+    private productionRepository = AppDataSource.getRepository(ProductionOrder);
+    private fileRepository = AppDataSource.getRepository(MinioFile);
     private invoiceRepository = AppDataSource.getRepository(Invoice);
     private customerRepository = AppDataSource.getRepository(Customer);
     private logger = getLogger('SALES_ORDER_SERV');
@@ -372,6 +386,9 @@ export class SalesOrderService {
                 .offset(start)
                 .getRawMany<OrderListItem>();
 
+            // 批量挂载生产进度(名下生产订单总数/已发货数)
+            await this.attachProductionAgg(items);
+
             return { result: 0, msg: 'success', datas: { total, items } };
         } catch (error) {
             this.logger.error('查询销售订单列表失败:', error);
@@ -412,6 +429,9 @@ export class SalesOrderService {
                     'order.contract_file_id AS contract_file_id',
                     'order.invoice_id AS invoice_id',
                     'invoice.invoice_number AS invoice_number',
+                    'order.shipment_no AS shipment_no',
+                    'order.shipment_images AS shipment_images',
+                    "to_char(order.shipment_time, 'YYYY-MM-DD HH24:MI:SS') AS shipment_time",
                     'order.status AS status',
                     "to_char(order.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                     "to_char(order.update_time, 'YYYY-MM-DD HH24:MI:SS') AS update_time",
@@ -433,6 +453,25 @@ export class SalesOrderService {
                 datas.contract_url = generateFileUrl(datas.file_object_name);
             }
             delete datas.file_object_name;
+
+            // 发货时间格式化
+            datas.shipment_time = row.shipment_time ? String(row.shipment_time) : null;
+
+            // 发货图片预览地址(联查 minio_file)
+            if (row.shipment_images?.length) {
+                const files = await this.fileRepository.find({
+                    where: { relation_id: In(row.shipment_images) },
+                });
+                const urlMap = new Map(
+                    files.map((file) => [file.relation_id, generateFileUrl(file.object_name)])
+                );
+                datas.shipment_image_urls = row.shipment_images
+                    .map((id) => urlMap.get(id))
+                    .filter((url): url is string => !!url);
+            }
+
+            // 挂载生产进度
+            await this.attachProductionAgg([datas]);
 
             return { result: 0, msg: 'success', datas };
         } catch (error) {
@@ -709,6 +748,52 @@ export class SalesOrderService {
                 targetId: dto.order_id,
             });
             return { result: 1, msg: '操作失败' };
+        }
+    }
+
+    /**
+     * 批量挂载生产进度到订单条目(名下生产订单总数/已发货数)
+     * - 只统计正常状态(status=1)且未取消(production_status!=9)的生产订单
+     * - 无生产订单时补 0,前端据此展示「未生产」
+     *
+     * @param items 订单条目列表(含 order_id,原地追加 production_total/production_shipped)
+     */
+    private async attachProductionAgg(
+        items: { order_id: string; production_total: number; production_shipped: number }[]
+    ): Promise<void> {
+        const orderIds = [...new Set(items.map((item) => item.order_id))];
+        if (orderIds.length === 0) {
+            return;
+        }
+        for (const item of items) {
+            item.production_total = 0;
+            item.production_shipped = 0;
+        }
+        const rows = await this.productionRepository
+            .createQueryBuilder('po')
+            .select([
+                'po.sales_order_id AS sales_order_id',
+                'COUNT(*) AS total',
+                'COUNT(*) FILTER (WHERE po.production_status = 6) AS shipped',
+            ])
+            .where('po.sales_order_id IN (:...orderIds)', { orderIds })
+            .andWhere('po.status = :status', { status: STATUS_NORMAL })
+            .andWhere('po.production_status != :cancelled', { cancelled: 9 })
+            .groupBy('po.sales_order_id')
+            .getRawMany<{ sales_order_id: string; total: string; shipped: string }>();
+
+        const aggMap = new Map(
+            rows.map((row) => [
+                row.sales_order_id,
+                { total: Number(row.total), shipped: Number(row.shipped) },
+            ])
+        );
+        for (const item of items) {
+            const agg = aggMap.get(item.order_id);
+            if (agg) {
+                item.production_total = agg.total;
+                item.production_shipped = agg.shipped;
+            }
         }
     }
 

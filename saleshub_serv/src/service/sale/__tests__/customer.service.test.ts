@@ -148,8 +148,8 @@ describe('CustomerService.update', () => {
     });
 
     test('改名与其他客户重名时拒绝', async () => {
-        repo('Customer').findOne
-            .mockResolvedValueOnce({
+        repo('Customer')
+            .findOne.mockResolvedValueOnce({
                 customer_id: 'c1',
                 customer_name: '广东明阳',
                 contact_name: '吴博',

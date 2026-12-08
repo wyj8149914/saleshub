@@ -83,6 +83,22 @@ export class SalesOrder {
     @Column({ type: 'varchar', length: 500, nullable: true, comment: '备注' })
     remark: string | null;
 
+    // ============ 发货信息(生产订单全部包装完成后在订单侧发货) ============
+
+    @Column({ type: 'varchar', length: 50, nullable: true, comment: '发货单号(手填快递/物流单号)' })
+    shipment_no: string | null;
+
+    @Column({
+        type: 'varchar',
+        array: true,
+        nullable: true,
+        comment: '发货图片relation_id列表(VARCHAR数组,每项为minio_file.relation_id)',
+    })
+    shipment_images: string[] | null;
+
+    @Column({ type: 'timestamp', nullable: true, comment: '发货时间' })
+    shipment_time: Date | null;
+
     // ============ 关联信息 ============
 
     @Column({
