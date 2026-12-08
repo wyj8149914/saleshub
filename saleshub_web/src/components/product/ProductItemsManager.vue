@@ -147,7 +147,9 @@
             />
           </template>
           <template v-else-if="column.key === 'actions'">
-            <a-button type="link" size="small" danger @click="handleRemoveDirect(record as SelectedItem)"> 移除 </a-button>
+            <a-button type="link" size="small" danger @click="handleRemoveDirect(record as SelectedItem)">
+              移除
+            </a-button>
           </template>
         </template>
       </a-table>

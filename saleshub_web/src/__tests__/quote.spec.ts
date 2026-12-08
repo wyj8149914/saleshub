@@ -1,12 +1,6 @@
 import { describe, it, expect } from 'vitest';
 
-import {
-  calcItemAmount,
-  calcTotalAmount,
-  defaultOrderTitle,
-  formatAmount,
-  validateQuoteItems,
-} from '@/utils/quote';
+import { calcItemAmount, calcTotalAmount, defaultOrderTitle, formatAmount, validateQuoteItems } from '@/utils/quote';
 import type { QuoteFormItemRow } from '@/utils/quote';
 
 /** 构造明细行 */

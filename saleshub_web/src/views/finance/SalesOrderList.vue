@@ -82,15 +82,10 @@
 
           <template v-else-if="column.key === 'production_progress'">
             <a-tag v-if="record.production_total === 0" color="default">未生产</a-tag>
-            <a-tag
-              v-else-if="record.production_shipped === record.production_total"
-              color="success"
-            >
+            <a-tag v-else-if="record.production_shipped === record.production_total" color="success">
               已发货 {{ record.production_shipped }}/{{ record.production_total }}
             </a-tag>
-            <a-tag v-else color="blue">
-              进行中 {{ record.production_shipped }}/{{ record.production_total }}
-            </a-tag>
+            <a-tag v-else color="blue"> 进行中 {{ record.production_shipped }}/{{ record.production_total }} </a-tag>
           </template>
 
           <template v-else-if="column.key === 'delivery_date'">

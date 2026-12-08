@@ -46,7 +46,12 @@
             <template v-else-if="column.key === 'action'">
               <a-space :size="0">
                 <a-button type="link" size="small" @click="openNodeForm(record as ProcessNodeItem)">编辑</a-button>
-                <a-button type="link" size="small" :disabled="index === 0" @click="handleMoveNode(record as ProcessNodeItem, 1)">
+                <a-button
+                  type="link"
+                  size="small"
+                  :disabled="index === 0"
+                  @click="handleMoveNode(record as ProcessNodeItem, 1)"
+                >
                   上移
                 </a-button>
                 <a-button

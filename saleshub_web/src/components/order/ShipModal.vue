@@ -26,15 +26,7 @@
         <div class="image-list">
           <div v-for="(img, idx) in images" :key="img.relationId" class="image-item">
             <img :src="img.url" class="image-thumb" />
-            <a-button
-              type="link"
-              danger
-              size="small"
-              class="image-del"
-              @click="removeImage(idx)"
-            >
-              移除
-            </a-button>
+            <a-button type="link" danger size="small" class="image-del" @click="removeImage(idx)"> 移除 </a-button>
           </div>
           <a-upload
             :show-upload-list="false"
@@ -104,7 +96,7 @@ watch(
       shipmentNo.value = '';
       images.value = [];
     }
-  }
+  },
 );
 
 /** 上传单张图片(类型/大小校验在 uploadImage 内) */

@@ -31,11 +31,7 @@
 
           <template v-else-if="column.key === 'action'">
             <a-button v-if="isAdmin" type="link" size="small" @click="openForm(record as StepTemplate)">编辑</a-button>
-            <a-popconfirm
-              v-if="isAdmin"
-              title="确认删除该模板?已生成的生产订单不受影响"
-              @confirm="handleDelete(record as StepTemplate)"
-            >
+            <a-popconfirm v-if="isAdmin" title="确认删除该模板?" @confirm="handleDelete(record as StepTemplate)">
               <a-button type="link" size="small" danger>删除</a-button>
             </a-popconfirm>
           </template>

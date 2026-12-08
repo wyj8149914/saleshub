@@ -53,11 +53,7 @@
           </a-radio-group>
         </a-form-item>
         <a-form-item label="供应商名称/备注">
-          <a-input
-            v-model:value="form.supplier_note"
-            placeholder="外包时可填供应商名称(选填)"
-            :maxlength="200"
-          />
+          <a-input v-model:value="form.supplier_note" placeholder="外包时可填供应商名称(选填)" :maxlength="200" />
         </a-form-item>
       </template>
     </a-form>
@@ -130,7 +126,7 @@ watch(
       form.make_type = props.step.make_type ?? MakeType.SELF;
       form.supplier_note = props.step.supplier_note ?? '';
     }
-  }
+  },
 );
 
 /** 保存步骤修改 */

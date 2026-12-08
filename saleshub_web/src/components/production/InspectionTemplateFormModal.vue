@@ -49,13 +49,7 @@
               placeholder="默认判定基准(选填)"
               :maxlength="500"
             />
-            <a-button
-              type="link"
-              danger
-              size="small"
-              :disabled="form.items.length === 1"
-              @click="removeItem(idx)"
-            >
+            <a-button type="link" danger size="small" :disabled="form.items.length === 1" @click="removeItem(idx)">
               <DeleteOutlined />
             </a-button>
           </div>
@@ -126,7 +120,7 @@ watch(
         form.items = [{ item_name: '', criteria: '' }];
       }
     }
-  }
+  },
 );
 
 const addItem = () => {

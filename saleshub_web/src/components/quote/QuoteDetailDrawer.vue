@@ -1,11 +1,5 @@
 <template>
-  <a-drawer
-    :open="open"
-    title="报价单详情"
-    width="880px"
-    :mask-closable="!loading"
-    @close="emit('update:open', false)"
-  >
+  <a-drawer :open="open" title="报价单详情" width="880px" :mask-closable="!loading" @close="emit('update:open', false)">
     <a-spin :spinning="loading">
       <template v-if="detail">
         <a-descriptions :column="2" bordered size="small">

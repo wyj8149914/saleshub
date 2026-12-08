@@ -45,10 +45,7 @@ export const productionApi = {
 
   /** 创建生产订单(仅 admin;一单多产品行;步骤/检验项由模板生成) */
   create(payload: ProductionCreatePayload) {
-    return http.post<{ production_id: string; production_no: string }>(
-      '/saleshub/production/create',
-      payload
-    );
+    return http.post<{ production_id: string; production_no: string }>('/saleshub/production/create', payload);
   },
 
   /** 取消生产订单(仅 admin;已发货/已取消不可取消) */

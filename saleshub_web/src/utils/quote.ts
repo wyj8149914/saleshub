@@ -78,8 +78,6 @@ export function validateQuoteItems(items: QuoteFormItemRow[]): string | null {
  */
 export function defaultOrderTitle(customerName: string, firstProductName?: string): string {
   const product = firstProductName?.trim();
-  const title = product
-    ? `${customerName}-${product}`
-    : `${customerName}-销售订单`;
+  const title = product ? `${customerName}-${product}` : `${customerName}-销售订单`;
   return title.slice(0, 100);
 }

@@ -26,7 +26,10 @@
         <a-form-item
           label="订单名称"
           name="order_title"
-          :rules="[{ required: true, message: '请输入订单名称' }, { max: 100, message: '订单名称最长100字符' }]"
+          :rules="[
+            { required: true, message: '请输入订单名称' },
+            { max: 100, message: '订单名称最长100字符' },
+          ]"
           extra="确认成交后将按此名称自动生成销售订单(客户与金额自动带入)"
         >
           <a-input v-model:value="orderTitle" placeholder="请输入订单名称" />
@@ -84,10 +87,7 @@ const prepare = async () => {
   try {
     const res = await quoteApi.detail(props.quote.quote_id);
     detail.value = res.datas;
-    orderTitle.value = defaultOrderTitle(
-      props.quote.customer_name,
-      res.datas?.items[0]?.product_name,
-    );
+    orderTitle.value = defaultOrderTitle(props.quote.customer_name, res.datas?.items[0]?.product_name);
   } catch {
     // 详情拉取失败仍允许提交,错误已由全局拦截器提示
   } finally {

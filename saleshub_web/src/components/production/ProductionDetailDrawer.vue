@@ -38,12 +38,7 @@
         <!-- 生产步骤 -->
         <div class="section-title">
           生产步骤
-          <a-button
-            v-if="isAdmin && statusEditable"
-            type="link"
-            size="small"
-            @click="addStepOpen = true"
-          >
+          <a-button v-if="isAdmin && statusEditable" type="link" size="small" @click="addStepOpen = true">
             <PlusOutlined />
             添加步骤
           </a-button>
@@ -59,10 +54,17 @@
             <div class="step-head">
               <span class="step-index">{{ index + 1 }}</span>
               <span class="step-name">{{ step.step_name }}</span>
-              <a-tag :color="step.step_type === StepType.BOM ? 'orange' : step.step_type === StepType.MAKE ? 'blue' : 'default'">
+              <a-tag
+                :color="
+                  step.step_type === StepType.BOM ? 'orange' : step.step_type === StepType.MAKE ? 'blue' : 'default'
+                "
+              >
                 {{ STEP_TYPE_LABELS[step.step_type] }}
               </a-tag>
-              <a-tag v-if="step.step_type === StepType.MAKE && step.make_type" :color="step.make_type === MakeType.OUTSOURCED ? 'volcano' : 'green'">
+              <a-tag
+                v-if="step.step_type === StepType.MAKE && step.make_type"
+                :color="step.make_type === MakeType.OUTSOURCED ? 'volcano' : 'green'"
+              >
                 {{ MAKE_TYPE_LABELS[step.make_type] }}
               </a-tag>
               <a-tag v-if="step.add_todo === 2" color="purple">待办</a-tag>
@@ -184,7 +186,13 @@
                 />
                 <a-tag
                   v-else
-                  :color="record.is_passed === InspectResult.PASSED ? 'success' : record.is_passed === InspectResult.FAILED ? 'error' : 'default'"
+                  :color="
+                    record.is_passed === InspectResult.PASSED
+                      ? 'success'
+                      : record.is_passed === InspectResult.FAILED
+                        ? 'error'
+                        : 'default'
+                  "
                 >
                   {{ INSPECT_RESULT_LABELS[record.is_passed] }}
                 </a-tag>
@@ -195,7 +203,9 @@
                   :value="record.remark ?? ''"
                   placeholder="备注(不合格时必填)"
                   :maxlength="500"
-                  @blur="(e: FocusEvent) => handleRemarkSave(record as InspectionRow, (e.target as HTMLInputElement).value)"
+                  @blur="
+                    (e: FocusEvent) => handleRemarkSave(record as InspectionRow, (e.target as HTMLInputElement).value)
+                  "
                 />
                 <span v-else>{{ record.remark || '-' }}</span>
               </template>
@@ -221,7 +231,7 @@
               包装完成 {{ detail.package_completed_time }}
             </a-tag>
             <template v-else-if="isAdmin && detail.production_status === ProductionStatus.PACKAGING">
-              <a-popconfirm title="确认完成包装?材料将合并生成一张出库单" @confirm="handleCompletePackage">
+              <a-popconfirm title="确认完成包装?" @confirm="handleCompletePackage">
                 <a-button type="link" size="small">完成包装</a-button>
               </a-popconfirm>
             </template>
@@ -321,7 +331,12 @@
           <a-input v-model:value="inspectionAddForm.item_name" placeholder="如:老化测试" :maxlength="100" />
         </a-form-item>
         <a-form-item label="判定基准(可选)">
-          <a-textarea v-model:value="inspectionAddForm.criteria" placeholder="判定基准说明" :rows="3" :maxlength="500" />
+          <a-textarea
+            v-model:value="inspectionAddForm.criteria"
+            placeholder="判定基准说明"
+            :rows="3"
+            :maxlength="500"
+          />
         </a-form-item>
       </a-form>
     </a-modal>
@@ -449,7 +464,7 @@ watch(
       detail.value = null;
       loadDetail();
     }
-  }
+  },
 );
 
 // ============ 步骤操作 ============
@@ -547,7 +562,7 @@ const stepMaterialsOf = (stepId: string): StepMaterialRow[] =>
 
 const handleAddStepMaterial = async (
   step: ProductionStep,
-  payload: { item_id: string; spec_id: string; quantity: number }
+  payload: { item_id: string; spec_id: string; quantity: number },
 ) => {
   if (!authStore.user) return;
   try {
@@ -770,7 +785,13 @@ const bomColumns = [
   { title: '产品', dataIndex: 'product_name', key: 'product_name', width: 140, ellipsis: true },
   { title: '零件', dataIndex: 'item_name', key: 'item_name', ellipsis: true },
   { title: '规格', dataIndex: 'spec', key: 'spec', width: 120, ellipsis: true },
-  { title: '单台用量', dataIndex: 'quantity_per_product', key: 'quantity_per_product', width: 90, align: 'right' as const },
+  {
+    title: '单台用量',
+    dataIndex: 'quantity_per_product',
+    key: 'quantity_per_product',
+    width: 90,
+    align: 'right' as const,
+  },
   { title: '需求数量', dataIndex: 'quantity_total', key: 'quantity_total', width: 90, align: 'right' as const },
 ];
 

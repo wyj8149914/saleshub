@@ -55,13 +55,7 @@
           </a-descriptions-item>
           <a-descriptions-item label="发货图片" :span="2">
             <div v-if="detail.shipment_image_urls?.length" class="ship-images">
-              <a
-                v-for="url in detail.shipment_image_urls"
-                :key="url"
-                :href="url"
-                target="_blank"
-                rel="noopener"
-              >
+              <a v-for="url in detail.shipment_image_urls" :key="url" :href="url" target="_blank" rel="noopener">
                 <img :src="url" class="ship-thumb" />
               </a>
             </div>
@@ -101,9 +95,7 @@
               </a-tag>
             </template>
             <template v-else-if="column.key === 'action'">
-              <a-button type="link" size="small" @click="productionDetailId = (record as ProductionOrder).production_id; productionDetailOpen = true">
-                详情
-              </a-button>
+              <a-button type="link" size="small" @click="openDetail(record as ProductionOrder)"> 详情 </a-button>
             </template>
           </template>
         </a-table>
@@ -112,14 +104,14 @@
     </a-spin>
 
     <!-- 创建生产订单弹窗(固定本订单) -->
-    <ProductionCreateModal
-      v-model:open="createOpen"
-      :order-id="orderId"
-      @success="loadDetail"
-    />
+    <ProductionCreateModal v-model:open="createOpen" :order-id="orderId" @success="loadDetail" />
 
     <!-- 生产订单详情抽屉 -->
-    <ProductionDetailDrawer v-model:open="productionDetailOpen" :production-id="productionDetailId" :user-options="userOptions" />
+    <ProductionDetailDrawer
+      v-model:open="productionDetailOpen"
+      :production-id="productionDetailId"
+      :user-options="userOptions"
+    />
   </a-drawer>
 </template>
 
@@ -136,10 +128,7 @@ import { productionApi } from '@/api/production';
 import { userApi } from '@/api/user';
 import { ORDER_STATUS_LABELS, PAY_STATUS_LABELS, OrderStatus } from '@/types/salesOrder';
 import type { SalesOrderDetail } from '@/types/salesOrder';
-import {
-  PRODUCTION_STATUS_COLORS,
-  PRODUCTION_STATUS_LABELS,
-} from '@/types/production';
+import { PRODUCTION_STATUS_COLORS, PRODUCTION_STATUS_LABELS } from '@/types/production';
 import type { ProductionOrder } from '@/types/production';
 import { useAuthStore } from '@/stores/auth';
 import ProductionCreateModal from '@/components/production/ProductionCreateModal.vue';
@@ -242,6 +231,11 @@ const productionDetailId = ref('');
 /** 预交货日期仅展示日期部分 */
 const formatDatePart = (date: string): string => {
   return date ? date.slice(0, 10) : '-';
+};
+
+const openDetail = (record: ProductionOrder) => {
+  productionDetailId.value = (record as ProductionOrder).production_id;
+  productionDetailOpen.value = true;
 };
 
 watch(

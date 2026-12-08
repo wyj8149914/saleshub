@@ -9,10 +9,7 @@
  * @param disposition 响应头 content-disposition 值(可能为空)
  * @param fallback 解析失败时的默认文件名
  */
-export function parseDispositionFilename(
-  disposition: string | undefined,
-  fallback: string,
-): string {
+export function parseDispositionFilename(disposition: string | undefined, fallback: string): string {
   if (!disposition) {
     return fallback;
   }

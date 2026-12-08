@@ -32,12 +32,10 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <a-button v-if="isAdmin" type="link" size="small" @click="openForm(record as InspectionTemplate)">编辑</a-button>
-            <a-popconfirm
-              v-if="isAdmin"
-              title="确认删除该模板?已生成的检验项不受影响"
-              @confirm="handleDelete(record as InspectionTemplate)"
+            <a-button v-if="isAdmin" type="link" size="small" @click="openForm(record as InspectionTemplate)"
+              >编辑</a-button
             >
+            <a-popconfirm v-if="isAdmin" title="确认删除该模板?" @confirm="handleDelete(record as InspectionTemplate)">
               <a-button type="link" size="small" danger>删除</a-button>
             </a-popconfirm>
           </template>

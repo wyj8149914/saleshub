@@ -72,13 +72,7 @@
               placeholder="数量"
               @change="(v: string | number | null) => (row.quantity = (v ?? 1) as number)"
             />
-            <a-button
-              type="link"
-              danger
-              size="small"
-              :disabled="form.items.length === 1"
-              @click="removeRow(idx)"
-            >
+            <a-button type="link" danger size="small" :disabled="form.items.length === 1" @click="removeRow(idx)">
               <DeleteOutlined />
             </a-button>
           </div>
@@ -158,7 +152,7 @@ const orderOptions = computed(() =>
   orders.value.map((o) => ({
     label: `${o.order_no} ${o.order_title}(${o.customer_name})`,
     value: o.order_id,
-  }))
+  })),
 );
 
 /** 固定订单时展示文案 */
@@ -168,7 +162,7 @@ const fixedOrderLabel = computed(() => {
 });
 
 const productOptions = computed(() =>
-  products.value.map((p) => ({ label: `${p.name} (${p.code})`, value: p.product_id }))
+  products.value.map((p) => ({ label: `${p.name} (${p.code})`, value: p.product_id })),
 );
 
 /** 模板选项(标注默认) */
@@ -176,14 +170,14 @@ const stepTemplateOptions = computed(() =>
   stepTemplates.value.map((t) => ({
     label: t.is_default === 2 ? `${t.template_name}(默认)` : t.template_name,
     value: t.template_id,
-  }))
+  })),
 );
 
 const inspectionTemplateOptions = computed(() =>
   inspectionTemplates.value.map((t) => ({
     label: t.is_default === 2 ? `${t.template_name}(默认)` : t.template_name,
     value: t.template_id,
-  }))
+  })),
 );
 
 const filterOption = (input: string, option?: DefaultOptionType) =>
@@ -307,7 +301,7 @@ watch(
       loadProducts();
       loadTemplates();
     }
-  }
+  },
 );
 </script>
 

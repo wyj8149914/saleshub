@@ -83,7 +83,9 @@
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
-              <a-button v-else type="link" size="small" @click="handleRestoreProcess(record as ProcessListItem)">恢复</a-button>
+              <a-button v-else type="link" size="small" @click="handleRestoreProcess(record as ProcessListItem)"
+                >恢复</a-button
+              >
             </template>
           </template>
         </template>

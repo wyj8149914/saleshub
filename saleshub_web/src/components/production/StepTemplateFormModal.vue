@@ -44,13 +44,7 @@
               :maxlength="50"
             />
             <a-select v-model:value="row.step_type" class="row-type" :options="stepTypeOptions" />
-            <a-button
-              type="link"
-              danger
-              size="small"
-              :disabled="form.steps.length === 1"
-              @click="removeStep(idx)"
-            >
+            <a-button type="link" danger size="small" :disabled="form.steps.length === 1" @click="removeStep(idx)">
               <DeleteOutlined />
             </a-button>
           </div>
@@ -127,7 +121,7 @@ watch(
         form.steps = [{ step_name: '', step_type: StepType.NORMAL }];
       }
     }
-  }
+  },
 );
 
 const addStep = () => {

@@ -48,9 +48,7 @@ const itemId = ref('');
 const specId = ref('');
 const quantity = ref<number>(1);
 
-const itemOptions = computed(() =>
-  items.value.map((i) => ({ label: `${i.name} (${i.code})`, value: i.item_id }))
-);
+const itemOptions = computed(() => items.value.map((i) => ({ label: `${i.name} (${i.code})`, value: i.item_id })));
 
 /** 当前选中零件 */
 const currentItem = computed(() => items.value.find((i) => i.item_id === itemId.value));
@@ -67,7 +65,7 @@ const specOptions = computed(() =>
   (currentItem.value?.specs ?? []).map((s) => ({
     label: `${s.spec || '默认'} (库存:${s.current_stock}${currentItem.value?.unit || ''})`,
     value: s.spec_id,
-  }))
+  })),
 );
 
 const canSubmit = computed(() => !!itemId.value && (!needsSpec.value || !!specId.value) && quantity.value >= 1);

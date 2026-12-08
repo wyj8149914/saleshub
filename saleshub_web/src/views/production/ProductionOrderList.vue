@@ -23,11 +23,7 @@
       <!-- 状态页签:固定过滤页面(检验/包装)不显示 -->
       <a-tabs v-if="!fixedStatusList" v-model:active-key="statusTabKey" class="list-tabs" @change="handleSearch">
         <a-tab-pane key="all" tab="全部" />
-        <a-tab-pane
-          v-for="opt in tabStatusOptions"
-          :key="String(opt.value)"
-          :tab="opt.label"
-        />
+        <a-tab-pane v-for="opt in tabStatusOptions" :key="String(opt.value)" :tab="opt.label" />
       </a-tabs>
 
       <a-table
@@ -77,11 +73,7 @@
     <ProductionCreateModal v-model:open="createOpen" @success="loadList" />
 
     <!-- 生产订单详情抽屉 -->
-    <ProductionDetailDrawer
-      v-model:open="detailOpen"
-      :production-id="detailId"
-      :user-options="userOptions"
-    />
+    <ProductionDetailDrawer v-model:open="detailOpen" :production-id="detailId" :user-options="userOptions" />
   </div>
 </template>
 
@@ -95,11 +87,7 @@ import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
 import { productionApi } from '@/api/production';
-import {
-  PRODUCTION_STATUS_COLORS,
-  PRODUCTION_STATUS_LABELS,
-  ProductionStatus,
-} from '@/types/production';
+import { PRODUCTION_STATUS_COLORS, PRODUCTION_STATUS_LABELS, ProductionStatus } from '@/types/production';
 import type { ProductionOrder, ProductionListQuery } from '@/types/production';
 import { userApi } from '@/api/user';
 import { useAuthStore } from '@/stores/auth';
@@ -203,8 +191,7 @@ const handlePageChange = (page: number, size: number) => {
 
 /** 可取消:非已发货/已取消 */
 const canCancel = (record: ProductionOrder) =>
-  record.production_status !== ProductionStatus.SHIPPED &&
-  record.production_status !== ProductionStatus.CANCELLED;
+  record.production_status !== ProductionStatus.SHIPPED && record.production_status !== ProductionStatus.CANCELLED;
 
 const handleCancel = async (record: ProductionOrder) => {
   if (!authStore.user) return;
