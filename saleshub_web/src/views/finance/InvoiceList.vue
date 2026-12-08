@@ -128,6 +128,13 @@
             </a-tooltip>
           </template>
 
+          <template v-else-if="column.key === 'seller_name'">
+            <!-- 销售方名称过长时截断,hover 显示完整内容 -->
+            <a-tooltip :title="record.seller_name || ''">
+              <div class="seller-name-cell">{{ record.seller_name || '-' }}</div>
+            </a-tooltip>
+          </template>
+
           <template v-else-if="column.key === 'sub_type_desc'">
             {{ record.sub_type_desc || '-' }}
           </template>
@@ -251,16 +258,16 @@ import InvoiceDetailDrawer from '@/components/invoice/InvoiceDetailDrawer.vue';
 const columns = [
   { title: '发票号码', dataIndex: 'invoice_number', key: 'invoice_number', width: 200, fixed: 'left' as const },
   { title: '产品名称', dataIndex: 'item_names', key: 'item_names', width: 220 },
-  { title: '销售方', dataIndex: 'seller_name', key: 'seller_name', ellipsis: true },
+  { title: '销售方', dataIndex: 'seller_name', key: 'seller_name', width: 200 },
   { title: '价税合计', dataIndex: 'total_amount', key: 'total_amount', align: 'right' as const },
   { title: '报税状态', dataIndex: 'is_tax_filed', key: 'is_tax_filed' },
   { title: '报销状态', dataIndex: 'is_reimbursed', key: 'is_reimbursed' },
   { title: '性质', dataIndex: 'invoice_nature', key: 'invoice_nature' },
   { title: '用途', dataIndex: 'invoice_purpose', key: 'invoice_purpose' },
-  { title: '发票类型', dataIndex: 'sub_type_desc', key: 'sub_type_desc' },
   { title: '开票日期', dataIndex: 'invoice_date', key: 'invoice_date' },
   { title: '报税时间', dataIndex: 'tax_filed_time', key: 'tax_filed_time' },
   { title: '报销时间', dataIndex: 'reimbursed_time', key: 'reimbursed_time' },
+  { title: '发票类型', dataIndex: 'sub_type_desc', key: 'sub_type_desc' },
   { title: '上传人', dataIndex: 'user_name', key: 'user_name' },
   { title: '购买方', dataIndex: 'buyer_name', key: 'buyer_name', ellipsis: true },
   { title: '税额', dataIndex: 'tax_amount', key: 'tax_amount', align: 'right' as const },
@@ -635,6 +642,14 @@ onMounted(() => {
 
 /* 产品名称单元格:固定最大宽度,超出单行省略,hover 由 a-tooltip 展示全文 */
 .item-names-cell {
+  max-width: 200px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* 销售方单元格:固定最大宽度,超出单行省略,hover 由 a-tooltip 展示全文 */
+.seller-name-cell {
   max-width: 200px;
   overflow: hidden;
   white-space: nowrap;
