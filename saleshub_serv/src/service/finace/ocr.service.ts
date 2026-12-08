@@ -10,7 +10,7 @@ import { getLogger } from '../../utils/logger.util';
 import { fileService } from '../file.service';
 import { mapInvoiceItem } from './invoice.mapper';
 import { recordOperation } from '../log';
-import { OrcResponse } from '../../interface/orc.interface';
+import { OrcResponse } from '../../interfaces/orc.interface';
 import { CommonStatus } from '../../interfaces/common.enum';
 import { InvoiceDirection } from '../../interfaces/invoice.enum';
 

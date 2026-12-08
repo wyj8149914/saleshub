@@ -19,6 +19,7 @@ import { BusinessError } from '../../utils/error.util';
 import { checkAdmin } from '../common';
 import { recordOperation } from '../log';
 import { CommonStatus, YesNo } from '../../interfaces/common.enum';
+import dayjs from 'dayjs';
 
 /** 模板项列表条目 */
 interface TemplateItemRow {
@@ -315,7 +316,7 @@ export class ProductionTemplateService {
                 is_default: t.is_default,
                 remark: t.remark,
                 status: t.status,
-                create_time: t.create_time.toISOString(),
+                create_time: dayjs(t.create_time).format('YYYY-MM-DD HH:mm:ss'),
                 steps: grouped.get(t.template_id) ?? [],
             }));
             return { result: 0, msg: 'success', datas: { items: datas } };
@@ -562,7 +563,7 @@ export class ProductionTemplateService {
                 is_default: t.is_default,
                 remark: t.remark,
                 status: t.status,
-                create_time: t.create_time.toISOString(),
+                create_time: dayjs(t.create_time).format('YYYY-MM-DD HH:mm:ss'),
                 items: grouped.get(t.template_id) ?? [],
             }));
             return { result: 0, msg: 'success', datas: { items: datas } };
