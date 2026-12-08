@@ -11,6 +11,7 @@ import {
     Min,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { ORDER_STATUS_VALUES, PAY_STATUS_VALUES } from '../interfaces/salesOrder.enum';
 
 /** 销售订单金额上限(NUMERIC(12,2) 最大 9999999999.99) */
 export const ORDER_MAX_AMOUNT = 9999999999.99;
@@ -18,8 +19,10 @@ export const ORDER_MAX_AMOUNT = 9999999999.99;
 /**
  * 新建销售订单请求DTO(POST /order/create)
  *
- * 仅记整单信息(客户/联系方式/金额/交货日期),不拆产品明细行;
- * 订单编号 XS+6位递增数字 由服务端生成,pay_status 初始为 1-未收款,
+ * 仅记整单信息(客户/金额/预交货日期),不拆产品明细行;
+ * 客户信息与报价单一致:传客户档案ID,服务端校验档案并带出快照
+ * (客户名称/联系人/联系方式/联系地址),档案后续变更不影响本单;
+ * 订单编号 XS+8位日期+3位当日递增 由服务端生成,pay_status 初始为 1-未收款,
  * order_status 初始为 1-待交货
  */
 export class CreateOrderDto {
@@ -34,23 +37,10 @@ export class CreateOrderDto {
     @MaxLength(100, { message: '订单名称长度不能超过100' })
     order_title: string;
 
-    /** 客户名称 */
+    /** 客户档案ID(customer.customer_id,客户信息从档案带出快照) */
     @IsString()
-    @IsNotEmpty({ message: '客户名称不能为空' })
-    @MaxLength(100, { message: '客户名称长度不能超过100' })
-    customer_name: string;
-
-    /** 客户联系方式 */
-    @IsString()
-    @IsNotEmpty({ message: '客户联系方式不能为空' })
-    @MaxLength(20, { message: '客户联系方式长度不能超过20' })
-    customer_phone: string;
-
-    /** 收货地址(可选) */
-    @IsString()
-    @MaxLength(255, { message: '收货地址长度不能超过255' })
-    @IsOptional()
-    address?: string;
+    @IsNotEmpty({ message: '客户不能为空' })
+    customer_id: string;
 
     /** 订单金额,最多两位小数 */
     @Type(() => Number)
@@ -58,9 +48,9 @@ export class CreateOrderDto {
     @Min(0, { message: '订单金额不能为负数' })
     amount: number;
 
-    /** 交货日期,格式 YYYY-MM-DD */
+    /** 预交货日期,格式 YYYY-MM-DD */
     @IsString()
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '交货日期格式必须为YYYY-MM-DD' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '预交货日期格式必须为YYYY-MM-DD' })
     delivery_date: string;
 
     /** 备注(可选) */
@@ -78,8 +68,10 @@ export class CreateOrderDto {
 /**
  * 修改销售订单请求DTO(POST /order/update)
  *
- * 仅可修改基本信息(客户/联系方式/金额/交货日期/备注/地址/合同文件);
+ * 仅可修改基本信息(客户/金额/预交货日期/备注/合同文件);
  * 订单编号与创建人不可改;交货状态与已收金额走单独接口(/order/updateStatus、/order/receive);
+ * 客户信息与报价单一致:传客户档案ID,传入时服务端校验档案并重新带出快照
+ * (客户名称/联系人/联系方式/联系地址),不传则保持原有客户信息;
  * 全部业务字段可选,仅更新传入的字段;修改订单金额时按已收金额重新推导收款状态
  */
 export class UpdateOrderDto {
@@ -94,23 +86,11 @@ export class UpdateOrderDto {
     @IsOptional()
     order_title?: string;
 
-    /** 客户名称(可选) */
+    /** 客户档案ID(可选,传入时校验档案并重新带出客户快照) */
     @IsString()
-    @MaxLength(100, { message: '客户名称长度不能超过100' })
+    @MaxLength(32, { message: '客户档案ID长度不能超过32' })
     @IsOptional()
-    customer_name?: string;
-
-    /** 客户联系方式(可选) */
-    @IsString()
-    @MaxLength(20, { message: '客户联系方式长度不能超过20' })
-    @IsOptional()
-    customer_phone?: string;
-
-    /** 收货地址(可选) */
-    @IsString()
-    @MaxLength(255, { message: '收货地址长度不能超过255' })
-    @IsOptional()
-    address?: string;
+    customer_id?: string;
 
     /** 订单金额,最多两位小数(可选;修改后按已收金额重新推导收款状态) */
     @Type(() => Number)
@@ -119,9 +99,9 @@ export class UpdateOrderDto {
     @IsOptional()
     amount?: number;
 
-    /** 交货日期,格式 YYYY-MM-DD(可选) */
+    /** 预交货日期,格式 YYYY-MM-DD(可选) */
     @IsString()
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '交货日期格式必须为YYYY-MM-DD' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '预交货日期格式必须为YYYY-MM-DD' })
     @IsOptional()
     delivery_date?: string;
 
@@ -146,26 +126,26 @@ export class ListOrderDto extends PageDto {
     /** 订单状态:1-待交货,2-已交货,3-已完成,4-已取消(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4], { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
+    @IsIn(ORDER_STATUS_VALUES, { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
     @IsOptional()
     order_status: number;
 
     /** 收款状态:1-未收款,2-部分收款,3-已收款(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3], { message: '收款状态只能为1-未收款,2-部分收款,3-已收款' })
+    @IsIn(PAY_STATUS_VALUES, { message: '收款状态只能为1-未收款,2-部分收款,3-已收款' })
     @IsOptional()
     pay_status: number;
 
-    /** 交货日期起(含),格式 YYYY-MM-DD(可选) */
+    /** 预交货日期起(含),格式 YYYY-MM-DD(可选) */
     @IsString()
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '交货日期起格式必须为YYYY-MM-DD' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '预交货日期起格式必须为YYYY-MM-DD' })
     @IsOptional()
     start_date: string;
 
-    /** 交货日期止(含),格式 YYYY-MM-DD(可选) */
+    /** 预交货日期止(含),格式 YYYY-MM-DD(可选) */
     @IsString()
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '交货日期止格式必须为YYYY-MM-DD' })
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '预交货日期止格式必须为YYYY-MM-DD' })
     @IsOptional()
     end_date: string;
 
@@ -219,7 +199,7 @@ export class UpdateOrderStatusDto {
     /** 目标订单状态:1-待交货,2-已交货,3-已完成,4-已取消 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4], { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
+    @IsIn(ORDER_STATUS_VALUES, { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
     order_status: number;
 }
 

@@ -4,9 +4,9 @@ import { AppDataSource } from '../../config/database.config';
 import { generateFileUrl } from '../../config/minio.config';
 import { MinioFile } from '../../entity/file.entity';
 import { User } from '../../entity/user.entity';
-import { ProcessCategory } from '../../entity/process.entity';
+import { ProcessCategory } from '../../entity/processCategory.entity';
 import { ExperienceRecord } from '../../entity/experience.entity';
-import { CATEGORY_TYPE_EXPERIENCE } from '../../dto/process.dto';
+import { CATEGORY_TYPE_EXPERIENCE } from '../../dto/processCategory.dto';
 import {
     CreateExperienceDto,
     ExperienceIdDto,
@@ -15,13 +15,9 @@ import {
 } from '../../dto/experience.dto';
 import { getLogger } from '../../utils/logger.util';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
 
 // ============ 常量 ============
-
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态(软删除) */
-const STATUS_STOPPED = 2;
 
 // ============ 响应结构定义 ============
 
@@ -83,7 +79,7 @@ export class ExperienceService {
     async create(dto: CreateExperienceDto): Promise<ExperienceCreateResult> {
         try {
             const category = await this.categoryRepository.findOne({
-                where: { category_id: dto.category_id, status: STATUS_NORMAL },
+                where: { category_id: dto.category_id, status: CommonStatus.Normal },
             });
             if (!category) {
                 return { result: 1, msg: '经验分类不存在或已停用' };
@@ -101,7 +97,7 @@ export class ExperienceService {
                     description: dto.description,
                     image_id: dto.image_id ?? null,
                     user_id: dto.user_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 })
@@ -145,7 +141,7 @@ export class ExperienceService {
     async update(dto: UpdateExperienceDto): Promise<ExperienceOpResult> {
         try {
             const record = await this.recordRepository.findOne({
-                where: { experience_id: dto.experience_id, status: STATUS_NORMAL },
+                where: { experience_id: dto.experience_id, status: CommonStatus.Normal },
             });
             if (!record) {
                 return { result: 1, msg: '经验记录不存在或已停用' };
@@ -153,7 +149,7 @@ export class ExperienceService {
 
             if (dto.category_id) {
                 const category = await this.categoryRepository.findOne({
-                    where: { category_id: dto.category_id, status: STATUS_NORMAL },
+                    where: { category_id: dto.category_id, status: CommonStatus.Normal },
                 });
                 if (!category) {
                     return { result: 1, msg: '经验分类不存在或已停用' };
@@ -220,7 +216,7 @@ export class ExperienceService {
     async delete(dto: ExperienceIdDto): Promise<ExperienceOpResult> {
         try {
             const record = await this.recordRepository.findOne({
-                where: { experience_id: dto.experience_id, status: STATUS_NORMAL },
+                where: { experience_id: dto.experience_id, status: CommonStatus.Normal },
             });
             if (!record) {
                 return { result: 1, msg: '经验记录不存在或已停用' };
@@ -228,7 +224,7 @@ export class ExperienceService {
 
             await this.recordRepository.update(
                 { experience_id: dto.experience_id },
-                { status: STATUS_STOPPED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('经验记录删除完成:', { experience_id: dto.experience_id });
 
@@ -276,7 +272,7 @@ export class ExperienceService {
                     'experience.user_id AS user_id',
                     "to_char(experience.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('experience.status = :status', { status: STATUS_NORMAL });
+                .where('experience.status = :status', { status: CommonStatus.Normal });
 
             if (dto.category_id) {
                 queryBuilder.andWhere('experience.category_id = :categoryId', {

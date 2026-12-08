@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import { IsNotEmpty, IsOptional, MaxLength, IsIn, IsInt } from 'class-validator';
 import { PageDto } from './base.dto';
+import { COMMON_STATUS_VALUES } from '../interfaces/common.enum';
 
 export class LoginDto {
     @IsNotEmpty({ message: '用户名不能为空' })
@@ -68,7 +69,7 @@ export class ListUserDto extends PageDto {
     @IsOptional()
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '状态必须是1-正常或2-停用' })
+    @IsIn(COMMON_STATUS_VALUES, { message: '状态必须是1-正常或2-停用' })
     status: number;
 }
 
@@ -81,7 +82,7 @@ export class UpdateUserStatusDto extends UserIdDto {
     @IsNotEmpty({ message: '状态不能为空' })
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '状态必须是1-正常或2-停用' })
+    @IsIn(COMMON_STATUS_VALUES, { message: '状态必须是1-正常或2-停用' })
     status: number;
 }
 

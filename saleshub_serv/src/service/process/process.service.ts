@@ -3,7 +3,8 @@ import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
 import { generateFileUrl } from '../../config/minio.config';
 import { MinioFile } from '../../entity/file.entity';
-import { Process, ProcessCategory, ProcessNode } from '../../entity/process.entity';
+import { Process, ProcessNode } from '../../entity/process.entity';
+import { ProcessCategory } from '../../entity/processCategory.entity';
 import {
     CreateProcessDto,
     CreateProcessNodeDto,
@@ -19,13 +20,9 @@ import {
 import { getLogger } from '../../utils/logger.util';
 import { checkAdmin, resolveIncludeStopped } from '../common';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
 
 // ============ 常量 ============
-
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态(软删除) */
-const STATUS_STOPPED = 2;
 
 /** 非管理员操作流程资料的拒绝文案 */
 const ADMIN_DENY_MSG = '无权限操作,仅管理员可维护流程资料';
@@ -120,7 +117,7 @@ export class ProcessService {
             }
 
             const category = await this.categoryRepository.findOne({
-                where: { category_id: dto.category_id, status: STATUS_NORMAL },
+                where: { category_id: dto.category_id, status: CommonStatus.Normal },
             });
             if (!category) {
                 return { result: 1, msg: '流程分类不存在或已停用' };
@@ -134,7 +131,7 @@ export class ProcessService {
                     process_name: dto.process_name,
                     category_id: dto.category_id,
                     user_id: dto.user_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 })
@@ -184,7 +181,7 @@ export class ProcessService {
             }
 
             const process = await this.processRepository.findOne({
-                where: { process_id: dto.process_id, status: STATUS_NORMAL },
+                where: { process_id: dto.process_id, status: CommonStatus.Normal },
             });
             if (!process) {
                 return { result: 1, msg: '流程不存在或已停用' };
@@ -192,7 +189,7 @@ export class ProcessService {
 
             if (dto.category_id) {
                 const category = await this.categoryRepository.findOne({
-                    where: { category_id: dto.category_id, status: STATUS_NORMAL },
+                    where: { category_id: dto.category_id, status: CommonStatus.Normal },
                 });
                 if (!category) {
                     return { result: 1, msg: '流程分类不存在或已停用' };
@@ -257,7 +254,7 @@ export class ProcessService {
             }
 
             const process = await this.processRepository.findOne({
-                where: { process_id: dto.process_id, status: STATUS_NORMAL },
+                where: { process_id: dto.process_id, status: CommonStatus.Normal },
             });
             if (!process) {
                 return { result: 1, msg: '流程不存在或已停用' };
@@ -265,7 +262,7 @@ export class ProcessService {
 
             await this.processRepository.update(
                 { process_id: dto.process_id },
-                { status: STATUS_STOPPED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('流程停用完成:', { process_id: dto.process_id });
 
@@ -314,13 +311,13 @@ export class ProcessService {
             if (!process) {
                 return { result: 1, msg: '流程不存在' };
             }
-            if (process.status === STATUS_NORMAL) {
+            if (process.status === CommonStatus.Normal) {
                 return { result: 0, msg: 'success' };
             }
 
             await this.processRepository.update(
                 { process_id: dto.process_id },
-                { status: STATUS_NORMAL, update_time: new Date() }
+                { status: CommonStatus.Normal, update_time: new Date() }
             );
             this.logger.info('流程恢复完成:', { process_id: dto.process_id });
 
@@ -372,7 +369,7 @@ export class ProcessService {
                 ]);
 
             if (!includeStopped) {
-                queryBuilder.where('process.status = :status', { status: STATUS_NORMAL });
+                queryBuilder.where('process.status = :status', { status: CommonStatus.Normal });
             }
             if (dto.category_id) {
                 queryBuilder.andWhere('process.category_id = :categoryId', {
@@ -426,7 +423,7 @@ export class ProcessService {
     async detail(dto: ProcessDetailDto): Promise<ProcessDetailResult> {
         try {
             const process = await this.processRepository.findOne({
-                where: { process_id: dto.process_id, status: STATUS_NORMAL },
+                where: { process_id: dto.process_id, status: CommonStatus.Normal },
             });
             if (!process) {
                 return { result: 1, msg: '流程不存在或已停用' };
@@ -437,7 +434,7 @@ export class ProcessService {
                     where: { category_id: process.category_id },
                 }),
                 this.nodeRepository.find({
-                    where: { process_id: process.process_id, status: STATUS_NORMAL },
+                    where: { process_id: process.process_id, status: CommonStatus.Normal },
                     order: { sort: 'ASC' },
                 }),
             ]);
@@ -482,7 +479,7 @@ export class ProcessService {
             }
 
             const process = await this.processRepository.findOne({
-                where: { process_id: dto.process_id, status: STATUS_NORMAL },
+                where: { process_id: dto.process_id, status: CommonStatus.Normal },
             });
             if (!process) {
                 return { result: 1, msg: '流程不存在或已停用' };
@@ -490,7 +487,7 @@ export class ProcessService {
 
             // 取当前最大排序号,新节点追加到末尾
             const lastNode = await this.nodeRepository.findOne({
-                where: { process_id: dto.process_id, status: STATUS_NORMAL },
+                where: { process_id: dto.process_id, status: CommonStatus.Normal },
                 order: { sort: 'DESC' },
             });
             const sort = (lastNode?.sort ?? 0) + 1;
@@ -506,7 +503,7 @@ export class ProcessService {
                     image_id: dto.image_id ?? null,
                     sort,
                     user_id: dto.user_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 })
@@ -557,7 +554,7 @@ export class ProcessService {
             }
 
             const node = await this.nodeRepository.findOne({
-                where: { node_id: dto.node_id, status: STATUS_NORMAL },
+                where: { node_id: dto.node_id, status: CommonStatus.Normal },
             });
             if (!node) {
                 return { result: 1, msg: '流程节点不存在或已停用' };
@@ -626,7 +623,7 @@ export class ProcessService {
             }
 
             const node = await this.nodeRepository.findOne({
-                where: { node_id: dto.node_id, status: STATUS_NORMAL },
+                where: { node_id: dto.node_id, status: CommonStatus.Normal },
             });
             if (!node) {
                 return { result: 1, msg: '流程节点不存在或已停用' };
@@ -634,7 +631,7 @@ export class ProcessService {
 
             await this.nodeRepository.update(
                 { node_id: dto.node_id },
-                { status: STATUS_STOPPED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('流程节点停用完成:', { node_id: dto.node_id });
 
@@ -678,7 +675,7 @@ export class ProcessService {
             }
 
             const node = await this.nodeRepository.findOne({
-                where: { node_id: dto.node_id, status: STATUS_NORMAL },
+                where: { node_id: dto.node_id, status: CommonStatus.Normal },
             });
             if (!node) {
                 return { result: 1, msg: '流程节点不存在或已停用' };
@@ -686,7 +683,7 @@ export class ProcessService {
 
             // 正常节点按排序号升序排列,与相邻节点交换
             const nodes = await this.nodeRepository.find({
-                where: { process_id: node.process_id, status: STATUS_NORMAL },
+                where: { process_id: node.process_id, status: CommonStatus.Normal },
                 order: { sort: 'ASC' },
             });
             const index = nodes.findIndex((item) => item.node_id === node.node_id);

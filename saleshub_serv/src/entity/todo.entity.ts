@@ -1,41 +1,12 @@
 import { Entity, Column, PrimaryColumn } from 'typeorm';
 
 /**
- * 待办类型实体
- *
- * 类型由用户自行创建,创建成功后在待办事项中选择;
- * 类型名全局唯一(uk_todo_type_name)
- */
-@Entity({ schema: 'inventory', name: 'todo_type' })
-export class TodoType {
-    @PrimaryColumn({ type: 'varchar', length: 32 })
-    type_id: string;
-
-    @Column({ type: 'varchar', length: 50, comment: '类型名称,全局唯一' })
-    type_name: string;
-
-    @Column({ type: 'varchar', length: 32, comment: '创建人用户ID' })
-    user_id: string;
-
-    // ============ 惯例字段 ============
-
-    @Column({ type: 'int', default: 1, comment: '状态:1-正常,2-停用' })
-    status: number;
-
-    @Column({ type: 'timestamp', comment: '创建时间' })
-    create_time: Date;
-
-    @Column({ type: 'timestamp', comment: '更新时间' })
-    update_time: Date;
-}
-
-/**
  * 待办事项主表实体
  *
  * - 剩余天数不落库,由 截止日期-当前日期 查询时计算
  * - 延期时直接更新 deadline,历史延期见 TodoPostpone 记录
  * - 是否完成是整条待办的总体状态,不按执行人拆分
- * - 附件以 JSONB 数组存 minio_file.relation_id 列表
+ * - 附件以 VARCHAR 数组存 minio_file.relation_id 列表
  */
 @Entity({ schema: 'inventory', name: 'todo' })
 export class Todo {
@@ -84,9 +55,10 @@ export class Todo {
     // ============ 附件与备注 ============
 
     @Column({
-        type: 'jsonb',
+        type: 'varchar',
+        array: true,
         nullable: true,
-        comment: '附件relation_id列表(JSONB数组,每项为minio_file.relation_id)',
+        comment: '附件relation_id列表(VARCHAR数组,每项为minio_file.relation_id)',
     })
     attachments: string[] | null;
 

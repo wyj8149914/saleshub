@@ -131,7 +131,7 @@
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
               <a-button type="link" size="small" @click="openDetail(record as Expense)">详情</a-button>
-              <a-button type="link" size="small" @click="openForm(record as Expense)">修改</a-button>
+              <a-button type="link" size="small" @click="openForm(record as Expense)">编辑</a-button>
               <!-- 入库:仅有零件明细且未入库的展示;已入库展示灰色标签 -->
               <a-button
                 v-if="record.has_items && record.stock_in_status === ExpenseStockInStatus.NOT_IN"

@@ -2,7 +2,8 @@ import dayjs from 'dayjs';
 import { EntityManager, In } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { Todo, TodoExecutor, TodoPostpone, TodoType } from '../../entity/todo.entity';
+import { Todo, TodoExecutor, TodoPostpone } from '../../entity/todo.entity';
+import { TodoType } from '../../entity/todoType.entity';
 import {
     CompleteTodoDto,
     CreateTodoDto,
@@ -14,15 +15,7 @@ import {
 import { getLogger } from '../../utils/logger.util';
 import { BusinessError } from '../../utils/error.util';
 import { recordOperation } from '../log';
-
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用/删除状态(软删除) */
-const STATUS_DELETED = 2;
-/** 是否完成:1-否 */
-const TODO_UNCOMPLETED = 1;
-/** 是否完成:2-是 */
-const TODO_COMPLETED = 2;
+import { CommonStatus, YesNo } from '../../interfaces/common.enum';
 
 /** 列表/详情中的执行人信息 */
 interface ExecutorItem {
@@ -120,7 +113,7 @@ export class TodoService {
                 // 1. 类型存在性校验(传入时)
                 if (dto.type_id) {
                     const typeExists = await manager.findOne(TodoType, {
-                        where: { type_id: dto.type_id, status: STATUS_NORMAL },
+                        where: { type_id: dto.type_id, status: CommonStatus.Normal },
                     });
                     if (!typeExists) {
                         throw new BusinessError(9000, '待办类型不存在或已停用');
@@ -135,12 +128,12 @@ export class TodoService {
                     type_id: dto.type_id ?? null,
                     priority: dto.priority,
                     deadline: new Date(dto.deadline),
-                    is_completed: TODO_UNCOMPLETED,
+                    is_completed: YesNo.No,
                     completed_time: null,
                     attachments: dto.attachments ?? null,
                     remark: dto.remark ?? null,
                     user_id: dto.user_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 });
@@ -198,7 +191,7 @@ export class TodoService {
     async update(dto: UpdateTodoDto): Promise<TodoOpResult> {
         try {
             const todo = await this.todoRepository.findOne({
-                where: { todo_id: dto.todo_id, status: STATUS_NORMAL },
+                where: { todo_id: dto.todo_id, status: CommonStatus.Normal },
             });
             if (!todo) {
                 return { result: 1, msg: '待办事项不存在或已删除' };
@@ -208,7 +201,7 @@ export class TodoService {
                 // 1. 类型存在性校验(传入时)
                 if (dto.type_id) {
                     const typeExists = await manager.findOne(TodoType, {
-                        where: { type_id: dto.type_id, status: STATUS_NORMAL },
+                        where: { type_id: dto.type_id, status: CommonStatus.Normal },
                     });
                     if (!typeExists) {
                         throw new BusinessError(9000, '待办类型不存在或已停用');
@@ -314,7 +307,7 @@ export class TodoService {
                     'todo.status AS status',
                     "to_char(todo.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('todo.status = :status', { status: STATUS_NORMAL });
+                .where('todo.status = :status', { status: CommonStatus.Normal });
 
             if (dto.executor_id) {
                 queryBuilder.andWhere(
@@ -407,7 +400,7 @@ export class TodoService {
     async detail(dto: TodoIdDto): Promise<TodoDetailResult> {
         try {
             const todo = await this.todoRepository.findOne({
-                where: { todo_id: dto.todo_id, status: STATUS_NORMAL },
+                where: { todo_id: dto.todo_id, status: CommonStatus.Normal },
             });
             if (!todo) {
                 return { result: 1, msg: '待办事项不存在或已删除' };
@@ -473,7 +466,7 @@ export class TodoService {
     async delete(dto: TodoIdDto): Promise<TodoOpResult> {
         try {
             const todo = await this.todoRepository.findOne({
-                where: { todo_id: dto.todo_id, status: STATUS_NORMAL },
+                where: { todo_id: dto.todo_id, status: CommonStatus.Normal },
             });
             if (!todo) {
                 return { result: 1, msg: '待办事项不存在或已删除' };
@@ -481,7 +474,7 @@ export class TodoService {
 
             await this.todoRepository.update(
                 { todo_id: dto.todo_id },
-                { status: STATUS_DELETED, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('待办事项删除完成:', { todo_id: dto.todo_id });
 
@@ -519,7 +512,7 @@ export class TodoService {
     async complete(dto: CompleteTodoDto): Promise<TodoOpResult> {
         try {
             const todo = await this.todoRepository.findOne({
-                where: { todo_id: dto.todo_id, status: STATUS_NORMAL },
+                where: { todo_id: dto.todo_id, status: CommonStatus.Normal },
             });
             if (!todo) {
                 return { result: 1, msg: '待办事项不存在或已删除' };
@@ -532,7 +525,7 @@ export class TodoService {
                 { todo_id: dto.todo_id },
                 {
                     is_completed: dto.is_completed,
-                    completed_time: dto.is_completed === TODO_COMPLETED ? new Date() : null,
+                    completed_time: dto.is_completed === YesNo.Yes ? new Date() : null,
                     update_time: new Date(),
                 }
             );
@@ -544,7 +537,7 @@ export class TodoService {
             await recordOperation({
                 operationType: 'TODO',
                 operationCode: 'complete_todo',
-                operationDesc: `待办事项「${todo.title}」标记为${dto.is_completed === TODO_COMPLETED ? '已完成' : '未完成'}`,
+                operationDesc: `待办事项「${todo.title}」标记为${dto.is_completed === YesNo.Yes ? '已完成' : '未完成'}`,
                 targetType: 'todo',
                 targetId: todo.todo_id,
                 targetName: todo.title,
@@ -579,7 +572,7 @@ export class TodoService {
             await AppDataSource.transaction(async (manager) => {
                 // 1. 校验待办存在(行级锁防并发延期)
                 const todo = await manager.findOne(Todo, {
-                    where: { todo_id: dto.todo_id, status: STATUS_NORMAL },
+                    where: { todo_id: dto.todo_id, status: CommonStatus.Normal },
                     lock: { mode: 'pessimistic_write' },
                 });
                 if (!todo) {

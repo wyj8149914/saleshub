@@ -1,12 +1,7 @@
 import { EntityManager, IsNull, Not } from 'typeorm';
-import {
-    Product,
-    ProductItem,
-    InventoryItem,
-    InventoryItemSpec,
-    ItemType,
-    ProductModule,
-} from '../../entity/product.entity';
+import { InventoryItem, InventoryItemSpec } from '../../entity/item.entity';
+import { ItemType } from '../../entity/itemType.entity';
+import { Product, ProductItem, ProductModule } from '../../entity/product.entity';
 import { MinioFile } from '../../entity/file.entity';
 import {
     CreateProductDto,
@@ -25,6 +20,7 @@ import { getLogger } from '../../utils/logger.util';
 import { v7 } from 'uuid';
 import { generateFileUrl } from '../../config/minio.config';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
 
 /** 产品零件原始行(getRawMany,联查零件/规格/类型信息) */
 interface ProductItemRawRow {
@@ -60,7 +56,7 @@ export class ProductService {
         try {
             // 查询是否已有同名产品
             const existing = await this.productRepository.findOne({
-                where: { name: dto.name, status: 1 },
+                where: { name: dto.name, status: CommonStatus.Normal },
             });
             if (existing) {
                 return { result: 1, msg: '产品名称已存在' };
@@ -89,7 +85,7 @@ export class ProductService {
             if (dto.model !== undefined) {
                 product.model = dto.model;
             }
-            product.status = 1;
+            product.status = CommonStatus.Normal;
             product.create_time = now;
             product.update_time = now;
 
@@ -143,7 +139,7 @@ export class ProductService {
                     'product.model AS model',
                     'file.object_name AS image_object_name',
                 ])
-                .where('product.status = :status', { status: 1 });
+                .where('product.status = :status', { status: CommonStatus.Normal });
 
             if (dto.name) {
                 queryBuilder.andWhere('product.name LIKE :name', { name: `%${dto.name}%` });
@@ -179,14 +175,18 @@ export class ProductService {
         try {
             // 查询是否已有同名产品
             const existing = await this.productRepository.findOne({
-                where: { name: dto.name, product_id: Not(dto.product_id), status: 1 },
+                where: {
+                    name: dto.name,
+                    product_id: Not(dto.product_id),
+                    status: CommonStatus.Normal,
+                },
             });
             if (existing) {
                 return { result: 1, msg: '产品名称已存在' };
             }
 
             const product = await this.productRepository.findOne({
-                where: { product_id: dto.product_id, status: 1 },
+                where: { product_id: dto.product_id, status: CommonStatus.Normal },
             });
             if (!product) {
                 return { result: 1, msg: '产品不存在' };
@@ -267,12 +267,12 @@ export class ProductService {
                 await manager.update(
                     Product,
                     { product_id: dto.product_id },
-                    { status: 2, update_time: now }
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
                 await manager.update(
                     ProductItem,
-                    { product_id: dto.product_id, status: 1 },
-                    { status: 2, update_time: now }
+                    { product_id: dto.product_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
             });
 
@@ -312,7 +312,7 @@ export class ProductService {
     async setProductItems(dto: SetProductItemsDto) {
         try {
             const product = await this.productRepository.findOne({
-                where: { product_id: dto.product_id, status: 1 },
+                where: { product_id: dto.product_id, status: CommonStatus.Normal },
             });
             if (!product) {
                 return { result: 1, msg: '产品不存在' };
@@ -320,7 +320,7 @@ export class ProductService {
 
             // 检查产品是否已有模块
             const moduleCount = await this.productModuleRepository.count({
-                where: { product_id: dto.product_id, status: 1 },
+                where: { product_id: dto.product_id, status: CommonStatus.Normal },
             });
             if (moduleCount > 0) {
                 return { result: 1, msg: '该产品已使用模块方式管理零件，无法直接关联零件' };
@@ -329,7 +329,7 @@ export class ProductService {
             if (dto.items.length === 0) {
                 await this.productItemRepository.update(
                     { product_id: dto.product_id },
-                    { status: 2, update_time: new Date() }
+                    { status: CommonStatus.Disabled, update_time: new Date() }
                 );
                 // 记录清空产品零件操作日志
                 await recordOperation({
@@ -356,7 +356,7 @@ export class ProductService {
                 .createQueryBuilder('item')
                 .where('item.item_id IN (:...ids) AND item.status = :status', {
                     ids: itemIds,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .getMany();
             if (items.length !== itemIds.length) {
@@ -368,7 +368,10 @@ export class ProductService {
             const specIds = dto.items.map((it) => it.spec_id);
             const specRows = await this.inventoryItemSpecRepository
                 .createQueryBuilder('s')
-                .where('s.spec_id IN (:...ids) AND s.status = :status', { ids: specIds, status: 1 })
+                .where('s.spec_id IN (:...ids) AND s.status = :status', {
+                    ids: specIds,
+                    status: CommonStatus.Normal,
+                })
                 .getMany();
             const specMap = new Map(specRows.map((s) => [s.spec_id, s]));
             for (const it of dto.items) {
@@ -391,7 +394,7 @@ export class ProductService {
                 pi.quantity_per_product = it.quantity_per_product ?? 1;
                 pi.spec_id = it.spec_id;
                 pi.remark = it.remark ?? null;
-                pi.status = 1;
+                pi.status = CommonStatus.Normal;
                 pi.create_time = now;
                 pi.update_time = now;
                 return pi;
@@ -401,7 +404,7 @@ export class ProductService {
                 await manager.update(
                     ProductItem,
                     { product_id: dto.product_id },
-                    { status: 2, update_time: now }
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
                 await manager.save(ProductItem, productItems);
             });
@@ -444,7 +447,7 @@ export class ProductService {
                     .createQueryBuilder('m')
                     .where('m.product_id = :productId AND m.status = :status', {
                         productId: dto.product_id,
-                        status: 1,
+                        status: CommonStatus.Normal,
                     })
                     .orderBy('m.sort_order', 'ASC')
                     .addOrderBy('m.create_time', 'ASC')
@@ -478,7 +481,7 @@ export class ProductService {
                         ])
                         .where('pi.module_id IN (:...moduleIds) AND pi.status = :status', {
                             moduleIds,
-                            status: 1,
+                            status: CommonStatus.Normal,
                         })
                         .orderBy('pi.create_time', 'DESC')
                         .getRawMany<ProductItemRawRow>();
@@ -529,7 +532,7 @@ export class ProductService {
                         'pi.product_id = :productId AND pi.status = :status AND pi.module_id IS NULL',
                         {
                             productId: dto.product_id,
-                            status: 1,
+                            status: CommonStatus.Normal,
                         }
                     )
                     .orderBy('pi.create_time', 'DESC')
@@ -557,7 +560,7 @@ export class ProductService {
     private async getProductItemMode(productId: string): Promise<'module' | 'direct' | 'none'> {
         // 检查是否有模块
         const moduleCount = await this.productModuleRepository.count({
-            where: { product_id: productId, status: 1 },
+            where: { product_id: productId, status: CommonStatus.Normal },
         });
         if (moduleCount > 0) {
             return 'module';
@@ -565,7 +568,7 @@ export class ProductService {
 
         // 检查是否有直接关联的零件
         const directItemCount = await this.productItemRepository.count({
-            where: { product_id: productId, status: 1, module_id: IsNull() },
+            where: { product_id: productId, status: CommonStatus.Normal, module_id: IsNull() },
         });
         if (directItemCount > 0) {
             return 'direct';
@@ -581,7 +584,7 @@ export class ProductService {
         try {
             // 检查产品是否存在
             const product = await this.productRepository.findOne({
-                where: { product_id: dto.product_id, status: 1 },
+                where: { product_id: dto.product_id, status: CommonStatus.Normal },
             });
             if (!product) {
                 return { result: 1, msg: '产品不存在' };
@@ -595,7 +598,7 @@ export class ProductService {
 
             // 检查模块名称是否重复
             const existing = await this.productModuleRepository.findOne({
-                where: { product_id: dto.product_id, name: dto.name, status: 1 },
+                where: { product_id: dto.product_id, name: dto.name, status: CommonStatus.Normal },
             });
             if (existing) {
                 return { result: 1, msg: '模块名称已存在' };
@@ -614,7 +617,7 @@ export class ProductService {
             if (dto.remark) {
                 module.remark = dto.remark;
             }
-            module.status = 1;
+            module.status = CommonStatus.Normal;
             module.create_time = now;
             module.update_time = now;
 
@@ -663,7 +666,7 @@ export class ProductService {
                 ])
                 .where('m.product_id = :productId AND m.status = :status', {
                     productId: dto.product_id,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .orderBy('m.sort_order', 'ASC')
                 .addOrderBy('m.create_time', 'ASC')
@@ -682,7 +685,7 @@ export class ProductService {
     async updateModule(dto: UpdateModuleDto) {
         try {
             const module = await this.productModuleRepository.findOne({
-                where: { module_id: dto.module_id, status: 1 },
+                where: { module_id: dto.module_id, status: CommonStatus.Normal },
             });
             if (!module) {
                 return { result: 1, msg: '模块不存在' };
@@ -701,7 +704,7 @@ export class ProductService {
                     where: {
                         product_id: module.product_id,
                         name: dto.name,
-                        status: 1,
+                        status: CommonStatus.Normal,
                     },
                 });
                 if (existing) {
@@ -763,7 +766,7 @@ export class ProductService {
 
             // 检查模块下是否有零件
             const itemCount = await this.productItemRepository.count({
-                where: { module_id: dto.module_id, status: 1 },
+                where: { module_id: dto.module_id, status: CommonStatus.Normal },
             });
             if (itemCount > 0) {
                 return { result: 1, msg: '模块下存在零件，无法删除' };
@@ -772,7 +775,7 @@ export class ProductService {
             const now = new Date();
             await this.productModuleRepository.update(
                 { module_id: dto.module_id },
-                { status: 2, update_time: now }
+                { status: CommonStatus.Disabled, update_time: now }
             );
 
             // 记录删除模块操作日志
@@ -811,7 +814,7 @@ export class ProductService {
     async setModuleItems(dto: SetModuleItemsDto) {
         try {
             const module = await this.productModuleRepository.findOne({
-                where: { module_id: dto.module_id, status: 1 },
+                where: { module_id: dto.module_id, status: CommonStatus.Normal },
             });
             if (!module) {
                 return { result: 1, msg: '模块不存在' };
@@ -820,7 +823,7 @@ export class ProductService {
             if (dto.items.length === 0) {
                 await this.productItemRepository.update(
                     { module_id: dto.module_id },
-                    { status: 2, update_time: new Date() }
+                    { status: CommonStatus.Disabled, update_time: new Date() }
                 );
                 // 记录清空模块零件操作日志
                 await recordOperation({
@@ -848,7 +851,7 @@ export class ProductService {
                 .createQueryBuilder('item')
                 .where('item.item_id IN (:...ids) AND item.status = :status', {
                     ids: itemIds,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .getMany();
             if (items.length !== itemIds.length) {
@@ -863,7 +866,7 @@ export class ProductService {
                 .createQueryBuilder('s')
                 .where('s.spec_id IN (:...ids) AND s.status = :status', {
                     ids: specIds,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .getMany();
             const specMap = new Map(specRows.map((s) => [s.spec_id, s]));
@@ -890,7 +893,7 @@ export class ProductService {
                 pi.quantity_per_product = it.quantity_per_product ?? 1;
                 pi.spec_id = it.spec_id;
                 pi.remark = it.remark ?? null;
-                pi.status = 1;
+                pi.status = CommonStatus.Normal;
                 pi.create_time = now;
                 pi.update_time = now;
                 return pi;
@@ -900,7 +903,7 @@ export class ProductService {
                 await manager.update(
                     ProductItem,
                     { module_id: dto.module_id },
-                    { status: 2, update_time: now }
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
                 await manager.save(ProductItem, productItems);
             });
@@ -936,7 +939,7 @@ export class ProductService {
     async getModuleItems(dto: ModuleIdDto) {
         try {
             const module = await this.productModuleRepository.findOne({
-                where: { module_id: dto.module_id, status: 1 },
+                where: { module_id: dto.module_id, status: CommonStatus.Normal },
             });
             if (!module) {
                 return { result: 1, msg: '模块不存在' };
@@ -966,7 +969,7 @@ export class ProductService {
                 ])
                 .where('pi.module_id = :moduleId AND pi.status = :status', {
                     moduleId: dto.module_id,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .orderBy('pi.create_time', 'DESC')
                 .getRawMany();
@@ -981,7 +984,7 @@ export class ProductService {
     async getProductDetail(dto: ProductIdDto) {
         try {
             const product = await this.productRepository.findOne({
-                where: { product_id: dto.product_id, status: 1 },
+                where: { product_id: dto.product_id, status: CommonStatus.Normal },
                 select: [
                     'product_id',
                     'name',
@@ -998,7 +1001,7 @@ export class ProductService {
             }
 
             const modules = await this.productModuleRepository.find({
-                where: { product_id: dto.product_id, status: 1 },
+                where: { product_id: dto.product_id, status: CommonStatus.Normal },
                 select: ['module_id', 'name', 'sort_order', 'remark'],
                 order: { sort_order: 'ASC' },
             });
@@ -1022,7 +1025,7 @@ export class ProductService {
                 ])
                 .where('pi.product_id = :productId AND pi.status = :status', {
                     productId: dto.product_id,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .orderBy('pi.create_time', 'DESC')
                 .getRawMany<ProductItemRawRow>();

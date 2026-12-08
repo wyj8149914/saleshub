@@ -1,10 +1,10 @@
 <template>
   <a-modal
     :open="open"
-    :title="isEdit ? '修改销售订单' : '新建销售订单'"
+    :title="isEdit ? '编辑销售订单' : '新建销售订单'"
     :confirm-loading="loading"
     :mask-closable="false"
-    width="640px"
+    width="740px"
     ok-text="提交"
     cancel-text="取消"
     @ok="handleSubmit"
@@ -24,34 +24,26 @@
 
       <a-row :gutter="16">
         <a-col :span="12">
-          <a-form-item
-            label="客户名称"
-            name="customer_name"
-            :rules="[
-              { required: true, message: '请输入客户名称' },
-              { max: 100, message: '客户名称最长100字符' },
-            ]"
-          >
-            <a-input v-model:value="form.customer_name" placeholder="请输入客户名称" />
-          </a-form-item>
-        </a-col>
-        <a-col :span="12">
-          <a-form-item
-            label="客户联系方式"
-            name="customer_phone"
-            :rules="[
-              { required: true, message: '请输入客户联系方式' },
-              { max: 20, message: '联系方式最长20字符' },
-            ]"
-          >
-            <a-input v-model:value="form.customer_phone" placeholder="请输入客户联系方式" />
+          <!-- 客户下拉:从客户档案选择,带出联系人/联系方式/联系地址快照(与报价单一致) -->
+          <a-form-item label="客户" name="customer_id" :rules="[{ required: true, message: '请选择客户' }]">
+            <a-select
+              v-model:value="form.customer_id"
+              placeholder="请选择客户"
+              show-search
+              option-filter-prop="label"
+              :options="customerOptions"
+              :loading="customerLoading"
+            />
           </a-form-item>
         </a-col>
       </a-row>
 
-      <a-form-item label="收货地址" name="address" :rules="[{ max: 255, message: '收货地址最长255字符' }]">
-        <a-input v-model:value="form.address" placeholder="请输入收货地址(可选)" />
-      </a-form-item>
+      <!-- 客户快照信息:编辑且未换客户时展示订单快照,否则展示所选客户档案信息 -->
+      <div class="customer-snapshot">
+        <span>联系人：{{ snapshot.contact_name || '-' }}</span>
+        <span>联系方式：{{ snapshot.contact_phone || '-' }}</span>
+        <span>联系地址：{{ snapshot.contact_address || '-' }}</span>
+      </div>
 
       <a-row :gutter="16">
         <a-col :span="12">
@@ -72,11 +64,15 @@
           </a-form-item>
         </a-col>
         <a-col :span="12">
-          <a-form-item label="交货日期" name="delivery_date" :rules="[{ required: true, message: '请选择交货日期' }]">
+          <a-form-item
+            label="预交货日期"
+            name="delivery_date"
+            :rules="[{ required: true, message: '请选择预交货日期' }]"
+          >
             <a-date-picker
               v-model:value="deliveryDateValue"
               value-format="YYYY-MM-DD"
-              placeholder="请选择交货日期"
+              placeholder="请选择预交货日期"
               style="width: 100%"
             />
           </a-form-item>
@@ -84,7 +80,7 @@
       </a-row>
 
       <a-form-item label="备注" name="remark" :rules="[{ max: 500, message: '备注最长500字符' }]">
-        <a-textarea v-model:value="form.remark" placeholder="请输入备注(可选)" :rows="2" />
+        <a-textarea v-model:value="form.remark" placeholder="请输入备注(可选)" :rows="5" />
       </a-form-item>
 
       <!-- 合同文件:选取后立即上传 /saleshub/file/upload,回填 relation_id -->
@@ -117,17 +113,20 @@
 
 <script setup lang="ts">
 /**
- * 新建/修改销售订单弹窗(props.order 为 null 表示新建)
- * - 必填:订单名称/客户名称/联系方式/金额/交货日期;新建人 user_id 自动取当前登录用户
+ * 新建/编辑销售订单弹窗(props.order 为 null 表示新建)
+ * - 必填:订单名称/客户/金额/预交货日期;新建人 user_id 自动取当前登录用户
+ * - 客户信息与报价单一致:从客户档案下拉选择,客户名称/联系人/联系方式/联系地址由服务端带出快照
  * - 合同文件:选取后立即调 fileApi.uploadFile 上传,回填 contract_file_id;移除仅清空回填,不删服务器文件
  * - 失败提示由全局拦截器统一处理
  */
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PaperClipOutlined, UploadOutlined } from '@ant-design/icons-vue';
+import { customerApi } from '@/api/customer';
 import { fileApi } from '@/api/inventory';
 import { salesOrderApi } from '@/api/salesOrder';
 import { useAuthStore } from '@/stores/auth';
+import type { Customer } from '@/types/quotation';
 import type { SalesOrder } from '@/types/salesOrder';
 
 interface Props {
@@ -149,12 +148,10 @@ const authStore = useAuthStore();
 const formRef = ref();
 const loading = ref(false);
 
-/** 表单数据(address/remark 用空串表示未填,提交时转 undefined) */
+/** 表单数据(remark 用空串表示未填,提交时转 undefined) */
 const form = ref({
+  customer_id: undefined as string | undefined,
   order_title: '',
-  customer_name: '',
-  customer_phone: '',
-  address: '',
   amount: undefined as number | undefined,
   delivery_date: '',
   remark: '',
@@ -169,13 +166,49 @@ const contractUploading = ref(false);
 /** 是否编辑模式 */
 const isEdit = computed(() => !!props.order);
 
-/** 交货日期(date-picker 双向绑定) */
+/** 预交货日期(date-picker 双向绑定) */
 const deliveryDateValue = computed({
   get: () => form.value.delivery_date || undefined,
   set: (val?: string) => {
     form.value.delivery_date = val ?? '';
   },
 });
+
+/** 客户档案选项与原始数据(打开时拉取一次) */
+const customers = ref<Customer[]>([]);
+const customerLoading = ref(false);
+const customerOptions = computed(() => customers.value.map((c) => ({ label: c.customer_name, value: c.customer_id })));
+
+/** 客户快照展示:编辑且未换客户时展示订单快照,否则展示所选客户档案信息 */
+const snapshot = computed(() => {
+  const order = props.order;
+  if (order && form.value.customer_id === order.customer_id) {
+    return {
+      contact_name: order.contact_name ?? '',
+      contact_phone: order.contact_phone,
+      contact_address: order.contact_address ?? '',
+    };
+  }
+  const selected = customers.value.find((c) => c.customer_id === form.value.customer_id);
+  return {
+    contact_name: selected?.contact_name ?? '',
+    contact_phone: selected?.contact_phone ?? '',
+    contact_address: selected?.address ?? '',
+  };
+});
+
+/** 拉取客户档案选项(只取正常状态客户) */
+const loadCustomers = async () => {
+  customerLoading.value = true;
+  try {
+    const res = await customerApi.list({ pageIndex: 1, pageSize: 200, status: 1 });
+    customers.value = res.datas.items || [];
+  } catch {
+    // 错误已由全局拦截器提示
+  } finally {
+    customerLoading.value = false;
+  }
+};
 
 /** 订单金额校验:必须大于 0 */
 const validateAmount = (_rule: unknown, value?: number) => {
@@ -213,12 +246,10 @@ const removeContract = () => {
 /** 重置表单:编辑时回填目标订单,新建时清空 */
 const resetForm = () => {
   form.value = {
+    customer_id: props.order?.customer_id ?? undefined,
     order_title: props.order?.order_title ?? '',
-    customer_name: props.order?.customer_name ?? '',
-    customer_phone: props.order?.customer_phone ?? '',
-    address: props.order?.address ?? '',
     amount: props.order ? Number(props.order.amount) : undefined,
-    delivery_date: props.order ? props.order.delivery_date.slice(0, 10) : '',
+    delivery_date: props.order ? props.order.delivery_date : '',
     remark: props.order?.remark ?? '',
     contract_file_id: props.order?.contract_file_id ?? null,
   };
@@ -242,23 +273,19 @@ const handleSubmit = async () => {
     if (isEdit.value && props.order) {
       await salesOrderApi.update({
         order_id: props.order.order_id,
+        customer_id: form.value.customer_id,
         order_title: form.value.order_title,
-        customer_name: form.value.customer_name,
-        customer_phone: form.value.customer_phone,
-        address: form.value.address || undefined,
         amount: form.value.amount,
         delivery_date: form.value.delivery_date,
         remark: form.value.remark || undefined,
         contract_file_id: form.value.contract_file_id ?? undefined,
       });
-      message.success('订单修改成功');
+      message.success('订单编辑成功');
     } else {
       await salesOrderApi.create({
         user_id: userId!,
+        customer_id: form.value.customer_id!,
         order_title: form.value.order_title,
-        customer_name: form.value.customer_name,
-        customer_phone: form.value.customer_phone,
-        address: form.value.address || undefined,
         amount: form.value.amount!,
         delivery_date: form.value.delivery_date,
         remark: form.value.remark || undefined,
@@ -279,11 +306,12 @@ const handleCancel = () => {
   emit('update:open', false);
 };
 
-// 打开弹窗时重置表单并清除校验状态
+// 打开弹窗时拉取客户选项、重置表单并清除校验状态
 watch(
   () => props.open,
   (val) => {
     if (!val) return;
+    loadCustomers();
     resetForm();
     formRef.value?.clearValidate();
   },
@@ -304,6 +332,18 @@ watch(
 }
 
 .contract-file-name {
+  color: #52525b;
+  font-size: 13px;
+}
+
+/* 客户快照信息展示行(与报价单一致) */
+.customer-snapshot {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 12px;
+  padding: 8px 12px;
+  background: #f5f7fa;
+  border-radius: 6px;
   color: #52525b;
   font-size: 13px;
 }

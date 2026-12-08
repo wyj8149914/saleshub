@@ -1,16 +1,17 @@
 import { Type } from 'class-transformer';
 import {
-    IsNotEmpty,
-    IsOptional,
     IsArray,
-    MaxLength,
     IsIn,
     IsInt,
-    Min,
+    IsNotEmpty,
     IsNumber,
+    IsOptional,
+    MaxLength,
+    Min,
     ValidateNested,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { YES_NO_VALUES } from '../interfaces/common.enum';
 
 export class ItemSpecDto {
     @IsNotEmpty({ message: '规格值不能为空' })
@@ -54,7 +55,7 @@ export class CreateInventoryItemDto {
     @IsOptional()
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否定制必须是1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否定制必须是1-否,2-是' })
     is_custom?: number;
 
     @IsOptional()
@@ -91,55 +92,11 @@ export class ListInventoryItemDto extends PageDto {
 
     @IsOptional()
     @Type(() => Number)
-    @IsIn([1, 2], { message: '是否定制必须是1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否定制必须是1-否,2-是' })
     is_custom?: number;
 }
 
 export class ItemIdDto {
     @IsNotEmpty({ message: '零件ID不能为空' })
     item_id: string;
-}
-
-export class CreateItemTypeDto {
-    @IsOptional()
-    parent_id?: string;
-
-    @MaxLength(100, { message: '类型名称最多100个字符' })
-    type_name: string;
-
-    @IsOptional()
-    @IsInt({ message: '排序号必须是整数' })
-    sort_order?: number;
-
-    @IsOptional()
-    remark?: string;
-}
-
-export class UpdateItemTypeDto {
-    @IsNotEmpty({ message: '类型ID不能为空' })
-    type_id: string;
-
-    @IsNotEmpty({ message: '类型名称不能为空' })
-    type_name: string;
-
-    @IsOptional()
-    @Type(() => Number)
-    @IsInt({ message: '排序号必须是整数' })
-    sort_order?: number;
-
-    @IsOptional()
-    remark?: string;
-
-    @IsOptional()
-    parent_id?: string;
-}
-
-export class DeleteItemTypeDto {
-    @IsNotEmpty({ message: '类型ID不能为空' })
-    type_id: string;
-}
-
-export class ListItemTypeDto {
-    @IsOptional()
-    parent_id?: string;
 }

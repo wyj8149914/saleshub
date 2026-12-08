@@ -123,9 +123,7 @@
                         :precision="0"
                         size="small"
                         style="width: 80px"
-                        @change="
-                          (v: string | number | null) => handleAllocationChange(idx, aIdx, (v ?? 0) as number)
-                        "
+                        @change="(v: string | number | null) => handleAllocationChange(idx, aIdx, (v ?? 0) as number)"
                       />
                     </td>
                   </tr>

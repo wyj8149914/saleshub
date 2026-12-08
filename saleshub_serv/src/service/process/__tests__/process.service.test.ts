@@ -1,20 +1,22 @@
 import { generateFileUrl } from '../../../config/minio.config';
 import {
-    CATEGORY_TYPE_EXPERIENCE,
-    CreateProcessCategoryDto,
     CreateProcessDto,
     CreateProcessNodeDto,
-    ListProcessCategoryDto,
     ListProcessDto,
     MoveProcessNodeDto,
-    ProcessCategoryIdDto,
     ProcessDetailDto,
     ProcessIdDto,
     ProcessNodeIdDto,
-    UpdateProcessCategoryDto,
     UpdateProcessDto,
     UpdateProcessNodeDto,
 } from '../../../dto/process.dto';
+import {
+    CATEGORY_TYPE_EXPERIENCE,
+    CreateProcessCategoryDto,
+    ListProcessCategoryDto,
+    ProcessCategoryIdDto,
+    UpdateProcessCategoryDto,
+} from '../../../dto/processCategory.dto';
 import { ProcessCategoryService } from '../category.service';
 import { ProcessService } from '../process.service';
 

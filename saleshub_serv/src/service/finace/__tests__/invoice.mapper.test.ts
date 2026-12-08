@@ -1,8 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import dayjs from 'dayjs';
-import { Invoice } from '../../../entity/finance.entity';
-import { MixedInvoiceItem } from '../../../interface/orc.interface';
+import { Invoice } from '../../../entity/invoice.entity';
+import { MixedInvoiceItem } from '../../../interfaces/orc.interface';
 import { mapInvoiceItem } from '../invoice.mapper';
 
 /** OCR 识别结果数据文件(invoice.json)路径 */

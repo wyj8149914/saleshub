@@ -1,9 +1,5 @@
-import {
-    Product,
-    InventoryItem,
-    InventoryItemSpec,
-    ProductItem,
-} from '../../entity/product.entity';
+import { InventoryItem, InventoryItemSpec } from '../../entity/item.entity';
+import { Product, ProductItem } from '../../entity/product.entity';
 import {
     StockInRecord,
     StockOutRecord,
@@ -36,6 +32,7 @@ import { v7 } from 'uuid';
 import { MinioFile } from '../../entity/file.entity';
 import { generateFileUrl } from '../../config/minio.config';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
 
 interface StockItem {
     warehouse_id?: string;
@@ -69,14 +66,14 @@ export class StockService {
     async stockIn(dto: StockInDto) {
         try {
             const item = await this.inventoryItemRepository.findOne({
-                where: { item_id: dto.item_id, status: 1 },
+                where: { item_id: dto.item_id, status: CommonStatus.Normal },
             });
             if (!item) {
                 return { result: 1, msg: '零件不存在' };
             }
 
             const spec = await this.inventoryItemSpecRepository.findOne({
-                where: { item_id: dto.item_id, spec_id: dto.spec_id, status: 1 },
+                where: { item_id: dto.item_id, spec_id: dto.spec_id, status: CommonStatus.Normal },
             });
             if (!spec) {
                 this.logger.error(`零件 ${dto.item_id} 不存在规格 ${dto.spec_id}`);
@@ -86,7 +83,7 @@ export class StockService {
             // 校验仓库（可选）
             if (dto.warehouse_id) {
                 const warehouse = await this.warehouseRepository.findOne({
-                    where: { warehouse_id: dto.warehouse_id, status: 1 },
+                    where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
                 });
                 if (!warehouse) {
                     return { result: 1, msg: '仓库不存在' };
@@ -122,7 +119,11 @@ export class StockService {
                 // 如果指定了仓库，更新或创建库存明细
                 if (dto.warehouse_id) {
                     let specWarehouse = await manager.findOne(InventoryItemSpecWarehouse, {
-                        where: { spec_id: dto.spec_id, warehouse_id: dto.warehouse_id, status: 1 },
+                        where: {
+                            spec_id: dto.spec_id,
+                            warehouse_id: dto.warehouse_id,
+                            status: CommonStatus.Normal,
+                        },
                     });
                     if (specWarehouse) {
                         specWarehouse.current_stock += dto.quantity;
@@ -134,7 +135,7 @@ export class StockService {
                         specWarehouse.spec_id = dto.spec_id;
                         specWarehouse.warehouse_id = dto.warehouse_id;
                         specWarehouse.current_stock = dto.quantity;
-                        specWarehouse.status = 1;
+                        specWarehouse.status = CommonStatus.Normal;
                         specWarehouse.create_time = now;
                         await manager.save(InventoryItemSpecWarehouse, specWarehouse);
                     }
@@ -196,7 +197,7 @@ export class StockService {
             // 校验仓库（可选）
             if (dto.warehouse_id) {
                 const warehouse = await this.warehouseRepository.findOne({
-                    where: { warehouse_id: dto.warehouse_id, status: 1 },
+                    where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
                 });
                 if (!warehouse) {
                     return { result: 1, msg: '仓库不存在' };
@@ -243,13 +244,13 @@ export class StockService {
     async stockOut(dto: StockOutDto) {
         try {
             const item = await this.inventoryItemRepository.findOne({
-                where: { item_id: dto.item_id, status: 1 },
+                where: { item_id: dto.item_id, status: CommonStatus.Normal },
             });
             if (!item) {
                 return { result: 1, msg: '零件不存在' };
             }
             const spec = await this.inventoryItemSpecRepository.findOne({
-                where: { item_id: dto.item_id, spec_id: dto.spec_id, status: 1 },
+                where: { item_id: dto.item_id, spec_id: dto.spec_id, status: CommonStatus.Normal },
             });
             if (!spec) {
                 this.logger.error(`零件 ${dto.item_id} 不存在规格 ${dto.spec_id}`);
@@ -258,7 +259,7 @@ export class StockService {
 
             // 校验仓库
             const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: 1 },
+                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
             });
             if (!warehouse) {
                 return { result: 1, msg: '仓库不存在' };
@@ -266,7 +267,11 @@ export class StockService {
 
             // 校验该仓库中该规格库存
             const specWarehouse = await this.specWarehouseRepository.findOne({
-                where: { spec_id: dto.spec_id, warehouse_id: dto.warehouse_id, status: 1 },
+                where: {
+                    spec_id: dto.spec_id,
+                    warehouse_id: dto.warehouse_id,
+                    status: CommonStatus.Normal,
+                },
             });
             if (!specWarehouse || specWarehouse.current_stock < dto.quantity) {
                 const currentStock = specWarehouse?.current_stock || 0;
@@ -291,7 +296,7 @@ export class StockService {
             if (dto.remark) {
                 record.remark = dto.remark;
             }
-            record.status = 1;
+            record.status = CommonStatus.Normal;
             record.create_time = now;
 
             const newStock = spec.current_stock - dto.quantity;
@@ -391,7 +396,7 @@ export class StockService {
     async stockOutByProduct(dto: StockOutByProductDto) {
         try {
             const product = await this.productRepository.findOne({
-                where: { product_id: dto.product_id, status: 1 },
+                where: { product_id: dto.product_id, status: CommonStatus.Normal },
             });
             if (!product) {
                 return { result: 1, msg: '产品不存在' };
@@ -399,7 +404,7 @@ export class StockService {
 
             // 校验仓库
             const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: 1 },
+                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
             });
             if (!warehouse) {
                 return { result: 1, msg: '仓库不存在' };
@@ -415,7 +420,7 @@ export class StockService {
                 ])
                 .where('pi.product_id = :productId AND pi.status = :status', {
                     productId: dto.product_id,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .getRawMany();
 
@@ -477,7 +482,7 @@ export class StockService {
     async listHistory(dto: ListStockHistoryDto) {
         try {
             const item = await this.inventoryItemRepository.findOne({
-                where: { item_id: dto.item_id, status: 1 },
+                where: { item_id: dto.item_id, status: CommonStatus.Normal },
             });
             if (!item) {
                 return { result: 1, msg: '零件不存在' };
@@ -504,7 +509,7 @@ export class StockService {
                     'rec.remark AS remark',
                     "to_char(rec.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('rec.status = :status', { status: 1 });
+                .where('rec.status = :status', { status: CommonStatus.Normal });
 
             if (dto.item_id) {
                 queryBuilder.andWhere('rec.item_id = :itemId', { itemId: dto.item_id });
@@ -576,7 +581,7 @@ export class StockService {
                     'spec.spec AS spec',
                     "to_char(rec.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('rec.status = :status', { status: 1 });
+                .where('rec.status = :status', { status: CommonStatus.Normal });
 
             if (dto.start_date) {
                 queryBuilder.andWhere("rec.date >= to_date(:startDate, 'YYYY-MM-DD')", {
@@ -653,7 +658,7 @@ export class StockService {
                     'spec.spec AS spec',
                     "to_char(rec.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('rec.status = :status', { status: 1 });
+                .where('rec.status = :status', { status: CommonStatus.Normal });
 
             if (dto.start_date) {
                 queryBuilder.andWhere("rec.date >= to_date(:startDate, 'YYYY-MM-DD')", {
@@ -718,7 +723,7 @@ export class StockService {
                     'spec.spec AS spec',
                     "to_char(rec.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('rec.status = :status', { status: 1 });
+                .where('rec.status = :status', { status: CommonStatus.Normal });
 
             if (dto.start_date) {
                 queryBuilder.andWhere("rec.date >= to_date(:startDate, 'YYYY-MM-DD')", {
@@ -764,13 +769,13 @@ export class StockService {
     async stockCheck(dto: StockCheckDto) {
         try {
             const item = await this.inventoryItemRepository.findOne({
-                where: { item_id: dto.item_id, status: 1 },
+                where: { item_id: dto.item_id, status: CommonStatus.Normal },
             });
             if (!item) {
                 return { result: 1, msg: '零件不存在' };
             }
             const spec = await this.inventoryItemSpecRepository.findOne({
-                where: { spec_id: dto.spec_id, status: 1 },
+                where: { spec_id: dto.spec_id, status: CommonStatus.Normal },
             });
             if (!spec) {
                 return { result: 1, msg: '规格不存在' };
@@ -778,7 +783,7 @@ export class StockService {
 
             // 校验仓库
             const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: 1 },
+                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
             });
             if (!warehouse) {
                 return { result: 1, msg: '仓库不存在' };
@@ -786,7 +791,11 @@ export class StockService {
 
             // 获取该仓库该规格的库存
             let specWarehouse = await this.specWarehouseRepository.findOne({
-                where: { spec_id: dto.spec_id, warehouse_id: dto.warehouse_id, status: 1 },
+                where: {
+                    spec_id: dto.spec_id,
+                    warehouse_id: dto.warehouse_id,
+                    status: CommonStatus.Normal,
+                },
             });
             const beforeStock = specWarehouse?.current_stock || 0;
 
@@ -835,7 +844,7 @@ export class StockService {
                     specWarehouse.spec_id = dto.spec_id;
                     specWarehouse.warehouse_id = dto.warehouse_id;
                     specWarehouse.current_stock = dto.after_stock;
-                    specWarehouse.status = 1;
+                    specWarehouse.status = CommonStatus.Normal;
                     specWarehouse.create_time = now;
                     await manager.save(InventoryItemSpecWarehouse, specWarehouse);
                 }
@@ -897,7 +906,7 @@ export class StockService {
 
             // 校验仓库
             const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: 1 },
+                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
             });
             if (!warehouse) {
                 return { result: 1, msg: '仓库不存在' };
@@ -944,7 +953,7 @@ export class StockService {
             .createQueryBuilder('item')
             .where('item.item_id IN (:...ids) AND item.status = :status', {
                 ids: itemIds,
-                status: 1,
+                status: CommonStatus.Normal,
             })
             .getMany();
         const itemMap = new Map(items.map((i) => [i.item_id, i]));
@@ -957,7 +966,10 @@ export class StockService {
         const specIds = itemSpecs.map((l) => l.spec_id);
         const specs = await this.inventoryItemSpecRepository
             .createQueryBuilder('s')
-            .where('s.spec_id IN (:...ids) AND s.status = :status', { ids: specIds, status: 1 })
+            .where('s.spec_id IN (:...ids) AND s.status = :status', {
+                ids: specIds,
+                status: CommonStatus.Normal,
+            })
             .getMany();
         const specMap = new Map(specs.map((s) => [`${s.item_id}||${s.spec_id}`, s]));
 
@@ -997,7 +1009,7 @@ export class StockService {
 
         if (warehouseId) {
             const warehouse = await manager.findOne(Warehouse, {
-                where: { warehouse_id: warehouseId, status: 1 },
+                where: { warehouse_id: warehouseId, status: CommonStatus.Normal },
             });
             if (!warehouse) {
                 throw new BusinessError(9000, '仓库不存在');
@@ -1034,7 +1046,10 @@ export class StockService {
         const specIds = [...stockDelta.keys()];
         const specs = await manager
             .createQueryBuilder(InventoryItemSpec, 's')
-            .where('s.spec_id IN (:...ids) AND s.status = :status', { ids: specIds, status: 1 })
+            .where('s.spec_id IN (:...ids) AND s.status = :status', {
+                ids: specIds,
+                status: CommonStatus.Normal,
+            })
             .getMany();
         const specById = new Map(specs.map((s) => [s.spec_id, s]));
 
@@ -1103,7 +1118,7 @@ export class StockService {
                     specWarehouse.spec_id = specId;
                     specWarehouse.warehouse_id = warehouseId;
                     specWarehouse.current_stock = add;
-                    specWarehouse.status = 1;
+                    specWarehouse.status = CommonStatus.Normal;
                     specWarehouse.create_time = now;
                     await manager.save(InventoryItemSpecWarehouse, specWarehouse);
                 }
@@ -1144,7 +1159,7 @@ export class StockService {
             .createQueryBuilder('item')
             .where('item.item_id IN (:...ids) AND item.status = :status', {
                 ids: itemIds,
-                status: 1,
+                status: CommonStatus.Normal,
             })
             .getMany();
         const itemMap = new Map(items.map((i) => [i.item_id, i]));
@@ -1160,7 +1175,7 @@ export class StockService {
             .createQueryBuilder('w')
             .where('w.warehouse_id IN (:...ids) AND w.status = :status', {
                 ids: warehouseIds,
-                status: 1,
+                status: CommonStatus.Normal,
             })
             .getMany();
         const warehouseMap = new Map(warehouses.map((w) => [w.warehouse_id, w]));
@@ -1175,7 +1190,7 @@ export class StockService {
             .createQueryBuilder('s')
             .where('s.spec_id IN (:...specIds) AND s.status = :status', {
                 specIds: itemSpecs.map((l) => l.spec_id),
-                status: 1,
+                status: CommonStatus.Normal,
             })
             .getMany();
         const specMap = new Map(specs.map((s) => [s.spec_id, s]));
@@ -1237,7 +1252,10 @@ export class StockService {
         const specIds = [...stockDelta.keys()];
         const specs = await this.inventoryItemSpecRepository
             .createQueryBuilder('s')
-            .where('s.spec_id IN (:...ids) AND s.status = :status', { ids: specIds, status: 1 })
+            .where('s.spec_id IN (:...ids) AND s.status = :status', {
+                ids: specIds,
+                status: CommonStatus.Normal,
+            })
             .getMany();
         const specMap = new Map(specs.map((s) => [s.spec_id, s]));
 
@@ -1277,7 +1295,7 @@ export class StockService {
                 if (remark) {
                     record.remark = remark;
                 }
-                record.status = 1;
+                record.status = CommonStatus.Normal;
                 record.create_time = now;
                 await manager.save(StockOutRecord, record);
 
@@ -1365,7 +1383,7 @@ export class StockService {
             .createQueryBuilder('item')
             .where('item.item_id IN (:...ids) AND item.status = :status', {
                 ids: itemIds,
-                status: 1,
+                status: CommonStatus.Normal,
             })
             .getMany();
         const itemMap = new Map(items.map((i) => [i.item_id, i]));
@@ -1378,7 +1396,10 @@ export class StockService {
         const specIds = checkItems.map((l) => l.spec_id);
         const specs = await this.inventoryItemSpecRepository
             .createQueryBuilder('s')
-            .where('s.spec_id IN (:...ids) AND s.status = :status', { ids: specIds, status: 1 })
+            .where('s.spec_id IN (:...ids) AND s.status = :status', {
+                ids: specIds,
+                status: CommonStatus.Normal,
+            })
             .getMany();
         const specMap = new Map(specs.map((s) => [`${s.item_id}||${s.spec_id}`, s]));
 
@@ -1408,7 +1429,10 @@ export class StockService {
         const specIds = checkItems.map((l) => l.spec_id);
         const specs = await this.inventoryItemSpecRepository
             .createQueryBuilder('s')
-            .where('s.spec_id IN (:...ids) AND s.status = :status', { ids: specIds, status: 1 })
+            .where('s.spec_id IN (:...ids) AND s.status = :status', {
+                ids: specIds,
+                status: CommonStatus.Normal,
+            })
             .getMany();
         const specById = new Map(specs.map((s) => [s.spec_id, s]));
 
@@ -1481,7 +1505,7 @@ export class StockService {
                     specWarehouse.spec_id = checkItem.spec_id;
                     specWarehouse.warehouse_id = warehouseId;
                     specWarehouse.current_stock = checkItem.after_stock;
-                    specWarehouse.status = 1;
+                    specWarehouse.status = CommonStatus.Normal;
                     specWarehouse.create_time = now;
                     await manager.save(InventoryItemSpecWarehouse, specWarehouse);
                 }
@@ -1503,7 +1527,7 @@ export class StockService {
     async updateStockIn(dto: UpdateStockInDto) {
         try {
             const record = await this.stockInRepository.findOne({
-                where: { record_id: dto.record_id, status: 1 },
+                where: { record_id: dto.record_id, status: CommonStatus.Normal },
             });
             if (!record) {
                 return { result: 1, msg: '入库记录不存在' };
@@ -1569,7 +1593,7 @@ export class StockService {
     async updateStockOut(dto: UpdateStockOutDto) {
         try {
             const record = await this.stockOutRepository.findOne({
-                where: { record_id: dto.record_id, status: 1 },
+                where: { record_id: dto.record_id, status: CommonStatus.Normal },
             });
             if (!record) {
                 return { result: 1, msg: '出库记录不存在' };
@@ -1628,20 +1652,20 @@ export class StockService {
     async revertStockIn(dto: RevertStockInDto) {
         try {
             const record = await this.stockInRepository.findOne({
-                where: { record_id: dto.record_id, status: 1 },
+                where: { record_id: dto.record_id, status: CommonStatus.Normal },
             });
             if (!record) {
                 return { result: 1, msg: '入库记录不存在' };
             }
 
             const item = await this.inventoryItemRepository.findOne({
-                where: { item_id: record.item_id, status: 1 },
+                where: { item_id: record.item_id, status: CommonStatus.Normal },
             });
             if (!item) {
                 return { result: 1, msg: '零件不存在或已停用' };
             }
             const spec = await this.inventoryItemSpecRepository.findOne({
-                where: { spec_id: record.spec_id, status: 1 },
+                where: { spec_id: record.spec_id, status: CommonStatus.Normal },
             });
             if (!spec) {
                 return { result: 1, msg: '规格不存在或已停用' };
@@ -1662,7 +1686,7 @@ export class StockService {
                 await manager.update(
                     StockInRecord,
                     { record_id: dto.record_id },
-                    { status: 2, update_time: now, remark: remark }
+                    { status: CommonStatus.Disabled, update_time: now, remark: remark }
                 );
                 await manager.update(
                     InventoryItemSpec,
@@ -1683,12 +1707,12 @@ export class StockService {
                 targetName: record.record_no,
                 oldValue: JSON.stringify({
                     record_no: record.record_no,
-                    status: 1,
+                    status: CommonStatus.Normal,
                     current_stock: spec.current_stock,
                 }),
                 newValue: JSON.stringify({
                     record_no: record.record_no,
-                    status: 2,
+                    status: CommonStatus.Disabled,
                     current_stock: newStock,
                 }),
             });
@@ -1713,20 +1737,20 @@ export class StockService {
     async revertStockOut(dto: RevertStockOutDto) {
         try {
             const record = await this.stockOutRepository.findOne({
-                where: { record_id: dto.record_id, status: 1 },
+                where: { record_id: dto.record_id, status: CommonStatus.Normal },
             });
             if (!record) {
                 return { result: 1, msg: '出库记录不存在' };
             }
 
             const item = await this.inventoryItemRepository.findOne({
-                where: { item_id: record.item_id, status: 1 },
+                where: { item_id: record.item_id, status: CommonStatus.Normal },
             });
             if (!item) {
                 return { result: 1, msg: '零件不存在或已停用' };
             }
             const spec = await this.inventoryItemSpecRepository.findOne({
-                where: { spec_id: record.spec_id, status: 1 },
+                where: { spec_id: record.spec_id, status: CommonStatus.Normal },
             });
             if (!spec) {
                 return { result: 1, msg: '规格不存在或已停用' };
@@ -1741,7 +1765,7 @@ export class StockService {
                 await manager.update(
                     StockOutRecord,
                     { record_id: dto.record_id },
-                    { status: 2, update_time: now, remark: remark }
+                    { status: CommonStatus.Disabled, update_time: now, remark: remark }
                 );
                 await manager.update(
                     InventoryItemSpec,
@@ -1762,12 +1786,12 @@ export class StockService {
                 targetName: record.record_no,
                 oldValue: JSON.stringify({
                     record_no: record.record_no,
-                    status: 1,
+                    status: CommonStatus.Normal,
                     current_stock: spec.current_stock,
                 }),
                 newValue: JSON.stringify({
                     record_no: record.record_no,
-                    status: 2,
+                    status: CommonStatus.Disabled,
                     current_stock: newStock,
                 }),
             });

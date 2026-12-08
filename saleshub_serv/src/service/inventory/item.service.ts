@@ -1,5 +1,6 @@
-import { InventoryItem, InventoryItemSpec, ProductItem } from '../../entity/product.entity';
-import { ItemType } from '../../entity/product.entity';
+import { InventoryItem, InventoryItemSpec } from '../../entity/item.entity';
+import { ItemType } from '../../entity/itemType.entity';
+import { ProductItem } from '../../entity/product.entity';
 import {
     CreateInventoryItemDto,
     ItemIdDto,
@@ -14,6 +15,7 @@ import { MinioFile } from '../../entity/file.entity';
 import { Not } from 'typeorm';
 import { InventoryItemSpecWarehouse } from '../../entity/warehouse.entity';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
 
 /** 零件列表原始行(getRawMany,含类型与图片联查字段) */
 interface ItemListRawRow {
@@ -70,7 +72,7 @@ export class InventoryItemService {
         try {
             // 查询是否已有同名零件
             const existing = await this.inventoryItemRepository.findOne({
-                where: { name: dto.name, status: 1, type_id: dto.type_id },
+                where: { name: dto.name, status: CommonStatus.Normal, type_id: dto.type_id },
             });
             if (existing) {
                 return { result: 1, msg: '零件名称已存在' };
@@ -78,7 +80,7 @@ export class InventoryItemService {
 
             // 验证 type_id 存在且状态正常
             const itemType = await this.itemTypeRepository.findOne({
-                where: { type_id: dto.type_id, status: 1 },
+                where: { type_id: dto.type_id, status: CommonStatus.Normal },
             });
             if (!itemType) {
                 return { result: 1, msg: '类型不存在' };
@@ -190,7 +192,7 @@ export class InventoryItemService {
                     'item.is_custom AS is_custom',
                     'file.object_name AS image_object_name',
                 ])
-                .where('item.status = :status', { status: 1 });
+                .where('item.status = :status', { status: CommonStatus.Normal });
 
             if (dto.type_id) {
                 queryBuilder.andWhere('item.type_id = :type_id', { type_id: dto.type_id });
@@ -244,7 +246,7 @@ export class InventoryItemService {
                           ])
                           .where('s.item_id IN (:...ids) AND s.status = :status', {
                               ids: itemIds,
-                              status: 1,
+                              status: CommonStatus.Normal,
                           })
                           .getRawMany<SpecRawRow>()
                     : [];
@@ -313,7 +315,7 @@ export class InventoryItemService {
                 where: {
                     name: dto.name,
                     item_id: Not(dto.item_id),
-                    status: 1,
+                    status: CommonStatus.Normal,
                     type_id: dto.type_id,
                 },
             });
@@ -322,7 +324,7 @@ export class InventoryItemService {
             }
 
             const item = await this.inventoryItemRepository.findOne({
-                where: { item_id: dto.item_id, status: 1 },
+                where: { item_id: dto.item_id, status: CommonStatus.Normal },
             });
             if (!item) {
                 return { result: 1, msg: '零件不存在' };
@@ -340,7 +342,7 @@ export class InventoryItemService {
             // 验证 type_id 存在且状态正常
             if (dto.type_id) {
                 const itemType = await this.itemTypeRepository.findOne({
-                    where: { type_id: dto.type_id, status: 1 },
+                    where: { type_id: dto.type_id, status: CommonStatus.Normal },
                 });
                 if (!itemType) {
                     return { result: 1, msg: '类型不存在' };
@@ -390,7 +392,7 @@ export class InventoryItemService {
             }
 
             const existingSpecs = await this.inventoryItemSpecRepository.find({
-                where: { item_id: dto.item_id, status: 1 },
+                where: { item_id: dto.item_id, status: CommonStatus.Normal },
             });
             // 同一零件规格重名校验(同步后规格名称即传入列表中的名称,不允许重复)
             const specNameSet = new Set<string>();
@@ -463,7 +465,7 @@ export class InventoryItemService {
                     await manager.update(
                         InventoryItemSpec,
                         toRemove.map((s) => s.spec_id),
-                        { status: 2, update_time: now }
+                        { status: CommonStatus.Disabled, update_time: now }
                     );
                 }
                 if (addRows.length > 0) {
@@ -528,14 +530,14 @@ export class InventoryItemService {
             }
 
             const productItems = await this.productItemRepository.find({
-                where: { item_id: dto.item_id, status: 1 },
+                where: { item_id: dto.item_id, status: CommonStatus.Normal },
             });
             if (productItems.length > 0) {
                 return { result: 1, msg: '零件有产品使用,不能删除' };
             }
 
             const specs = await this.inventoryItemSpecRepository.find({
-                where: { item_id: dto.item_id, status: 1 },
+                where: { item_id: dto.item_id, status: CommonStatus.Normal },
             });
             const nonZero = specs.find((s) => s.current_stock !== 0);
             if (nonZero) {
@@ -547,12 +549,12 @@ export class InventoryItemService {
                 await manager.update(
                     InventoryItem,
                     { item_id: dto.item_id },
-                    { status: 2, update_time: now }
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
                 await manager.update(
                     InventoryItemSpec,
-                    { item_id: dto.item_id, status: 1 },
-                    { status: 2, update_time: now }
+                    { item_id: dto.item_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
             });
 
@@ -639,7 +641,7 @@ export class InventoryItemService {
         try {
             // 校验零件存在
             const item = await this.inventoryItemRepository.findOne({
-                where: { item_id: dto.item_id, status: 1 },
+                where: { item_id: dto.item_id, status: CommonStatus.Normal },
             });
             if (!item) {
                 return { result: 1, msg: '零件不存在' };
@@ -657,7 +659,7 @@ export class InventoryItemService {
                 ])
                 .where('s.item_id = :itemId AND s.status = :status', {
                     itemId: dto.item_id,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .orderBy('s.create_time', 'ASC')
                 .getRawMany<SpecRawRow>();

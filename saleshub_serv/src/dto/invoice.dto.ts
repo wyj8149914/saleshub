@@ -14,10 +14,9 @@ import {
     Min,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { INVOICE_DIRECTION_VALUES } from '../interfaces/invoice.enum';
 
 /** 进销项方向:1-进项发票,2-销项发票 */
-export const INVOICE_DIRECTION_INPUT = 1;
-export const INVOICE_DIRECTION_OUTPUT = 2;
 
 /**
  * 发票OCR识别请求DTO
@@ -46,7 +45,7 @@ export class InvoiceOcrDto {
     /** 进销项方向:1-进项,2-销项(可选,不传默认进项,兼容识别重试) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([INVOICE_DIRECTION_INPUT, INVOICE_DIRECTION_OUTPUT], {
+    @IsIn(INVOICE_DIRECTION_VALUES, {
         message: '进销项方向只能为1-进项或2-销项',
     })
     @IsOptional()
@@ -95,7 +94,7 @@ export class InvoiceUploadDto {
     /** 进销项方向:1-进项发票,2-销项发票 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([INVOICE_DIRECTION_INPUT, INVOICE_DIRECTION_OUTPUT], {
+    @IsIn(INVOICE_DIRECTION_VALUES, {
         message: '进销项方向只能为1-进项或2-销项',
     })
     invoice_direction: number;
@@ -126,7 +125,7 @@ export class ListInvoiceDto extends PageDto {
     /** 进销项方向:1-进项发票,2-销项发票(可选,不传则不过滤;进项/销项独立页面各自固定传入) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([INVOICE_DIRECTION_INPUT, INVOICE_DIRECTION_OUTPUT], {
+    @IsIn(INVOICE_DIRECTION_VALUES, {
         message: '进销项方向只能为1-进项或2-销项',
     })
     @IsOptional()
@@ -203,7 +202,7 @@ export class ExportInvoiceDto {
     /** 进销项方向:1-进项发票,2-销项发票(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([INVOICE_DIRECTION_INPUT, INVOICE_DIRECTION_OUTPUT], {
+    @IsIn(INVOICE_DIRECTION_VALUES, {
         message: '进销项方向只能为1-进项或2-销项',
     })
     @IsOptional()

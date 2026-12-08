@@ -9,9 +9,7 @@ describe('parseDispositionFilename', () => {
   });
 
   it('无 filename* 时回退到 filename 字段', () => {
-    expect(parseDispositionFilename('attachment; filename="invoices.xlsx"', '默认.xlsx')).toBe(
-      'invoices.xlsx',
-    );
+    expect(parseDispositionFilename('attachment; filename="invoices.xlsx"', '默认.xlsx')).toBe('invoices.xlsx');
   });
 
   it('响应头缺失或无文件名时返回默认名', () => {

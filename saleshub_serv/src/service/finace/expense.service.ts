@@ -2,7 +2,8 @@ import dayjs from 'dayjs';
 import { EntityManager } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { Expense, ExpenseItem, Invoice } from '../../entity/finance.entity';
+import { Expense, ExpenseItem } from '../../entity/expense.entity';
+import { Invoice } from '../../entity/invoice.entity';
 import { MinioFile } from '../../entity/file.entity';
 import {
     BindInvoiceDto,
@@ -15,16 +16,12 @@ import {
 import { getLogger } from '../../utils/logger.util';
 import { generateFileUrl } from '../../config/minio.config';
 import { recordOperation } from '../log';
-import { InventoryItem, InventoryItemSpec } from '../../entity/product.entity';
+import { InventoryItem, InventoryItemSpec } from '../../entity/item.entity';
 import { StockService } from '../inventory/stock.service';
 import { BusinessError } from '../../utils/error.util';
+import { ExpenseType } from '../../interfaces/expense.enum';
+import { CommonStatus } from '../../interfaces/common.enum';
 
-/** 费用类型:1-有发票采购 */
-const EXPENSE_TYPE_WITH_INVOICE = 1;
-/** 正常状态 */
-const STATUS_NORMAL = 1;
-/** 停用状态(采购明细行整批替换时旧行置为此值) */
-const STATUS_DISABLED = 2;
 /** 已入库 */
 const STOCK_IN_STATUS_DONE = 2;
 
@@ -134,7 +131,7 @@ export class ExpenseService {
      * @param dto 新建参数
      */
     async create(dto: CreateExpenseDto): Promise<ExpenseCreateResult> {
-        const isWithInvoice = dto.expense_type === EXPENSE_TYPE_WITH_INVOICE;
+        const isWithInvoice = dto.expense_type === ExpenseType.WithInvoice;
 
         // 1. 按费用类型校验互斥字段
         if (isWithInvoice) {
@@ -182,7 +179,7 @@ export class ExpenseService {
                     payee: dto.payee ?? null,
                     payment_method: dto.payment_method ?? null,
                     remark: dto.remark ?? null,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                     create_time: now,
                     update_time: now,
                 });
@@ -195,7 +192,7 @@ export class ExpenseService {
                         .createQueryBuilder(InventoryItem, 'item')
                         .where('item.item_id IN (:...ids) AND item.status = :status', {
                             ids: itemIds,
-                            status: 1,
+                            status: CommonStatus.Normal,
                         })
                         .getMany();
                     if (items.length !== itemIds.length) {
@@ -212,7 +209,7 @@ export class ExpenseService {
                         .createQueryBuilder(InventoryItemSpec, 's')
                         .where('s.spec_id IN (:...ids) AND s.status = :status', {
                             ids: specIds,
-                            status: 1,
+                            status: CommonStatus.Normal,
                         })
                         .getMany();
                     const specMap = new Map(specRows.map((s) => [s.spec_id, s]));
@@ -235,7 +232,7 @@ export class ExpenseService {
                             quantity: item.quantity,
                             price: item.price !== undefined ? item.price.toFixed(2) : null,
                             remark: item.remark ?? null,
-                            status: STATUS_NORMAL,
+                            status: CommonStatus.Normal,
                             create_time: now,
                             update_time: now,
                         })
@@ -302,12 +299,12 @@ export class ExpenseService {
         try {
             // 1. 校验费用单存在
             const expense = await this.expenseRepository.findOne({
-                where: { expense_id: dto.expense_id, status: STATUS_NORMAL },
+                where: { expense_id: dto.expense_id, status: CommonStatus.Normal },
             });
             if (!expense) {
                 return { result: 1, msg: '支出费用单不存在或已作废' };
             }
-            const isWithInvoice = expense.expense_type === EXPENSE_TYPE_WITH_INVOICE;
+            const isWithInvoice = expense.expense_type === ExpenseType.WithInvoice;
 
             // 2. 按费用类型校验传入字段
             if (!isWithInvoice) {
@@ -362,7 +359,7 @@ export class ExpenseService {
                         .createQueryBuilder(InventoryItem, 'item')
                         .where('item.item_id IN (:...ids) AND item.status = :status', {
                             ids: itemIds,
-                            status: 1,
+                            status: CommonStatus.Normal,
                         })
                         .getMany();
                     if (items.length !== itemIds.length) {
@@ -379,7 +376,7 @@ export class ExpenseService {
                         .createQueryBuilder(InventoryItemSpec, 's')
                         .where('s.spec_id IN (:...ids) AND s.status = :status', {
                             ids: specIds,
-                            status: 1,
+                            status: CommonStatus.Normal,
                         })
                         .getMany();
                     const specMap = new Map(specRows.map((s) => [s.spec_id, s]));
@@ -395,8 +392,8 @@ export class ExpenseService {
 
                     await manager.update(
                         ExpenseItem,
-                        { expense_id: dto.expense_id, status: STATUS_NORMAL },
-                        { status: STATUS_DISABLED, update_time: now }
+                        { expense_id: dto.expense_id, status: CommonStatus.Normal },
+                        { status: CommonStatus.Disabled, update_time: now }
                     );
                     const itemRows = dto.items.map((item) =>
                         manager.create(ExpenseItem, {
@@ -407,7 +404,7 @@ export class ExpenseService {
                             quantity: item.quantity,
                             price: item.price !== undefined ? item.price.toFixed(2) : null,
                             remark: item.remark ?? null,
-                            status: STATUS_NORMAL,
+                            status: CommonStatus.Normal,
                             create_time: now,
                             update_time: now,
                         })
@@ -479,7 +476,7 @@ export class ExpenseService {
                     Invoice,
                     'invoice',
                     'invoice.invoice_id = expense.invoice_id AND invoice.status = :invoiceStatus',
-                    { invoiceStatus: STATUS_NORMAL }
+                    { invoiceStatus: CommonStatus.Normal }
                 )
                 .select([
                     'expense.expense_id AS expense_id',
@@ -504,7 +501,7 @@ export class ExpenseService {
                     'EXISTS (SELECT 1 FROM inventory.expense_item ei WHERE ei.expense_id = expense.expense_id AND ei.status = 1) AS has_items',
                     "to_char(expense.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
                 ])
-                .where('expense.status = :status', { status: STATUS_NORMAL });
+                .where('expense.status = :status', { status: CommonStatus.Normal });
 
             if (dto.expense_type) {
                 queryBuilder.andWhere('expense.expense_type = :expenseType', {
@@ -573,7 +570,7 @@ export class ExpenseService {
                     Invoice,
                     'invoice',
                     'invoice.invoice_id = expense.invoice_id AND invoice.status = :invoiceStatus',
-                    { invoiceStatus: STATUS_NORMAL }
+                    { invoiceStatus: CommonStatus.Normal }
                 )
                 .leftJoin(MinioFile, 'file', 'file.relation_id = invoice.file_id')
                 .select([
@@ -602,7 +599,7 @@ export class ExpenseService {
                 ])
                 .where('expense.expense_id = :expenseId AND expense.status = :status', {
                     expenseId: dto.expense_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                 })
                 .getRawOne();
 
@@ -626,7 +623,7 @@ export class ExpenseService {
                 ])
                 .where('ei.expense_id = :expenseId AND ei.status = :status', {
                     expenseId: dto.expense_id,
-                    status: STATUS_NORMAL,
+                    status: CommonStatus.Normal,
                 })
                 .orderBy('ei.create_time', 'ASC')
                 .getRawMany();
@@ -657,12 +654,12 @@ export class ExpenseService {
         try {
             // 1. 校验费用单存在且为有发票采购类型
             const expense = await this.expenseRepository.findOne({
-                where: { expense_id: dto.expense_id, status: STATUS_NORMAL },
+                where: { expense_id: dto.expense_id, status: CommonStatus.Normal },
             });
             if (!expense) {
                 return { result: 1, msg: '支出费用单不存在或已作废' };
             }
-            if (expense.expense_type !== EXPENSE_TYPE_WITH_INVOICE) {
+            if (expense.expense_type !== ExpenseType.WithInvoice) {
                 return { result: 1, msg: '仅类型1-有发票采购费用单可关联发票' };
             }
 
@@ -732,12 +729,12 @@ export class ExpenseService {
         try {
             // 1. 校验费用单存在且为有发票采购类型
             const expense = await this.expenseRepository.findOne({
-                where: { expense_id: dto.expense_id, status: STATUS_NORMAL },
+                where: { expense_id: dto.expense_id, status: CommonStatus.Normal },
             });
             if (!expense) {
                 return { result: 1, msg: '支出费用单不存在或已作废' };
             }
-            if (expense.expense_type !== EXPENSE_TYPE_WITH_INVOICE) {
+            if (expense.expense_type !== ExpenseType.WithInvoice) {
                 return { result: 1, msg: '仅类型1-有发票采购费用单可解绑发票' };
             }
 
@@ -795,7 +792,7 @@ export class ExpenseService {
             await AppDataSource.transaction(async (manager) => {
                 // 1. 行锁读取费用单,防并发重复入库
                 const expense = await manager.findOne(Expense, {
-                    where: { expense_id: dto.expense_id, status: STATUS_NORMAL },
+                    where: { expense_id: dto.expense_id, status: CommonStatus.Normal },
                     lock: { mode: 'pessimistic_read' },
                 });
                 if (!expense) {
@@ -807,7 +804,7 @@ export class ExpenseService {
 
                 // 2. 读取正常状态采购明细行
                 const itemRows = await manager.find(ExpenseItem, {
-                    where: { expense_id: dto.expense_id, status: STATUS_NORMAL },
+                    where: { expense_id: dto.expense_id, status: CommonStatus.Normal },
                 });
                 if (!itemRows.length) {
                     throw new BusinessError(9000, '该费用单无零件明细,无法入库');
@@ -878,7 +875,7 @@ export class ExpenseService {
     async delete(dto: ExpenseIdDto): Promise<ExpenseOpResult> {
         try {
             const expense = await this.expenseRepository.findOne({
-                where: { expense_id: dto.expense_id, status: STATUS_NORMAL },
+                where: { expense_id: dto.expense_id, status: CommonStatus.Normal },
             });
             if (!expense) {
                 return { result: 1, msg: '支出费用单不存在或已作废' };
@@ -890,12 +887,12 @@ export class ExpenseService {
                 await manager.update(
                     Expense,
                     { expense_id: dto.expense_id },
-                    { status: STATUS_DISABLED, update_time: now }
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
                 await manager.update(
                     ExpenseItem,
-                    { expense_id: dto.expense_id, status: STATUS_NORMAL },
-                    { status: STATUS_DISABLED, update_time: now }
+                    { expense_id: dto.expense_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
                 );
             });
             this.logger.info('支出费用单删除完成:', {
@@ -955,7 +952,7 @@ export class ExpenseService {
     /** 校验发票存在且为正常状态 */
     private async invoiceExists(invoiceId: string): Promise<boolean> {
         const count = await AppDataSource.getRepository(Invoice).count({
-            where: { invoice_id: invoiceId, status: STATUS_NORMAL },
+            where: { invoice_id: invoiceId, status: CommonStatus.Normal },
         });
         return count > 0;
     }
@@ -963,7 +960,7 @@ export class ExpenseService {
     /** 查询关联了指定发票的正常状态费用单(用于 1:1 占用校验) */
     private async findExpenseByInvoice(invoiceId: string): Promise<Expense | null> {
         return this.expenseRepository.findOne({
-            where: { invoice_id: invoiceId, status: STATUS_NORMAL },
+            where: { invoice_id: invoiceId, status: CommonStatus.Normal },
         });
     }
 }

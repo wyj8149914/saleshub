@@ -27,10 +27,10 @@
         <a-input v-model:value="form.model" placeholder="请输入产品型号" :maxlength="40" show-count />
       </a-form-item>
 
-      <a-form-item label="产品价格" name="price">
+      <a-form-item label="产品预售价" name="price">
         <a-input-number
           v-model:value="form.price"
-          placeholder="请输入产品价格（可选）"
+          placeholder="请输入产品预售价（可选）"
           :min="0"
           :precision="2"
           style="width: 50%"

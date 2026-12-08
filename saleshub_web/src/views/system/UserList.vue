@@ -101,9 +101,14 @@
 
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
-              <a-button type="link" size="small" @click="openForm(record as UserListItem)">修改</a-button>
+              <a-button type="link" size="small" @click="openForm(record as UserListItem)">编辑</a-button>
               <!-- 自我保护:当前登录用户自己的行不展示修改密码/停用 -->
-              <a-button v-if="!isSelf(record as UserListItem)" type="link" size="small" @click="openPassword(record as UserListItem)">
+              <a-button
+                v-if="!isSelf(record as UserListItem)"
+                type="link"
+                size="small"
+                @click="openPassword(record as UserListItem)"
+              >
                 修改密码
               </a-button>
               <a-popconfirm

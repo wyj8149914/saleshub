@@ -307,7 +307,7 @@ const form = ref({
   expense_date: dayjs() as Dayjs | null,
   category: 3 as number | undefined, // 默认成本费
   payee: '',
-  payment_method: 3 as number | undefined, // 默认个人代付
+  payment_method: 1 as number | undefined, // 默认借款代付
   channel: 1 as number | undefined, // 默认淘宝
   order_no: '',
   remark: '',
@@ -721,7 +721,7 @@ const resetForm = () => {
     expense_date: dayjs(),
     category: 3, // 默认成本费
     payee: '',
-    payment_method: 3, // 默认个人代付
+    payment_method: 1, // 默认借款代付
     channel: 1, // 默认淘宝
     order_no: '',
     remark: '',

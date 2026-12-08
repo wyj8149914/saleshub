@@ -1,8 +1,8 @@
 import dayjs from 'dayjs';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
-import { LoginLog } from '../../entity/log.entity';
-import { ListLoginLogDto } from '../../dto/log.dto';
+import { LoginLog } from '../../entity/loginLog.entity';
+import { ListLoginLogDto } from '../../dto/loginLog.dto';
 import { getLogger } from '../../utils/logger.util';
 
 /** 登录日志列表条目 */

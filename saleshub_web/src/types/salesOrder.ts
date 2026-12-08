@@ -47,9 +47,9 @@ export interface SalesOrderListQuery {
   order_status?: number;
   /** 收款状态,精确匹配(可选) */
   pay_status?: number;
-  /** 交货日期起(含当天),YYYY-MM-DD(可选) */
+  /** 预交货日期起(含当天),YYYY-MM-DD(可选) */
   start_date?: string;
-  /** 交货日期止(含当天),YYYY-MM-DD(可选) */
+  /** 预交货日期止(含当天),YYYY-MM-DD(可选) */
   end_date?: string;
   /** 关键字,对订单编号/客户名称模糊匹配(可选) */
   keyword?: string;
@@ -59,25 +59,29 @@ export interface SalesOrderListQuery {
 export interface SalesOrder {
   /** 销售订单主键 UUID(无连字符,32 位) */
   order_id: string;
-  /** 订单编号,XS+6位递增数字(如 XS000001) */
+  /** 订单编号,XS+8位日期+3位当日递增(如 XS20261204001) */
   order_no: string;
   /** 订单名称 */
   order_title: string;
   /** 创建人用户 ID */
   user_id: string;
-  /** 客户名称 */
+  /** 客户档案 ID,存量订单可能为 null */
+  customer_id: string | null;
+  /** 客户名称(快照) */
   customer_name: string;
-  /** 客户联系方式 */
-  customer_phone: string;
-  /** 收货地址,可能为 null */
-  address: string | null;
+  /** 联系人(快照),存量订单可能为 null */
+  contact_name: string | null;
+  /** 联系方式(快照) */
+  contact_phone: string;
+  /** 联系地址(快照,选填) */
+  contact_address: string | null;
   /** 订单金额,数字字符串(如 12800.00) */
   amount: string;
   /** 已收金额,数字字符串(如 5000.00) */
   received_amount: string;
   /** 收款状态:1-未收款,2-部分收款,3-已收款 */
   pay_status: number;
-  /** 交货日期,YYYY-MM-DD HH24:MI:SS 格式字符串 */
+  /** 预交货日期,YYYY-MM-DD HH24:MI:SS 格式字符串 */
   delivery_date: string;
   /** 订单状态:1-待交货,2-已交货,3-已完成,4-已取消 */
   order_status: number;
@@ -89,6 +93,10 @@ export interface SalesOrder {
   invoice_id: string | null;
   /** 关联销项发票号码(联查),未关联时为 null */
   invoice_number: string | null;
+  /** 生产进度:该订单名下生产订单总数(不含取消,无生产订单为 0) */
+  production_total: number;
+  /** 生产进度:其中已发货数量 */
+  production_shipped: number;
   /** 状态:1-正常 */
   status: number;
   /** 创建时间,YYYY-MM-DD HH24:MI:SS 格式字符串 */
@@ -101,10 +109,18 @@ export interface SalesOrderPageData {
   items: SalesOrder[];
 }
 
-/** 销售订单详情(含更新时间与合同文件预览地址) */
+/** 销售订单详情(含更新时间、合同文件预览地址与发货信息) */
 export interface SalesOrderDetail extends SalesOrder {
   /** 更新时间,YYYY-MM-DD HH24:MI:SS 格式字符串 */
   update_time: string;
+  /** 发货单号(未发货为 null) */
+  shipment_no: string | null;
+  /** 发货图片 relation_id 列表(未发货为 null) */
+  shipment_images: string[] | null;
+  /** 发货时间,YYYY-MM-DD HH24:MI:SS 格式字符串(未发货为 null) */
+  shipment_time: string | null;
+  /** 发货图片预览地址列表(与 shipment_images 顺序一致) */
+  shipment_image_urls?: string[];
   /** 合同文件预览地址;未上传合同或原始文件缺失时无此字段 */
   contract_url?: string;
 }
@@ -117,15 +133,11 @@ export interface SalesOrderCreatePayload {
   user_id: string;
   /** 订单名称,最长 100 字符 */
   order_title: string;
-  /** 客户名称,最长 100 字符 */
-  customer_name: string;
-  /** 客户联系方式,最长 20 字符 */
-  customer_phone: string;
-  /** 收货地址(可选,最长 255 字符) */
-  address?: string;
+  /** 客户档案 ID,客户信息(名称/联系人/联系方式/联系地址)由服务端从档案带出快照 */
+  customer_id: string;
   /** 订单金额,最多两位小数 */
   amount: number;
-  /** 交货日期,YYYY-MM-DD */
+  /** 预交货日期,YYYY-MM-DD */
   delivery_date: string;
   /** 备注(可选,最长 500 字符) */
   remark?: string;
@@ -137,9 +149,8 @@ export interface SalesOrderCreatePayload {
 export interface SalesOrderUpdatePayload {
   order_id: string;
   order_title?: string;
-  customer_name?: string;
-  customer_phone?: string;
-  address?: string;
+  /** 客户档案 ID(可选,传入时服务端重新带出客户快照) */
+  customer_id?: string;
   /** 修改后服务端按已收金额重新推导收款状态 */
   amount?: number;
   delivery_date?: string;

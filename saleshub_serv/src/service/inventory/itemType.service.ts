@@ -1,17 +1,18 @@
 import { AppDataSource } from '../../config/database.config';
-import { ItemType } from '../../entity/product.entity';
+import { ItemType } from '../../entity/itemType.entity';
 import {
     CreateItemTypeDto,
     UpdateItemTypeDto,
     DeleteItemTypeDto,
     ListItemTypeDto,
-} from '../../dto/item.dto';
+} from '../../dto/itemType.dto';
 import { getLogger } from '../../utils/logger.util';
 import { v7 } from 'uuid';
-import { InventoryItem } from '../../entity/product.entity';
+import { InventoryItem } from '../../entity/item.entity';
 import { Not } from 'typeorm';
 import { arrayToTree } from '../../utils/util';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
 
 export interface ItemTypeTree {
     type_id: string;
@@ -122,7 +123,7 @@ export class ItemTypeService {
             }
 
             const itemType = await this.itemTypeRepo.findOne({
-                where: { type_id: dto.type_id, status: 1 },
+                where: { type_id: dto.type_id, status: CommonStatus.Normal },
             });
             if (!itemType) {
                 return { result: 1, msg: '类型不存在' };
@@ -195,7 +196,7 @@ export class ItemTypeService {
     async delete(dto: DeleteItemTypeDto) {
         try {
             const itemType = await this.itemTypeRepo.findOne({
-                where: { type_id: dto.type_id, status: 1 },
+                where: { type_id: dto.type_id, status: CommonStatus.Normal },
             });
             if (!itemType) {
                 return { result: 1, msg: '类型不存在' };
@@ -210,7 +211,7 @@ export class ItemTypeService {
             // 如果是一级类型，检查子类型是否被使用
             if (!itemType.parent_id) {
                 const childTypes = await this.itemTypeRepo.find({
-                    where: { parent_id: dto.type_id, status: 1 },
+                    where: { parent_id: dto.type_id, status: CommonStatus.Normal },
                 });
                 for (const child of childTypes) {
                     const childInUse = await this.isTypeInUse(child.type_id);
@@ -222,13 +223,13 @@ export class ItemTypeService {
                 if (childTypes.length > 0) {
                     await this.itemTypeRepo.update(
                         { parent_id: dto.type_id },
-                        { status: 2, update_time: new Date() }
+                        { status: CommonStatus.Disabled, update_time: new Date() }
                     );
                 }
             }
 
             // 停用类型
-            itemType.status = 2;
+            itemType.status = CommonStatus.Disabled;
             itemType.update_time = new Date();
             await this.itemTypeRepo.save(itemType);
             this.logger.info(`删除类型成功: ${dto.type_id}`);
@@ -244,7 +245,7 @@ export class ItemTypeService {
                     type_name: itemType.type_name,
                     parent_id: itemType.parent_id ?? null,
                     sort_order: itemType.sort_order,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 }),
             });
             return { result: 0, msg: '删除成功' };
@@ -278,7 +279,7 @@ export class ItemTypeService {
                     'parentType.type_name AS parent_type_name',
                     'parentType.type_id AS parent_type_id',
                 ])
-                .where('type.status = :status', { status: 1 });
+                .where('type.status = :status', { status: CommonStatus.Normal });
 
             // 如果有 parent_id，查询该父级下的子类型
             if (dto.parent_id) {
@@ -301,7 +302,7 @@ export class ItemTypeService {
      */
     private async isTypeInUse(typeId: string): Promise<boolean> {
         const count = await this.inventoryItemRepo.count({
-            where: { type_id: typeId, status: 1 },
+            where: { type_id: typeId, status: CommonStatus.Normal },
         });
         return count > 0;
     }

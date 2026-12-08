@@ -1,8 +1,13 @@
+import * as path from 'path';
 import dayjs from 'dayjs';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
+import pLimit from 'p-limit';
 import { In, SelectQueryBuilder } from 'typeorm';
 import { AppDataSource } from '../../config/database.config';
-import { Expense, Invoice, SalesOrder } from '../../entity/finance.entity';
+import { Expense } from '../../entity/expense.entity';
+import { Invoice } from '../../entity/invoice.entity';
+import { SalesOrder } from '../../entity/salesOrder.entity';
 import { MinioFile } from '../../entity/file.entity';
 import { User } from '../../entity/user.entity';
 import {
@@ -13,8 +18,10 @@ import {
     ReimburseInvoiceDto,
 } from '../../dto/invoice.dto';
 import { getLogger } from '../../utils/logger.util';
-import { generateFileUrl } from '../../config/minio.config';
+import { generateFileUrl, getFileBuffer, minioConfig } from '../../config/minio.config';
 import { recordOperation } from '../log';
+import { CommonStatus } from '../../interfaces/common.enum';
+import { InvoiceDirection } from '../../interfaces/invoice.enum';
 
 /** 发票列表条目(轻量字段,不含明细等 JSONB 大字段) */
 interface InvoiceListItem {
@@ -261,6 +268,67 @@ const EXPORT_COLUMNS: { header: string; width: number }[] = [
 /** 票面字段列数(第1~19列),发票有多条明细时这些列纵向合并为一个单元格 */
 const INVOICE_COLUMN_COUNT = 19;
 
+/** 发票原始文件导出查询行(重命名所需字段 + 关联原始文件的 bucket/对象键/MIME类型) */
+interface InvoiceFileExportRow {
+    invoice_date: string | null;
+    file_id: string | null;
+    seller_name: string | null;
+    total_amount: string | null;
+    /** MinIO 对象键(为空表示发票无关联原始文件,导出时跳过) */
+    file_object_name: string | null;
+    file_bucket: string | null;
+    file_mime_type: string | null;
+}
+
+/** 原始文件并发下载数(与OCR识别并发同量级,避免大量发票时占用过多连接) */
+const FILE_DOWNLOAD_CONCURRENCY = 5;
+
+/** 导出文件名中销售方名称的最大保留长度 */
+const FILE_NAME_SELLER_MAX_LENGTH = 10;
+
+/** 文件名非法字符(Windows 保留字符与控制符),替换为空 */
+const FILE_NAME_ILLEGAL_CHARS = /[\\/:*?"<>|]/g;
+
+/**
+ * 解析导出文件扩展名:优先取原始对象键的扩展名,无扩展名时按 MIME 类型兜底
+ *
+ * @param objectName MinIO 对象键
+ * @param mimeType MIME 类型
+ */
+function resolveFileExtension(objectName: string | null, mimeType: string | null): string {
+    const ext = path.extname(objectName ?? '').toLowerCase();
+    if (ext) {
+        return ext;
+    }
+    if (mimeType === 'application/pdf') {
+        return '.pdf';
+    }
+    if (mimeType && mimeType.startsWith('image/')) {
+        return `.${mimeType.slice('image/'.length).replace('jpeg', 'jpg')}`;
+    }
+    return '';
+}
+
+/**
+ * 构造导出zip内的发票文件名:序号_销售方名称_金额.扩展名
+ * - 销售方名称清理文件名非法字符后截取前10字符,为空时以「未知」兜底
+ * - 金额取价税合计原始值;扩展名取原始对象键,无扩展名时按 MIME 类型兜底
+ *
+ * @param row 发票查询行(含关联文件信息)
+ * @param index 序号(1起,与Excel导出排序一致)
+ */
+function buildInvoiceFileName(row: InvoiceFileExportRow, index: number): string {
+    const seller =
+        (row.seller_name ?? '')
+            .replace(FILE_NAME_ILLEGAL_CHARS, '')
+            .trim()
+            .slice(0, FILE_NAME_SELLER_MAX_LENGTH) || '未知';
+    const amount = (row.total_amount ?? '').toString().trim();
+    const invoiceDate = (row.invoice_date ?? '').toString().trim();
+    const ext = resolveFileExtension(row.file_object_name, row.file_mime_type);
+    return `${index}_${invoiceDate}_${seller}_${amount}${ext}`;
+}
+
 export class InvoiceService {
     private invoiceRepository = AppDataSource.getRepository(Invoice);
     private expenseRepository = AppDataSource.getRepository(Expense);
@@ -268,8 +336,6 @@ export class InvoiceService {
     private logger = getLogger('INVOICE_SERV');
 
     /** 进销项方向:1-进项发票,2-销项发票 */
-    private readonly DIRECTION_INPUT = 1;
-    private readonly DIRECTION_OUTPUT = 2;
 
     /**
      * 分页查询发票列表(GET /invoice/list)
@@ -288,7 +354,7 @@ export class InvoiceService {
                 .createQueryBuilder('invoice')
                 .select(INVOICE_LIST_SELECT)
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
-                .where('invoice.status = :status', { status: 1 });
+                .where('invoice.status = :status', { status: CommonStatus.Normal });
 
             this.applyListFilters(queryBuilder, dto);
 
@@ -390,11 +456,12 @@ export class InvoiceService {
                 .createQueryBuilder('invoice')
                 .select(INVOICE_EXPORT_SELECT)
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
-                .where('invoice.status = :status', { status: 1 });
+                .where('invoice.status = :status', { status: CommonStatus.Normal });
             this.applyListFilters(queryBuilder, dto);
 
             const rows = await queryBuilder
                 .orderBy('invoice.invoice_date', 'DESC')
+                .addOrderBy('invoice.seller_name', 'ASC')
                 .addOrderBy('invoice.create_time', 'DESC')
                 .getRawMany<InvoiceExportRow>();
 
@@ -419,7 +486,7 @@ export class InvoiceService {
                         ? dayjs(row.invoice_date).format('YYYY-MM-DD')
                         : row.invoice_date,
                     row.sub_type_desc || row.sub_type,
-                    row.invoice_direction === this.DIRECTION_OUTPUT ? '销项' : '进项',
+                    row.invoice_direction === InvoiceDirection.Output ? '销项' : '进项',
                     row.invoice_nature != null
                         ? (INVOICE_NATURE_TEXT[row.invoice_nature] ?? null)
                         : null,
@@ -484,6 +551,104 @@ export class InvoiceService {
     }
 
     /**
+     * 按查询条件导出发票原始文件ZIP(GET /invoice/exportFiles)
+     * - 筛选条件与排序和Excel导出完全一致(开票日期、创建时间降序),zip内文件序号即该顺序
+     * - 文件命名:序号_销售方名称_金额.扩展名,销售方名称清理文件名非法字符后截取前10字符,
+     *   金额取价税合计原始值,扩展名取原始对象键(无扩展名时按MIME类型兜底)
+     * - 通过 file_id 关联 minio_file 下载原始文件,有限并发下载;
+     *   无关联原始文件的发票跳过并在日志记录
+     *
+     * @param dto 列表页查询条件
+     */
+    async exportFiles(dto: ExportInvoiceDto): Promise<ExportInvoiceResult> {
+        try {
+            const queryBuilder = this.invoiceRepository
+                .createQueryBuilder('invoice')
+                .leftJoin(MinioFile, 'file', 'file.relation_id = invoice.file_id')
+                .select([
+                    'invoice.file_id AS file_id',
+                    'invoice.seller_name AS seller_name',
+                    'invoice.total_amount AS total_amount',
+                    "to_char(invoice.invoice_date, 'YYYY-MM-DD') AS invoice_date",
+                    'file.object_name AS file_object_name',
+                    'file.bucket AS file_bucket',
+                    'file.mime_type AS file_mime_type',
+                ])
+                .where('invoice.status = :status', { status: CommonStatus.Normal });
+            this.applyListFilters(queryBuilder, dto);
+
+            // 排序与Excel导出一致,zip内文件序号(1起)即该顺序
+            const rows = await queryBuilder
+                .orderBy('invoice.invoice_date', 'DESC')
+                .addOrderBy('invoice.seller_name', 'ASC')
+                .addOrderBy('invoice.create_time', 'DESC')
+                .getRawMany<InvoiceFileExportRow>();
+
+            if (rows.length === 0) {
+                return { result: 1, msg: '没有符合条件的发票' };
+            }
+
+            // 有限并发下载原始文件,p-limit + Promise.all 保持命名序号与查询顺序一致
+            const limit = pLimit(FILE_DOWNLOAD_CONCURRENCY);
+            const zip = new JSZip();
+            let exportedCount = 0;
+            let skippedCount = 0;
+            await Promise.all(
+                rows.map((row, index) =>
+                    limit(async () => {
+                        // 无关联原始文件的发票跳过(识别失败/仅结构化数据的发票)
+                        if (!row.file_object_name) {
+                            skippedCount++;
+                            return;
+                        }
+                        // 单个文件下载失败仅跳过该文件,不中断整体导出
+                        try {
+                            const buffer = await getFileBuffer(
+                                row.file_bucket || minioConfig.bucket,
+                                row.file_object_name
+                            );
+                            zip.file(buildInvoiceFileName(row, index + 1), buffer);
+                            exportedCount++;
+                        } catch (fileError) {
+                            skippedCount++;
+                            this.logger.warn('发票原始文件下载失败,已跳过:', {
+                                invoice_file_id: row.file_id,
+                                object_name: row.file_object_name,
+                                error: (fileError as Error).message,
+                            });
+                        }
+                    })
+                )
+            );
+
+            if (exportedCount === 0) {
+                return { result: 1, msg: '没有可导出的发票原始文件' };
+            }
+
+            const filename = `发票原始文件导出_${dayjs().format('YYYYMMDDHHmmss')}.zip`;
+            const zipBuffer = (await zip.generateAsync({
+                type: 'nodebuffer',
+                compression: 'DEFLATE',
+            })) as Buffer;
+            this.logger.info('发票原始文件导出完成:', {
+                total: rows.length,
+                exported: exportedCount,
+                skipped: skippedCount,
+                filename,
+            });
+
+            return {
+                result: 0,
+                msg: 'success',
+                file: { buffer: zipBuffer, filename },
+            };
+        } catch (error) {
+            this.logger.error('发票原始文件导出失败:', error);
+            return { result: 1, msg: '导出失败' };
+        }
+    }
+
+    /**
      * 查询未绑定支出费用单的实开进项发票列表(GET /invoice/unboundList)
      * - 只查正常状态(status=1)、进项方向(invoice_direction=1)且发票性质为实开(invoice_nature=1)的发票
      * - 未绑定:不存在状态正常(status=1)的支出费用单关联该发票,已作废费用单不占用发票
@@ -495,9 +660,9 @@ export class InvoiceService {
                 .createQueryBuilder('invoice')
                 .select(INVOICE_LIST_SELECT)
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
-                .where('invoice.status = :status', { status: 1 })
+                .where('invoice.status = :status', { status: CommonStatus.Normal })
                 .andWhere('invoice.invoice_direction = :invoiceDirection', {
-                    invoiceDirection: this.DIRECTION_INPUT,
+                    invoiceDirection: InvoiceDirection.Input,
                 })
                 .andWhere('invoice.invoice_nature = :invoiceNature', { invoiceNature: 1 })
                 // NOT EXISTS 过滤已被正常状态费用单关联的发票
@@ -533,9 +698,9 @@ export class InvoiceService {
                 .createQueryBuilder('invoice')
                 .select(INVOICE_LIST_SELECT)
                 .leftJoin(User, 'uploader', 'uploader.user_id = invoice.user_id')
-                .where('invoice.status = :status', { status: 1 })
+                .where('invoice.status = :status', { status: CommonStatus.Normal })
                 .andWhere('invoice.invoice_direction = :invoiceDirection', {
-                    invoiceDirection: this.DIRECTION_OUTPUT,
+                    invoiceDirection: InvoiceDirection.Output,
                 })
                 // NOT EXISTS 过滤已被正常状态订单关联的发票
                 .andWhere((qb) => {
@@ -615,7 +780,7 @@ export class InvoiceService {
                 ])
                 .where('invoice.invoice_id = :invoiceId AND invoice.status = :status', {
                     invoiceId: dto.invoice_id,
-                    status: 1,
+                    status: CommonStatus.Normal,
                 })
                 .getRawOne();
 
@@ -658,8 +823,8 @@ export class InvoiceService {
             const validInvoices = await this.invoiceRepository.find({
                 where: {
                     invoice_id: In(dto.invoice_ids),
-                    status: 1,
-                    invoice_direction: this.DIRECTION_INPUT,
+                    status: CommonStatus.Normal,
+                    invoice_direction: InvoiceDirection.Input,
                     is_tax_filed: isFiled ? 1 : 2,
                 },
                 select: ['invoice_id', 'invoice_number'],
@@ -689,8 +854,8 @@ export class InvoiceService {
             const updateResult = await this.invoiceRepository.update(
                 {
                     invoice_id: In(dto.invoice_ids),
-                    status: 1,
-                    invoice_direction: this.DIRECTION_INPUT,
+                    status: CommonStatus.Normal,
+                    invoice_direction: InvoiceDirection.Input,
                     is_tax_filed: isFiled ? 1 : 2,
                 },
                 {
@@ -756,8 +921,8 @@ export class InvoiceService {
             const validInvoices = await this.invoiceRepository.find({
                 where: {
                     invoice_id: In(dto.invoice_ids),
-                    status: 1,
-                    invoice_direction: this.DIRECTION_INPUT,
+                    status: CommonStatus.Normal,
+                    invoice_direction: InvoiceDirection.Input,
                     is_reimbursed: isReimbursed ? 1 : 2,
                 },
                 select: ['invoice_id', 'invoice_number'],
@@ -787,8 +952,8 @@ export class InvoiceService {
             const updateResult = await this.invoiceRepository.update(
                 {
                     invoice_id: In(dto.invoice_ids),
-                    status: 1,
-                    invoice_direction: this.DIRECTION_INPUT,
+                    status: CommonStatus.Normal,
+                    invoice_direction: InvoiceDirection.Input,
                     is_reimbursed: isReimbursed ? 1 : 2,
                 },
                 {
@@ -845,7 +1010,7 @@ export class InvoiceService {
     async delete(dto: InvoiceIdDto): Promise<InvoiceOpResult> {
         try {
             const invoice = await this.invoiceRepository.findOne({
-                where: { invoice_id: dto.invoice_id, status: 1 },
+                where: { invoice_id: dto.invoice_id, status: CommonStatus.Normal },
             });
             if (!invoice) {
                 return { result: 1, msg: '发票不存在或已作废' };
@@ -853,7 +1018,7 @@ export class InvoiceService {
 
             // 已被正常状态费用单关联:拒绝删除,提示费用单编号
             const bound = await this.expenseRepository.findOne({
-                where: { invoice_id: dto.invoice_id, status: 1 },
+                where: { invoice_id: dto.invoice_id, status: CommonStatus.Normal },
                 select: ['expense_no'],
             });
             if (bound) {
@@ -865,7 +1030,7 @@ export class InvoiceService {
 
             // 已被正常状态销售订单关联:拒绝删除,提示订单编号(销项发票场景)
             const boundOrder = await this.salesOrderRepository.findOne({
-                where: { invoice_id: dto.invoice_id, status: 1 },
+                where: { invoice_id: dto.invoice_id, status: CommonStatus.Normal },
                 select: ['order_no'],
             });
             if (boundOrder) {
@@ -877,7 +1042,7 @@ export class InvoiceService {
 
             await this.invoiceRepository.update(
                 { invoice_id: dto.invoice_id },
-                { status: 2, update_time: new Date() }
+                { status: CommonStatus.Disabled, update_time: new Date() }
             );
             this.logger.info('发票删除完成:', { invoice_id: dto.invoice_id });
 

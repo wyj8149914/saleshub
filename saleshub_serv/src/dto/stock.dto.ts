@@ -106,7 +106,7 @@ export class StockOutDto {
 
 export class StockOutItemEntryDto {
     @IsOptional()
-    warehouse_id: string;
+    warehouse_id?: string;
 
     @IsNotEmpty({ message: '零件ID不能为空' })
     item_id: string;

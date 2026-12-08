@@ -80,6 +80,14 @@
             </a-tag>
           </template>
 
+          <template v-else-if="column.key === 'production_progress'">
+            <a-tag v-if="record.production_total === 0" color="default">未生产</a-tag>
+            <a-tag v-else-if="record.production_shipped === record.production_total" color="success">
+              已发货 {{ record.production_shipped }}/{{ record.production_total }}
+            </a-tag>
+            <a-tag v-else color="blue"> 进行中 {{ record.production_shipped }}/{{ record.production_total }} </a-tag>
+          </template>
+
           <template v-else-if="column.key === 'delivery_date'">
             {{ formatDatePart(record.delivery_date) }}
           </template>
@@ -93,9 +101,10 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <a-space :size="0">
+            <!-- 操作按钮两行网格布局,按列对齐 -->
+            <div class="action-grid">
               <a-button type="link" size="small" @click="openDetail(record as SalesOrder)">详情</a-button>
-              <a-button type="link" size="small" @click="openForm(record as SalesOrder)">修改</a-button>
+              <a-button type="link" size="small" @click="openForm(record as SalesOrder)">编辑</a-button>
               <!-- 关联销项发票:已取消订单不可关联 -->
               <a-button
                 v-if="record.order_status !== OrderStatus.CANCELLED"
@@ -104,6 +113,15 @@
                 @click="openBindInvoice(record as SalesOrder)"
               >
                 关联发票
+              </a-button>
+              <!-- 发货:仅 admin,待交货状态可发货(校验关联生产订单全部待发货) -->
+              <a-button
+                v-if="isAdmin && record.order_status === OrderStatus.PENDING"
+                type="link"
+                size="small"
+                @click="openShip(record as SalesOrder)"
+              >
+                发货
               </a-button>
               <!-- 收款:已收款或已取消订单不可再收款 -->
               <a-button
@@ -132,7 +150,7 @@
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
-            </a-space>
+            </div>
           </template>
         </template>
       </a-table>
@@ -152,12 +170,15 @@
 
     <!-- 关联销项发票弹窗 -->
     <SalesOrderBindInvoiceModal v-model:open="bindInvoiceOpen" :order="bindInvoiceTarget" @success="loadList" />
+
+    <!-- 发货弹窗 -->
+    <ShipModal v-model:open="shipOpen" :order="shipTarget" @success="loadList" />
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * 销售订单列表页:分页查询 + 订单状态 tab 切换 + 筛选(收款状态/交货日期区间/关键字)
+ * 销售订单列表页:分页查询 + 订单状态 tab 切换 + 筛选(收款状态/预交货日期区间/关键字)
  * 入口:新建/修改(弹窗,合同文件上传)、详情(抽屉,合同预览)、关联销项发票、收款、变更状态、删除
  * 业务规则:已取消订单为终态(不可收款/变更状态/关联发票);已收款订单隐藏收款入口
  */
@@ -167,11 +188,17 @@ import { PlusOutlined } from '@ant-design/icons-vue';
 import { salesOrderApi } from '@/api/salesOrder';
 import { ORDER_STATUS_LABELS, PAY_STATUS_LABELS, OrderStatus, PayStatus } from '@/types/salesOrder';
 import type { SalesOrder, SalesOrderListQuery } from '@/types/salesOrder';
+import { useAuthStore } from '@/stores/auth';
 import SalesOrderFormModal from '@/components/order/SalesOrderFormModal.vue';
 import SalesOrderDetailDrawer from '@/components/order/SalesOrderDetailDrawer.vue';
 import SalesOrderReceiveModal from '@/components/order/SalesOrderReceiveModal.vue';
 import SalesOrderStatusModal from '@/components/order/SalesOrderStatusModal.vue';
 import SalesOrderBindInvoiceModal from '@/components/order/SalesOrderBindInvoiceModal.vue';
+import ShipModal from '@/components/order/ShipModal.vue';
+
+const authStore = useAuthStore();
+/** 是否管理员:发货仅 admin 可操作 */
+const isAdmin = computed(() => authStore.isAdmin);
 
 /** 订单状态标签颜色 */
 const ORDER_STATUS_COLORS: Record<number, string> = {
@@ -192,15 +219,17 @@ const columns = [
   { title: '订单编号', dataIndex: 'order_no', key: 'order_no', width: 110, fixed: 'left' as const },
   { title: '订单名称', dataIndex: 'order_title', key: 'order_title', width: 150, ellipsis: true },
   { title: '客户名称', dataIndex: 'customer_name', key: 'customer_name', width: 160, ellipsis: true },
-  { title: '联系方式', dataIndex: 'customer_phone', key: 'customer_phone', width: 130 },
+  { title: '联系人', dataIndex: 'contact_name', key: 'contact_name', width: 100, ellipsis: true },
+  { title: '联系方式', dataIndex: 'contact_phone', key: 'contact_phone', width: 130 },
   { title: '订单金额', dataIndex: 'amount', key: 'amount', width: 120, align: 'right' as const },
   { title: '已收金额', dataIndex: 'received_amount', key: 'received_amount', width: 120, align: 'right' as const },
   { title: '收款状态', key: 'pay_status', width: 110 },
   { title: '订单状态', key: 'order_status', width: 100 },
-  { title: '交货日期', key: 'delivery_date', width: 110 },
+  { title: '生产进度', key: 'production_progress', width: 130 },
+  { title: '预交货日期', key: 'delivery_date', width: 110 },
   { title: '关联发票', dataIndex: 'invoice_number', key: 'invoice_number', width: 180, ellipsis: true },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
-  { title: '操作', key: 'action', width: 320, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 240, fixed: 'right' as const },
 ];
 
 // ============ 列表状态 ============
@@ -223,7 +252,7 @@ const orderStatusTabKey = computed<string | number>({
 });
 const filterPayStatus = ref<number | undefined>(undefined);
 const filterKeyword = ref('');
-/** 交货日期区间,[start_date, end_date],YYYY-MM-DD */
+/** 预交货日期区间,[start_date, end_date],YYYY-MM-DD */
 const filterDateRange = ref<[string, string]>();
 
 // 订单状态 tab 选项与其余筛选下拉选项
@@ -339,6 +368,15 @@ const openBindInvoice = (record: SalesOrder) => {
   bindInvoiceOpen.value = true;
 };
 
+// ============ 发货弹窗 ============
+const shipOpen = ref(false);
+const shipTarget = ref<SalesOrder | null>(null);
+
+const openShip = (record: SalesOrder) => {
+  shipTarget.value = record;
+  shipOpen.value = true;
+};
+
 /**
  * 删除订单:popconfirm 二次确认 → 软删除 → 成功后刷新列表
  * 若当前页删至最后一条且不在第一页,自动回退一页,避免看到空页
@@ -356,7 +394,7 @@ const handleDelete = async (record: SalesOrder) => {
   }
 };
 
-/** 交货日期仅展示日期部分 */
+/** 预交货日期仅展示日期部分 */
 const formatDatePart = (date: string): string => {
   return date ? date.slice(0, 10) : '-';
 };
@@ -389,6 +427,14 @@ onMounted(() => {
 .amount-text {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* 操作列:按钮两行网格布局,三列等宽对齐 */
+.action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  justify-items: center;
+  row-gap: 2px;
 }
 
 .table-card {

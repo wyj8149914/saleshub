@@ -250,6 +250,7 @@ const menuItems: MenuItem[] = [
     label: '销售管理',
     icon: ShoppingOutlined,
     children: [
+      { path: '/sales/customer', label: '客户管理', icon: TeamOutlined },
       { path: '/sales/quote', label: '报价单', icon: ProfileOutlined },
       { path: '/sales/order', label: '订单管理', icon: OrderedListOutlined },
     ],
@@ -258,10 +259,10 @@ const menuItems: MenuItem[] = [
     label: '生产管理',
     icon: ToolOutlined,
     children: [
-      { path: '/production/making', label: '生成制作', icon: BuildOutlined },
+      { path: '/production/making', label: '生产制作', icon: BuildOutlined },
       { path: '/production/inspection', label: '检验', icon: SafetyCertificateOutlined },
       { path: '/production/packaging', label: '包装', icon: GiftOutlined },
-      { path: '/production/making-steps', label: '生成步骤', icon: UnorderedListOutlined },
+      { path: '/production/making-steps', label: '生产步骤', icon: UnorderedListOutlined },
       { path: '/production/inspection-steps', label: '检验步骤', icon: CheckCircleOutlined },
     ],
   },

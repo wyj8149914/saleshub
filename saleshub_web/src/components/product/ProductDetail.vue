@@ -21,7 +21,7 @@
             <a-descriptions-item label="产品描述" :span="2">
               {{ detail.product.description || '-' }}
             </a-descriptions-item>
-            <a-descriptions-item label="价格">
+            <a-descriptions-item label="产品预售价">
               <span v-if="detail.product.price !== null" class="info-price">¥{{ detail.product.price }}</span>
               <span v-else>-</span>
             </a-descriptions-item>

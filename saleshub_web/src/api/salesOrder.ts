@@ -16,7 +16,7 @@ import type {
  * 对应后端 /saleshub/order/* 接口
  */
 export const salesOrderApi = {
-  /** 分页查询销售订单列表(支持订单状态/收款状态/交货日期区间/关键字筛选) */
+  /** 分页查询销售订单列表(支持订单状态/收款状态/预交货日期区间/关键字筛选) */
   list(query: SalesOrderListQuery) {
     return http.get<SalesOrderPageData>('/saleshub/order/list', { params: query });
   },
@@ -26,7 +26,7 @@ export const salesOrderApi = {
     return http.get<SalesOrderDetail>('/saleshub/order/detail', { params: { order_id } });
   },
 
-  /** 新建销售订单(仅记整单信息;编号 XS+6位递增 服务端生成) */
+  /** 新建销售订单(仅记整单信息;编号 XS+8位日期+3位当日递增 服务端生成) */
   create(payload: SalesOrderCreatePayload) {
     return http.post<{ order_id: string; order_no: string }>('/saleshub/order/create', payload);
   },

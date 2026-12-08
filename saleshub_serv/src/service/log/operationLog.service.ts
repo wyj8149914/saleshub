@@ -1,8 +1,8 @@
 import { v7 } from 'uuid';
-import { QueryOperationLogDetailDto, QueryOperationLogListDto } from '../../dto/log.dto';
-import { OperationLog } from '../../entity/log.entity';
+import { QueryOperationLogDetailDto, QueryOperationLogListDto } from '../../dto/operationLog.dto';
+import { OperationLog } from '../../entity/operationLog.entity';
 import { User } from '../../entity/user.entity';
-import { LogData } from '../../interface/log.interface';
+import { LogData } from '../../interfaces/log.interface';
 import { AppDataSource } from '../../config/database.config';
 import { getRequestContext, getRequestMeta } from '../../context/requestContext';
 import { getLogger } from '../../utils/logger.util';

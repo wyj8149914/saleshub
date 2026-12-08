@@ -13,46 +13,10 @@ import {
     MinLength,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { TODO_PRIORITY_VALUES } from '../interfaces/todo.enum';
+import { YES_NO_VALUES } from '../interfaces/common.enum';
 
 /** 重要程度:1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急 */
-export const TODO_PRIORITIES = [1, 2, 3, 4];
-
-/**
- * 创建待办类型请求DTO(POST /todo/type/create)
- */
-export class CreateTodoTypeDto {
-    /** 创建人用户ID */
-    @IsString()
-    @IsNotEmpty({ message: '用户ID不能为空' })
-    user_id: string;
-
-    /** 类型名称,全局唯一 */
-    @IsString()
-    @IsNotEmpty({ message: '类型名称不能为空' })
-    @MaxLength(50, { message: '类型名称长度不能超过50' })
-    type_name: string;
-}
-
-/**
- * 待办类型列表查询DTO(GET /todo/type/list)
- */
-export class ListTodoTypeDto {
-    /** 关键字,对类型名称模糊匹配(可选) */
-    @IsString()
-    @MaxLength(50, { message: '关键字长度不能超过50' })
-    @IsOptional()
-    keyword?: string;
-}
-
-/**
- * 待办类型ID请求DTO(POST /todo/type/delete)
- */
-export class TodoTypeIdDto {
-    /** 待办类型ID */
-    @IsString()
-    @IsNotEmpty({ message: '类型ID不能为空' })
-    type_id: string;
-}
 
 /**
  * 创建待办事项请求DTO(POST /todo/create)
@@ -75,7 +39,7 @@ export class CreateTodoDto {
     /** 重要程度:1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急 */
     @Type(() => Number)
     @IsInt()
-    @IsIn(TODO_PRIORITIES, {
+    @IsIn(TODO_PRIORITY_VALUES, {
         message: '重要程度只能为1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急',
     })
     priority: number;
@@ -135,7 +99,7 @@ export class UpdateTodoDto {
     /** 重要程度(可选) */
     @Type(() => Number)
     @IsInt()
-    @IsIn(TODO_PRIORITIES, {
+    @IsIn(TODO_PRIORITY_VALUES, {
         message: '重要程度只能为1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急',
     })
     @IsOptional()
@@ -187,7 +151,7 @@ export class ListTodoDto extends PageDto {
     /** 重要程度(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn(TODO_PRIORITIES, {
+    @IsIn(TODO_PRIORITY_VALUES, {
         message: '重要程度只能为1-重要紧急,2-重要不紧急,3-不重要紧急,4-不重要不紧急',
     })
     @IsOptional()
@@ -196,7 +160,7 @@ export class ListTodoDto extends PageDto {
     /** 是否完成:1-否,2-是(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否完成只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否完成只能为1-否,2-是' })
     @IsOptional()
     is_completed?: number;
 
@@ -250,7 +214,7 @@ export class CompleteTodoDto {
     /** 是否完成:1-否,2-是 */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2], { message: '是否完成只能为1-否,2-是' })
+    @IsIn(YES_NO_VALUES, { message: '是否完成只能为1-否,2-是' })
     is_completed: number;
 }
 

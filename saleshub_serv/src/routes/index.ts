@@ -2,13 +2,23 @@ import { Application, Router } from 'express';
 import invoiceRouter from './invoice.route';
 import expenseRouter from './expense.route';
 import salesOrderRouter from './salesOrder.route';
+import productionRouter from './production.route';
+import customerRouter from './customer.route';
+import quotationRouter from './quotation.route';
 import todoRouter from './todo.route';
+import todoTypeRouter from './todoType.route';
 import processRouter from './process.route';
+import processCategoryRouter from './processCategory.route';
 import experienceRouter from './experience.route';
 import fileRouter from './file.route';
 import userRouter from './user.route';
-import inventoryRouter from './inventory.route';
-import logRouter from './log.route';
+import itemRouter from './item.route';
+import productRouter from './product.route';
+import stockRouter from './stock.route';
+import itemTypeRouter from './itemType.route';
+import warehouseRouter from './warehouse.route';
+import loginLogRouter from './loginLog.route';
+import operationLogRouter from './operationLog.route';
 import { getLogger } from '../utils/logger.util';
 import { appConfig } from '../config/env.config';
 const logger = getLogger('SALESHUB_SERV');
@@ -30,16 +40,26 @@ export function initializeRoutes(app: Application): void {
     });
 
     // TODO: 添加各个模块的路由
-    app.use(`${apiPrefix}/inventory`, inventoryRouter);
+    app.use(`${apiPrefix}/inventory`, itemRouter);
+    app.use(`${apiPrefix}/inventory`, productRouter);
+    app.use(`${apiPrefix}/inventory`, stockRouter);
+    app.use(`${apiPrefix}/inventory`, itemTypeRouter);
+    app.use(`${apiPrefix}/inventory`, warehouseRouter);
     app.use(`${apiPrefix}/file`, fileRouter);
     app.use(`${apiPrefix}/user`, userRouter);
     app.use(`${apiPrefix}/invoice`, invoiceRouter);
     app.use(`${apiPrefix}/expense`, expenseRouter);
     app.use(`${apiPrefix}/order`, salesOrderRouter);
+    app.use(`${apiPrefix}/production`, productionRouter);
+    app.use(`${apiPrefix}/customer`, customerRouter);
+    app.use(`${apiPrefix}/quote`, quotationRouter);
     app.use(`${apiPrefix}/todo`, todoRouter);
+    app.use(`${apiPrefix}/todo`, todoTypeRouter);
+    app.use(`${apiPrefix}/process`, processCategoryRouter);
     app.use(`${apiPrefix}/process`, processRouter);
     app.use(`${apiPrefix}/experience`, experienceRouter);
-    app.use(`${apiPrefix}/log`, logRouter);
+    app.use(`${apiPrefix}/log`, loginLogRouter);
+    app.use(`${apiPrefix}/log`, operationLogRouter);
 
     logger.info('✅ 路由初始化完成');
 }

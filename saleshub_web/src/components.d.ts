@@ -47,6 +47,7 @@ declare module 'vue' {
     ASkeleton: typeof import('ant-design-vue/es')['Skeleton']
     ASpace: typeof import('ant-design-vue/es')['Space']
     ASpin: typeof import('ant-design-vue/es')['Spin']
+    ASwitch: typeof import('ant-design-vue/es')['Switch']
     ATable: typeof import('ant-design-vue/es')['Table']
     ATableSummaryCell: typeof import('ant-design-vue/es')['TableSummaryCell']
     ATableSummaryRow: typeof import('ant-design-vue/es')['TableSummaryRow']
