@@ -390,14 +390,6 @@ export interface StockOutBatchPayload {
   remark?: string;
 }
 
-export interface StockOutByProductPayload {
-  warehouse_id: string;
-  product_id: string;
-  quantity: number;
-  date: string;
-  remark?: string;
-}
-
 /** 编辑入库记录:仅允许修改日期、照片、备注(photo_id 传空字符串表示清空照片) */
 export interface UpdateStockInPayload {
   record_id: string;

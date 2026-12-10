@@ -137,28 +137,6 @@ export class StockOutBatchDto {
     remark?: string;
 }
 
-export class StockOutByProductDto {
-    @IsNotEmpty({ message: '仓库ID不能为空' })
-    warehouse_id: string;
-
-    @IsNotEmpty({ message: '产品ID不能为空' })
-    product_id: string;
-
-    @IsNotEmpty({ message: '出库产品数量不能为空' })
-    @Type(() => Number)
-    @IsInt({ message: '出库产品数量必须是整数' })
-    @Min(1, { message: '出库产品数量不能小于1' })
-    quantity: number;
-
-    @IsNotEmpty({ message: '出库日期不能为空' })
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '出库日期格式不正确' })
-    date: string;
-
-    @IsOptional()
-    @MaxLength(500, { message: '备注长度不能超过500' })
-    remark?: string;
-}
-
 export class StockCheckItemEntryDto {
     @IsNotEmpty({ message: '零件ID不能为空' })
     item_id: string;

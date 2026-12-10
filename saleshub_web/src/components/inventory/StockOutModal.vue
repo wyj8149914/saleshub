@@ -18,16 +18,6 @@
         </a-radio-group>
       </a-form-item>
 
-      <!-- 仓库选择（仅产品出库模式） -->
-      <a-form-item
-        v-if="mode === 'product'"
-        label="仓库"
-        name="warehouse_id"
-        :rules="[{ required: true, message: '请选择仓库' }]"
-      >
-        <WarehouseSelect v-model="form.warehouse_id" @change="handleWarehouseChange" />
-      </a-form-item>
-
       <!-- 按零件出库：自动分配仓库 -->
       <template v-if="mode === 'item'">
         <div class="batch-header">
@@ -183,50 +173,76 @@
                 :min="1"
                 :precision="0"
                 style="width: 100%"
+                @change="handleProductQuantityChange"
               />
             </a-form-item>
           </a-col>
         </a-row>
 
-        <!-- BOM 预览 -->
-        <div v-if="bomItems.length" class="bom-block">
-          <div class="bom-title">产品零件清单（按 {{ form.quantity || 0 }} 台计算）</div>
-          <a-table
-            :columns="bomColumns"
-            :data-source="bomView"
-            :pagination="false"
-            size="small"
-            bordered
-            row-key="relation_id"
-          >
-            <template #bodyCell="{ column, record }">
-              <template v-if="column.key === 'item'">
-                <div class="cell-item">
-                  <span class="item-name">{{ record.item_name }}</span>
-                  <span class="item-code">{{ record.item_code }}</span>
-                </div>
-              </template>
+        <!-- BOM 零件分配明细(与批量出库一致:展示各仓可用库存,可手动调整出库数量) -->
+        <div v-if="productRows.length" class="batch-header">
+          <span class="batch-label">零件出库明细（按 {{ form.quantity || 0 }} 台计算，同一批次共用单号）</span>
+        </div>
 
-              <template v-else-if="column.key === 'spec'">
-                <span v-if="record.spec">{{ record.spec }}</span>
-                <span v-else class="cell-muted">-</span>
-              </template>
+        <div v-for="row in productRows" :key="`${row.item_id}-${row.spec_id}`" class="batch-row-wrapper">
+          <div class="batch-row">
+            <div class="cell-item">
+              <span class="item-name">{{ row.item_name }}</span>
+              <span class="item-code">{{ row.item_code }}</span>
+            </div>
+            <span class="product-meta">{{ row.spec || '默认规格' }}</span>
+            <span class="product-meta">× {{ row.quantity_per_product }}{{ row.unit }}</span>
+            <span class="product-needed needed-num">需求 {{ row.needed }}{{ row.unit }}</span>
+          </div>
 
-              <template v-else-if="column.key === 'per'">
-                × {{ record.quantity_per_product }}{{ record.item_unit || '' }}
-              </template>
-
-              <template v-else-if="column.key === 'needed'">
-                <span class="needed-num">{{ record.needed }}{{ record.item_unit || '' }}</span>
-              </template>
-
-              <template v-else-if="column.key === 'stock'">
-                <span :class="{ 'text-warn': record.needed > record.warehouseStock }">{{
-                  (record.warehouseStock ?? '-') + (record.warehouseStock != null ? record.item_unit || '' : '')
-                }}</span>
-              </template>
-            </template>
-          </a-table>
+          <div v-if="row.allocations.length > 0" class="allocation-table">
+            <a-spin :spinning="row.allocationsLoading">
+              <table>
+                <thead>
+                  <tr>
+                    <th>仓库</th>
+                    <th>可用库存</th>
+                    <th>出库数量</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="alloc in row.allocations" :key="alloc.warehouse_id ?? 'unassigned'">
+                    <td>{{ alloc.warehouse_name }}</td>
+                    <td>{{ alloc.availableStock }}{{ row.unit }}</td>
+                    <td>
+                      <a-input-number
+                        :value="alloc.quantity"
+                        :min="0"
+                        :max="alloc.availableStock"
+                        :precision="0"
+                        size="small"
+                        style="width: 80px"
+                        @change="(v: string | number | null) => handleProductAllocationChange(row, (v ?? 0) as number, alloc)"
+                      />
+                    </td>
+                  </tr>
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <td><strong>合计</strong></td>
+                    <td :class="{ 'text-warn': row.totalAvailable < row.needed }">
+                      {{ row.totalAvailable }}{{ row.unit }}
+                    </td>
+                    <td :class="{ 'text-warn': getProductAllocationTotal(row) !== row.needed }">
+                      {{ getProductAllocationTotal(row) }}{{ row.unit }}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </a-spin>
+            <div v-if="row.totalAvailable < row.needed" class="stock-warning">
+              库存不足，缺少 {{ row.needed - row.totalAvailable }}{{ row.unit || '件' }}
+            </div>
+            <div v-else-if="getProductAllocationTotal(row) !== row.needed" class="stock-warning">
+              出库数量与需求量不一致
+            </div>
+          </div>
+          <div v-else class="stock-warning">该规格暂无仓库库存与未分配库存</div>
         </div>
       </template>
 
@@ -261,8 +277,9 @@
  * 出库弹窗组件
  *
  * 支持两种出库模式：
- * 1. 按零件出库：用户选择零件、规格、总数量，系统自动从各仓库分配库存（按库存降序），用户可手动调整
- * 2. 按产品出库：用户选择产品、仓库、台数，系统根据 BOM 自动扣减零件库存
+ * 1. 按零件出库：用户选择零件、规格、总数量，系统自动从各仓库分配库存，用户可手动调整
+ * 2. 按产品出库：用户选择产品与台数，按 BOM 展开零件明细，展示各仓可用库存并可手动调整，
+ *    提交时与按零件出库相同，按「零件+规格+仓库(含未分配)」明细批量出库
  */
 import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
@@ -272,7 +289,6 @@ import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { InventoryItem, Product, ProductItemRelation, ItemTypeNode } from '@/types/inventory';
 import type { SpecWarehouseStock } from '@/types/warehouse';
-import WarehouseSelect from './WarehouseSelect.vue';
 
 interface Props {
   visible: boolean;
@@ -295,15 +311,9 @@ const mode = ref<'item' | 'product'>('item');
 
 // 产品列表（产品出库模式用）
 const products = ref<Product[]>([]);
-// BOM 零件列表（产品出库模式用）
-const bomItems = ref<ProductItemRelation[]>([]);
-
-// 仓库库存缓存：Map<spec_id, Map<warehouse_id, stock>>（产品出库模式用）
-const warehousesWithStock = ref<Map<string, Map<string, number>>>(new Map());
 
 // 表单数据
 const form = reactive({
-  warehouse_id: '', // 仓库ID（产品出库模式必填）
   product_id: '', // 产品ID（产品出库模式必填）
   quantity: 1 as number, // 出库台数（产品出库模式用）
   date: dayjs() as Dayjs,
@@ -588,80 +598,97 @@ const productOptions = computed(() =>
   products.value.map((p) => ({ label: `${p.name} (${p.code})`, value: p.product_id })),
 );
 
-// 产品变更：加载 BOM
+// 产品出库行：BOM 展开后的零件分配行（分配交互与按零件出库一致）
+interface ProductRow {
+  item_id: string;
+  spec_id: string;
+  item_name: string;
+  item_code: string;
+  spec: string;
+  unit: string;
+  quantity_per_product: number;
+  /** 需求数量 = 出库台数 × 单台用量 */
+  needed: number;
+  allocations: WarehouseAllocation[];
+  totalAvailable: number;
+  allocationsLoading: boolean;
+}
+
+const productRows = ref<ProductRow[]>([]);
+
+// 计算某行分配合计
+function getProductAllocationTotal(row: ProductRow): number {
+  return row.allocations.reduce((sum, a) => sum + a.quantity, 0);
+}
+
+/** 加载某规格的各仓库（含未分配）库存分布，并按需求量自动预分配 */
+async function loadProductRowAllocations(row: ProductRow) {
+  row.allocationsLoading = true;
+  try {
+    const res = await inventoryApi.listSpecWarehouseStock(row.spec_id);
+    if (res.result === 0) {
+      const data = res.datas || [];
+      row.allocations = data.map((item: SpecWarehouseStock) => ({
+        warehouse_id: item.warehouse_id,
+        warehouse_name: item.warehouse_name,
+        availableStock: item.current_stock,
+        quantity: 0,
+      }));
+      row.totalAvailable = data.reduce((sum, item) => sum + item.current_stock, 0);
+      autoAllocate(row.allocations, row.needed);
+    }
+  } catch {
+    row.allocations = [];
+    row.totalAvailable = 0;
+  } finally {
+    row.allocationsLoading = false;
+  }
+}
+
+// 产品变更：按 BOM 展开零件行并加载各仓库存分布
 const handleProductChange = async (productId: SelectValue) => {
-  bomItems.value = [];
+  productRows.value = [];
   if (!productId) return;
   try {
     const res = await inventoryApi.listProductItems(productId as string);
     if (res.result === 0) {
-      bomItems.value = res.datas.items || [];
-      if (form.warehouse_id) {
-        await loadBomWarehouseStock();
-      }
+      const bomItems = res.datas.items || [];
+      productRows.value = bomItems.map((r: ProductItemRelation) => ({
+        item_id: r.item_id,
+        spec_id: r.spec_id,
+        item_name: r.item_name,
+        item_code: r.item_code,
+        spec: r.spec,
+        unit: r.item_unit || '',
+        quantity_per_product: r.quantity_per_product,
+        needed: (form.quantity || 0) * r.quantity_per_product,
+        allocations: [],
+        totalAvailable: 0,
+        allocationsLoading: false,
+      }));
+      await Promise.all(productRows.value.map((row) => loadProductRowAllocations(row)));
     }
   } catch (error) {
     console.error('加载产品零件清单失败:', error);
   }
 };
 
-// 加载 BOM 中各规格在指定仓库的库存
-const loadBomWarehouseStock = async () => {
-  if (!form.warehouse_id || !bomItems.value.length) return;
-  const specIds = bomItems.value.map((item) => item.spec_id).filter(Boolean);
-  await Promise.all(specIds.map((specId) => loadSpecWarehouseStock(specId)));
-};
-
-// 加载单个规格的仓库库存分布（用于产品出库 BOM 预览）
-const loadSpecWarehouseStock = async (specId: string) => {
-  if (!specId || warehousesWithStock.value.has(specId)) return;
-  try {
-    const res = await inventoryApi.listSpecWarehouseStock(specId);
-    if (res.result === 0) {
-      const stockMap = new Map<string, number>();
-      for (const item of res.datas || []) {
-        stockMap.set(item.warehouse_id, item.current_stock);
-      }
-      warehousesWithStock.value.set(specId, stockMap);
-    }
-  } catch {
-    // ignore
+// 台数变更：重算各行需求量并重新自动分配
+const handleProductQuantityChange = () => {
+  for (const row of productRows.value) {
+    row.needed = (form.quantity || 0) * row.quantity_per_product;
+    autoAllocate(row.allocations, row.needed);
   }
 };
 
-// 仓库变更：更新 BOM 预览中的库存数据
-const handleWarehouseChange = async () => {
-  if (mode.value === 'product' && form.product_id) {
-    await loadBomWarehouseStock();
-  }
+// 手动调整某仓库出库数量
+const handleProductAllocationChange = (
+  row: ProductRow,
+  value: number,
+  alloc: WarehouseAllocation,
+) => {
+  alloc.quantity = value;
 };
-
-// BOM 表格列定义
-const bomColumns = [
-  { title: '零件', key: 'item', ellipsis: true },
-  { title: '规格', key: 'spec', width: 110 },
-  { title: '单台用量', key: 'per', width: 100, align: 'center' as const },
-  { title: '需求量', key: 'needed', width: 90, align: 'center' as const },
-  { title: '当前库存', key: 'stock', width: 100, align: 'center' as const },
-];
-
-// BOM 视图计算：计算每个零件的需求量和库存
-const bomView = computed(() =>
-  bomItems.value.map((r) => {
-    let warehouseStock: number | null = null;
-    if (form.warehouse_id && r.spec_id) {
-      const stockMap = warehousesWithStock.value.get(r.spec_id);
-      warehouseStock = stockMap?.get(form.warehouse_id) ?? 0;
-    } else {
-      warehouseStock = r.current_stock;
-    }
-    return {
-      ...r,
-      needed: (form.quantity || 0) * r.quantity_per_product,
-      warehouseStock,
-    };
-  }),
-);
 
 // 加载产品列表
 const loadProducts = async () => {
@@ -721,7 +748,7 @@ const handleSubmit = async () => {
         row.allocations
           .filter((a) => a.quantity > 0)
           .map((a) => ({
-            warehouse_id: a.warehouse_id,
+            warehouse_id: a.warehouse_id ?? undefined,
             item_id: row.item_id,
             spec_id: row.spec_id,
             quantity: a.quantity,
@@ -747,26 +774,31 @@ const handleSubmit = async () => {
     return;
   }
 
-  // 按产品出库
+  // 按产品出库:校验后与批量出库相同,按「零件+规格+仓库(含未分配)」明细提交
   try {
     await formRef.value?.validate();
   } catch {
     return;
   }
-  if (!form.warehouse_id) {
-    message.warning('请选择仓库');
-    return;
-  }
-  if (!bomItems.value.length) {
-    message.warning('该产品未配置零件');
+  const productErr = validateProduct();
+  if (productErr) {
+    message.warning(productErr);
     return;
   }
   loading.value = true;
   try {
-    const res = await inventoryApi.stockOutByProduct({
-      warehouse_id: form.warehouse_id,
-      product_id: form.product_id,
-      quantity: form.quantity,
+    const items = productRows.value.flatMap((row) =>
+      row.allocations
+        .filter((a) => a.quantity > 0)
+        .map((a) => ({
+          warehouse_id: a.warehouse_id ?? undefined,
+          item_id: row.item_id,
+          spec_id: row.spec_id,
+          quantity: a.quantity,
+        })),
+    );
+    const res = await inventoryApi.stockOutBatch({
+      items,
       date: dateStr,
       remark: form.remark || undefined,
     });
@@ -789,18 +821,38 @@ const handleCancel = () => {
   emit('update:visible', false);
 };
 
+// 校验按产品出库:每行分配需覆盖需求量且不超出各仓库存
+const validateProduct = (): string | null => {
+  if (!form.product_id) return '请选择产品';
+  if (!form.quantity || form.quantity < 1) return '台数必须大于0';
+  if (productRows.value.length === 0) return '该产品未配置零件';
+  for (const row of productRows.value) {
+    if (row.allocations.length === 0) return `零件 ${row.item_name} 无可用库存`;
+    if (row.totalAvailable < row.needed) {
+      return `零件 ${row.item_name} 库存不足，缺少 ${row.needed - row.totalAvailable}${row.unit}`;
+    }
+    for (const alloc of row.allocations) {
+      if (alloc.quantity > alloc.availableStock) {
+        return `零件 ${row.item_name} 在 ${alloc.warehouse_name} 出库数量超出库存`;
+      }
+    }
+    if (getProductAllocationTotal(row) !== row.needed) {
+      return `零件 ${row.item_name} 出库数量与需求量不一致`;
+    }
+  }
+  return null;
+};
+
 // 重置表单
 const resetForm = () => {
   mode.value = 'item';
-  form.warehouse_id = '';
   form.product_id = '';
   form.quantity = 1;
   form.date = dayjs();
   form.remark = '';
   batchRows.value = [createEmptyRow()];
-  bomItems.value = [];
+  productRows.value = [];
   allItems.value = [];
-  warehousesWithStock.value.clear();
   formRef.value?.clearValidate();
 };
 

@@ -7,7 +7,6 @@ import {
     StockInBatchDto,
     StockOutDto,
     StockOutBatchDto,
-    StockOutByProductDto,
     StockCheckDto,
     ListStockHistoryDto,
     ListStockInRecordsDto,
@@ -66,18 +65,6 @@ router.post(
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
         const dtoObj = plainToInstance(StockOutBatchDto, req.body);
         const result = await stockService.stockOutBatch(dtoObj);
-        res.locals.datas = result;
-        next();
-    })
-);
-
-// 按产品出库(按 BOM 扣减,同一 record_no)
-router.post(
-    '/stockOutByProduct',
-    validationMiddleware(StockOutByProductDto),
-    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-        const dtoObj = plainToInstance(StockOutByProductDto, req.body);
-        const result = await stockService.stockOutByProduct(dtoObj);
         res.locals.datas = result;
         next();
     })

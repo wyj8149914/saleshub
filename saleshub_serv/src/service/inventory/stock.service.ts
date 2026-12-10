@@ -1,5 +1,4 @@
 import { InventoryItem, InventoryItemSpec } from '../../entity/item.entity';
-import { Product, ProductItem } from '../../entity/product.entity';
 import {
     StockInRecord,
     StockOutRecord,
@@ -11,7 +10,6 @@ import {
     StockInDto,
     StockOutDto,
     StockOutBatchDto,
-    StockOutByProductDto,
     StockCheckDto,
     ListStockHistoryDto,
     StockInBatchDto,
@@ -48,10 +46,8 @@ interface CheckItem {
 }
 
 export class StockService {
-    private productRepository = AppDataSource.getRepository(Product);
     private inventoryItemRepository = AppDataSource.getRepository(InventoryItem);
     private inventoryItemSpecRepository = AppDataSource.getRepository(InventoryItemSpec);
-    private productItemRepository = AppDataSource.getRepository(ProductItem);
     private stockInRepository = AppDataSource.getRepository(StockInRecord);
     private stockOutRepository = AppDataSource.getRepository(StockOutRecord);
     private inventoryCheckRepository = AppDataSource.getRepository(InventoryCheck);
@@ -384,93 +380,6 @@ export class StockService {
                 operationDesc: '批量出库失败',
                 operationResult: 2,
                 errorMsg: (error as Error).message,
-            });
-            return { result: 1, msg: '出库失败' };
-        }
-    }
-
-    /**
-     * 按产品出库(按 BOM 扣减,同一 record_no)
-     * 出库数量 = 产品台数 quantity × BOM quantity_per_product
-     */
-    async stockOutByProduct(dto: StockOutByProductDto) {
-        try {
-            const product = await this.productRepository.findOne({
-                where: { product_id: dto.product_id, status: CommonStatus.Normal },
-            });
-            if (!product) {
-                return { result: 1, msg: '产品不存在' };
-            }
-
-            // 校验仓库
-            const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
-            });
-            if (!warehouse) {
-                return { result: 1, msg: '仓库不存在' };
-            }
-
-            const bomRows = await this.productItemRepository
-                .createQueryBuilder('pi')
-                .leftJoin(InventoryItem, 'i', 'i.item_id = pi.item_id AND i.status = 1')
-                .select([
-                    'pi.item_id AS item_id',
-                    'pi.spec_id AS spec_id',
-                    'pi.quantity_per_product AS quantity_per_product',
-                ])
-                .where('pi.product_id = :productId AND pi.status = :status', {
-                    productId: dto.product_id,
-                    status: CommonStatus.Normal,
-                })
-                .getRawMany();
-
-            if (bomRows.length === 0) {
-                return { result: 1, msg: '产品未配置零件' };
-            }
-
-            const itemSpecs: StockItem[] = bomRows.map(
-                (row: {
-                    item_id: string;
-                    spec_id: string;
-                    quantity_per_product: number;
-                    warehouse_id: string;
-                }) => ({
-                    item_id: row.item_id,
-                    spec_id: row.spec_id,
-                    quantity: Number(row.quantity_per_product) * dto.quantity,
-                    warehouse_id: row.warehouse_id,
-                })
-            );
-
-            const validated = await this.validateStockOutItems(itemSpecs);
-            if (!validated.ok) {
-                return { result: 1, msg: validated.msg };
-            }
-
-            await this.executeStockOut(itemSpecs, dto.date, dto.remark);
-            await recordOperation({
-                operationType: 'STOCK',
-                operationCode: 'stock_out_by_product',
-                operationDesc: `按产品「${product.name}」出库,数量 ${dto.quantity}`,
-                targetType: 'stock_out_record',
-                targetId: dto.product_id,
-                targetName: product.name,
-                attachData: {
-                    count: itemSpecs.length,
-                    product_quantity: dto.quantity,
-                    total_quantity: itemSpecs.reduce((sum, it) => sum + it.quantity, 0),
-                },
-            });
-            return { result: 0, msg: '出库成功' };
-        } catch (error) {
-            this.logger.error('按产品出库失败:', error);
-            await recordOperation({
-                operationType: 'STOCK',
-                operationCode: 'stock_out_by_product',
-                operationDesc: '按产品出库失败',
-                operationResult: 2,
-                errorMsg: (error as Error).message,
-                targetId: dto.product_id,
             });
             return { result: 1, msg: '出库失败' };
         }
@@ -1140,7 +1049,8 @@ export class StockService {
     }
 
     /**
-     * 校验出库明细(设备件、BOM 关联、库存充足)
+     * 校验出库明细(零件、规格、库存充足)
+     * 指定仓库:校验该仓库库存明细;未指定仓库:校验未分配库存(总库存-各仓库明细之和)
      */
     private async validateStockOutItems(itemSpecs: StockItem[]) {
         const keys = itemSpecs.map((l) => {
@@ -1168,21 +1078,25 @@ export class StockService {
             this.logger.error(`零件不存在或已停用: ${missing.join(',')}`);
             return { ok: false, msg: `零件不存在或已停用: ${missing.join(',')}` };
         }
+        // 仅校验指定了仓库的明细:全部未指定仓库时跳过查询,
+        // 避免 IN () 空列表导致 SQL 报错
         const warehouseIds = [
-            ...new Set(itemSpecs.filter((l) => l.warehouse_id).map((l) => l.warehouse_id)),
+            ...new Set(itemSpecs.map((l) => l.warehouse_id).filter((id): id is string => !!id)),
         ];
-        const warehouses = await this.warehouseRepository
-            .createQueryBuilder('w')
-            .where('w.warehouse_id IN (:...ids) AND w.status = :status', {
-                ids: warehouseIds,
-                status: CommonStatus.Normal,
-            })
-            .getMany();
-        const warehouseMap = new Map(warehouses.map((w) => [w.warehouse_id, w]));
-        if (warehouses.length !== warehouseIds.length) {
-            const missing = warehouseIds.filter((id) => !warehouseMap.has(id!));
-            this.logger.error(`仓库不存在或已停用: ${missing.join(',')}`);
-            return { ok: false, msg: `仓库不存在或已停用: ${missing.join(',')}` };
+        if (warehouseIds.length > 0) {
+            const warehouses = await this.warehouseRepository
+                .createQueryBuilder('w')
+                .where('w.warehouse_id IN (:...ids) AND w.status = :status', {
+                    ids: warehouseIds,
+                    status: CommonStatus.Normal,
+                })
+                .getMany();
+            const warehouseMap = new Map(warehouses.map((w) => [w.warehouse_id, w]));
+            if (warehouses.length !== warehouseIds.length) {
+                const missing = warehouseIds.filter((id) => !warehouseMap.has(id));
+                this.logger.error(`仓库不存在或已停用: ${missing.join(',')}`);
+                return { ok: false, msg: `仓库不存在或已停用: ${missing.join(',')}` };
+            }
         }
 
         // 查询规格信息
@@ -1205,28 +1119,44 @@ export class StockService {
                 };
             }
 
-            // 获取该仓库的库存明细
-            const specQb = this.specWarehouseRepository
-                .createQueryBuilder('sw')
-                .where('sw.spec_id = :specId AND sw.status = 1', {
-                    specId: itemSpec.spec_id,
-                });
             if (itemSpec.warehouse_id) {
-                specQb.andWhere('sw.warehouse_id = :warehouseId', {
-                    warehouseId: itemSpec.warehouse_id,
+                // 指定仓库:校验该仓库的库存明细
+                const specWarehouse = await this.specWarehouseRepository.findOne({
+                    where: {
+                        spec_id: itemSpec.spec_id,
+                        warehouse_id: itemSpec.warehouse_id,
+                        status: CommonStatus.Normal,
+                    },
                 });
-            }
-            const specWarehouse = await specQb.getRawOne();
-
-            if (!specWarehouse || Number(specWarehouse.current_stock) < itemSpec.quantity) {
-                const currentStock = specWarehouse?.current_stock || 0;
-                this.logger.error(
-                    `该仓库规格 ${spec.spec} 库存不足(当前 ${currentStock},需要 ${itemSpec.quantity})`
-                );
-                return {
-                    ok: false,
-                    msg: `该仓库规格 ${spec.spec} 库存不足(当前 ${currentStock},需要 ${itemSpec.quantity})`,
-                };
+                const currentStock = specWarehouse?.current_stock ?? 0;
+                if (!specWarehouse || currentStock < itemSpec.quantity) {
+                    this.logger.error(
+                        `该仓库规格 ${spec.spec} 库存不足(当前 ${currentStock},需要 ${itemSpec.quantity})`
+                    );
+                    return {
+                        ok: false,
+                        msg: `该仓库规格 ${spec.spec} 库存不足(当前 ${currentStock},需要 ${itemSpec.quantity})`,
+                    };
+                }
+            } else {
+                // 未指定仓库:仅可从未分配库存出库(总库存 - 各仓库明细之和)
+                const assignedRow = await this.specWarehouseRepository
+                    .createQueryBuilder('sw')
+                    .select('COALESCE(SUM(sw.current_stock), 0)', 'assigned')
+                    .where('sw.spec_id = :specId AND sw.status = 1', {
+                        specId: itemSpec.spec_id,
+                    })
+                    .getRawOne<{ assigned: string }>();
+                const unassigned = spec.current_stock - Number(assignedRow?.assigned ?? 0);
+                if (unassigned < itemSpec.quantity) {
+                    this.logger.error(
+                        `规格 ${spec.spec} 未分配库存不足(当前 ${unassigned},需要 ${itemSpec.quantity})`
+                    );
+                    return {
+                        ok: false,
+                        msg: `规格 ${spec.spec} 未分配库存不足(当前 ${unassigned},需要 ${itemSpec.quantity})`,
+                    };
+                }
             }
         }
 
@@ -1235,6 +1165,7 @@ export class StockService {
 
     /**
      * 执行出库(同一批次共用 record_no,事务原子)
+     * 指定仓库:扣减该仓库库存明细与总库存;未指定仓库:仅扣减总库存(未分配库存)
      */
     private async executeStockOut(itemSpecs: StockItem[], date: string, remark?: string) {
         const recordNo = await this.generateStockOutRecordNo();
@@ -1265,19 +1196,20 @@ export class StockService {
                 if (!spec) {
                     throw new Error(`规格 ${itemSpec.spec_id} 未找到`);
                 }
-                // 获取该仓库的库存明细
-                const specQb = this.specWarehouseRepository
-                    .createQueryBuilder('sw')
-                    .where('sw.spec_id = :specId AND sw.status = 1', { specId: itemSpec.spec_id });
 
+                // 指定仓库:取该仓库库存明细用于扣减;未指定仓库:仅扣总库存(未分配),不动仓库明细
+                let specWarehouse: InventoryItemSpecWarehouse | null = null;
                 if (itemSpec.warehouse_id) {
-                    specQb.andWhere('sw.warehouse_id = :warehouseId', {
-                        warehouseId: itemSpec.warehouse_id,
+                    specWarehouse = await this.specWarehouseRepository.findOne({
+                        where: {
+                            spec_id: itemSpec.spec_id,
+                            warehouse_id: itemSpec.warehouse_id,
+                            status: CommonStatus.Normal,
+                        },
                     });
-                }
-                const specWarehouse = await specQb.getOne();
-                if (!specWarehouse) {
-                    throw new Error(`规格 ${itemSpec.spec_id} 在该仓库无库存`);
+                    if (!specWarehouse) {
+                        throw new Error(`规格 ${itemSpec.spec_id} 在该仓库无库存`);
+                    }
                 }
 
                 const record = new StockOutRecord();
@@ -1299,8 +1231,8 @@ export class StockService {
                 record.create_time = now;
                 await manager.save(StockOutRecord, record);
 
-                // 更新仓库库存,如果指定了仓库ID,那么更新仓库库存
-                if (itemSpec.warehouse_id) {
+                // 指定仓库时更新该仓库的库存明细
+                if (specWarehouse) {
                     await manager.update(
                         InventoryItemSpecWarehouse,
                         { spec_id: itemSpec.spec_id, warehouse_id: itemSpec.warehouse_id },
