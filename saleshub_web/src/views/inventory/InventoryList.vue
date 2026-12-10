@@ -267,7 +267,7 @@
           </template>
 
           <template v-else-if="column.key === 'allSpecs'">
-            <span v-if="isDefaultSpec(record as InventoryItem)" class="cell-muted">-</span>
+            <span v-if="isDefaultSpec((record as InventoryItem).specs?.[0]?.spec)" class="cell-muted">-</span>
             <span v-else class="cell-spec">{{ record.specs.length + '个' }}</span>
           </template>
 
@@ -426,6 +426,7 @@ import InventoryItemForm from '@/components/inventory/InventoryItemForm.vue';
 import InventoryItemDetail from '@/components/inventory/InventoryItemDetail.vue';
 import ItemTypeManager from '@/components/inventory/ItemTypeManager.vue';
 import { isMobile, onDeviceChange } from '@/utils/device';
+import { isDefaultSpec } from '@/utils/spec';
 
 // 主表格列定义，key 与模板 #bodyCell 中的 column.key 对应
 const columns: ColumnsType<InventoryItem> = [
@@ -516,14 +517,9 @@ const getTotalStock = (item: InventoryItem): number => {
   return item.specs.reduce((sum, spec) => sum + spec.current_stock, 0);
 };
 
-const isDefaultSpec = (item: InventoryItem): boolean => {
-  const spec = item.specs?.[0];
-  return item.specs?.length === 1 && spec?.spec === '';
-};
-
 const isRowExpandable = (item: InventoryItem): boolean => {
   if (!item.specs?.length) return false;
-  return !isDefaultSpec(item);
+  return !isDefaultSpec(item.specs?.[0]?.spec);
 };
 
 const isItemWarning = (item: InventoryItem): boolean => {

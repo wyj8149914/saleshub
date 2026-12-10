@@ -34,6 +34,7 @@ import { message } from 'ant-design-vue';
 import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { InventoryItem } from '@/types/inventory';
+import { isDefaultSpec } from '@/utils/spec';
 
 interface Emits {
   (e: 'submit', payload: { item_id: string; spec_id: string; quantity: number }): void;
@@ -57,7 +58,7 @@ const currentItem = computed(() => items.value.find((i) => i.item_id === itemId.
 const needsSpec = computed(() => {
   const specs = currentItem.value?.specs ?? [];
   if (!specs.length) return false;
-  return !(specs.length === 1 && specs[0]?.spec === '');
+  return !(specs.length === 1 && isDefaultSpec(specs[0]?.spec));
 });
 
 /** 规格选项(展示库存) */
@@ -92,8 +93,8 @@ const handleItemChange = (value: SelectValue) => {
   itemId.value = (value as string) ?? '';
   specId.value = '';
   const specs = currentItem.value?.specs;
-  if (specs?.length === 1 && specs[0]?.spec === '') {
-    specId.value = specs[0].spec_id;
+  if (specs?.length === 1 && isDefaultSpec(specs[0]?.spec)) {
+    specId.value = specs[0]!.spec_id;
   }
 };
 

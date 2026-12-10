@@ -131,6 +131,7 @@ import type { ColumnsType } from 'ant-design-vue/es/table';
 import type { DefaultOptionType, SelectValue } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { InventoryItem, ItemTypeNode, ProductItemRelation } from '@/types/inventory';
+import { isDefaultSpec } from '@/utils/spec';
 
 interface Props {
   moduleId: string;
@@ -219,7 +220,7 @@ const selectedItem = computed(() => props.availableItems.find((i) => i.item_id =
 const showSpecSelect = computed(() => {
   const item = selectedItem.value;
   if (!item?.specs?.length) return false;
-  return !(item.specs.length === 1 && item.specs[0]?.spec === '');
+  return !(item.specs.length === 1 && isDefaultSpec(item.specs[0]?.spec));
 });
 
 const specOptions = computed(() => {
@@ -273,8 +274,8 @@ const handleChildTypeChange = () => {
 const handleItemChange = () => {
   addForm.selectedSpecId = undefined;
   const defaultSpec = selectedItem.value?.specs?.[0];
-  if (selectedItem.value?.specs?.length === 1 && defaultSpec?.spec === '') {
-    addForm.selectedSpecId = defaultSpec.spec_id;
+  if (selectedItem.value?.specs?.length === 1 && isDefaultSpec(defaultSpec?.spec)) {
+    addForm.selectedSpecId = defaultSpec!.spec_id;
   }
 };
 
@@ -290,8 +291,8 @@ const handleAdd = () => {
   let specId = addForm.selectedSpecId;
   let specName = '';
 
-  if (item.specs?.length === 1 && item.specs[0]?.spec === '') {
-    specId = item.specs[0].spec_id;
+  if (item.specs?.length === 1 && isDefaultSpec(item.specs[0]?.spec)) {
+    specId = item.specs[0]!.spec_id;
     specName = '';
   } else if (!specId && showSpecSelect.value) {
     message.error('请选择规格');

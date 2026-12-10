@@ -289,6 +289,7 @@ import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { InventoryItem, Product, ProductItemRelation, ItemTypeNode } from '@/types/inventory';
 import type { SpecWarehouseStock } from '@/types/warehouse';
+import { isDefaultSpec } from '@/utils/spec';
 
 interface Props {
   visible: boolean;
@@ -522,8 +523,8 @@ const handleRowItemChange = (idx: number, value: string) => {
   const items = getRowItems(row);
   const item = items.find((i) => i.item_id === value);
   // 如果只有一个默认规格（spec 为空），自动选择并加载库存
-  if (item?.specs?.length === 1 && item.specs[0]?.spec === '') {
-    row.spec_id = item.specs[0].spec_id;
+  if (item?.specs?.length === 1 && isDefaultSpec(item.specs[0]?.spec)) {
+    row.spec_id = item.specs[0]!.spec_id;
     loadWarehouseAllocations(row);
   }
 };
@@ -572,7 +573,7 @@ function needsSpec(row: BatchRow) {
   const items = getRowItems(row);
   const item = items.find((i) => i.item_id === row.item_id);
   if (!item?.specs?.length) return false;
-  return !(item.specs.length === 1 && item.specs[0]?.spec === '');
+  return !(item.specs.length === 1 && isDefaultSpec(item.specs[0]?.spec));
 }
 
 // 构建规格选项（显示总库存）

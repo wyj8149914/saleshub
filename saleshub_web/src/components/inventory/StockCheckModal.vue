@@ -209,6 +209,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { InventoryItem, ItemTypeNode } from '@/types/inventory';
+import { isDefaultSpec } from '@/utils/spec';
 
 interface Props {
   visible: boolean;
@@ -323,7 +324,7 @@ const singleItem = computed(() => singleItems.value.find((i) => i.item_id === fo
 const showSpecSelect = computed(() => {
   const item = singleItem.value;
   if (!item?.specs?.length) return false;
-  return !(item.specs.length === 1 && item.specs[0]?.spec === '');
+  return !(item.specs.length === 1 && isDefaultSpec(item.specs[0]?.spec));
 });
 
 const singleSpecOptions = computed(() => {
@@ -345,9 +346,9 @@ const handleSingleItemChange = () => {
   form.spec_id = '';
   form.after_stock = 0;
   const defaultSpec = singleItem.value?.specs?.[0];
-  if (singleItem.value?.specs?.length === 1 && defaultSpec?.spec === '') {
-    form.spec_id = defaultSpec.spec_id;
-    form.after_stock = defaultSpec.current_stock;
+  if (singleItem.value?.specs?.length === 1 && isDefaultSpec(defaultSpec?.spec)) {
+    form.spec_id = defaultSpec!.spec_id;
+    form.after_stock = defaultSpec!.current_stock;
   }
 };
 
@@ -448,9 +449,9 @@ const handleRowItemChange = (idx: number, value: string) => {
   const items = getRowItems(row);
   const item = items.find((i) => i.item_id === value);
   const defaultSpec = item?.specs?.[0];
-  if (item?.specs?.length === 1 && defaultSpec?.spec === '') {
-    row.spec_id = defaultSpec.spec_id;
-    row.after_stock = defaultSpec.current_stock;
+  if (item?.specs?.length === 1 && isDefaultSpec(defaultSpec?.spec)) {
+    row.spec_id = defaultSpec!.spec_id;
+    row.after_stock = defaultSpec!.current_stock;
   }
 };
 
@@ -481,7 +482,7 @@ function needsSpec(row: BatchRow) {
   const items = getRowItems(row);
   const item = items.find((i) => i.item_id === row.item_id);
   if (!item?.specs?.length) return false;
-  return !(item.specs.length === 1 && item.specs[0]?.spec === '');
+  return !(item.specs.length === 1 && isDefaultSpec(item.specs[0]?.spec));
 }
 
 function specOptionsFor(row: BatchRow) {

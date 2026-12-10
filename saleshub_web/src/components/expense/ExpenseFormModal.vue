@@ -278,6 +278,7 @@ import {
   ExpenseType,
 } from '@/types/expense';
 import type { Expense, ExpenseDetail, ExpenseDetailItem } from '@/types/expense';
+import { isDefaultSpec } from '@/utils/spec';
 
 interface Props {
   /** 弹窗可见性(v-model:open) */
@@ -477,7 +478,7 @@ const rowItem = (row: ItemRow) => allItems.value.find((i) => i.item_id === row.i
 function needsSpec(row: ItemRow) {
   const specs = rowItem(row)?.specs;
   if (!specs?.length) return false;
-  return !(specs.length === 1 && specs[0]?.spec === '');
+  return !(specs.length === 1 && isDefaultSpec(specs[0]?.spec));
 }
 
 /** 行内规格下拉选项 */
@@ -524,8 +525,8 @@ const handleRowItemChange = (idx: number, value: string) => {
   row.price = null;
   const specs = rowItem(row)?.specs;
   const defaultSpec = specs?.[0];
-  if (specs?.length === 1 && defaultSpec?.spec === '') {
-    row.spec_id = defaultSpec.spec_id;
+  if (specs?.length === 1 && isDefaultSpec(defaultSpec?.spec)) {
+    row.spec_id = defaultSpec!.spec_id;
     fillPriceFromSpec(row);
   }
 };
