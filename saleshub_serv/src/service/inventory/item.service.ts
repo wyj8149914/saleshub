@@ -589,7 +589,7 @@ export class InventoryItemService {
     }
 
     /**
-     * 规格标准化:undefined/空数组 → [{spec:''}](默认 SKU);去重
+     * 规格标准化:undefined/空数组 → [{spec:'默认规格'}](默认 SKU);去重
      * - 传了 spec_id 的按 spec_id 去重(用于修改已有规格)
      * - 未传 spec_id 的按 spec 名称去重(用于新增规格)
      */
@@ -597,7 +597,7 @@ export class InventoryItemService {
         specs?: { spec: string; price?: number; spec_id?: string }[]
     ): { spec: string; price?: number; spec_id?: string }[] {
         if (!specs || specs.length === 0) {
-            return [{ spec: '' }];
+            return [{ spec: '默认规格' }];
         }
         const seenIds = new Set<string>();
         const seenSpecs = new Set<string>();
