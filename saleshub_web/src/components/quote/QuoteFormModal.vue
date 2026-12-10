@@ -250,10 +250,8 @@ const locked = computed(() => !!props.quote && props.quote.biz_status === 2);
 const form = ref({
   customer_id: undefined as string | undefined,
   quote_date: '',
-  delivery_note: '货期7天内',
-  invoice_note: `1、以上报价为含1%普/专票，含运费；
-  2、报价单有效期为15天，逾期请及时与我司联系；
-  3、未尽事宜请联系我司增加或修改。`,
+  delivery_note: '',
+  invoice_note: '',
   valid_days: 15 as number | undefined,
 });
 
@@ -364,8 +362,8 @@ const resetForm = () => {
   form.value = {
     customer_id: undefined,
     quote_date: dayjs().format('YYYY-MM-DD'),
-    delivery_note: '',
-    invoice_note: '',
+    delivery_note: '货期7天内',
+    invoice_note: `1、以上报价为含1%普/专票，含运费；\n2、报价单有效期为15天，逾期请及时与我司联系；\n3、未尽事宜请联系我司增加或修改。`,
     valid_days: 15,
   };
   rows.value = [];

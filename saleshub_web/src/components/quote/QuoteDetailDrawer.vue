@@ -26,6 +26,40 @@
 
           <a-descriptions-item label="相关说明(货期)" :span="2">{{ detail.delivery_note || '-' }}</a-descriptions-item>
           <a-descriptions-item label="相关开票说明" :span="2">{{ detail.invoice_note || '-' }}</a-descriptions-item>
+
+          <!-- 操作行:业务操作集中放置,状态条件显隐与业务规则不变 -->
+          <a-descriptions-item label="操作" :span="2">
+            <a-space :size="8" wrap>
+              <!-- 成交:弹确认框展示摘要并可改订单名称,确认后自动生成销售订单 -->
+              <a-button
+                v-if="detail.biz_status !== QuoteBizStatus.SUCCESS"
+                type="primary"
+                size="small"
+                @click="successOpen = true"
+              >
+                生成销售单
+              </a-button>
+              <!-- 状态改回:未成交可恢复已报价,已报价/成交可标记未成交(已生成订单保留) -->
+              <a-button
+                v-if="detail.biz_status === QuoteBizStatus.FAILED"
+                type="primary"
+                size="small"
+                @click="handleRevertQuoted"
+              >
+                恢复已报价
+              </a-button>
+              <a-button v-else @click="handleMarkFailed">未成交</a-button>
+              <!-- PDF 预览/下载:服务端按模板实时渲染 -->
+              <a-button :loading="pdfLoading" type="primary" size="small" @click="handlePreviewPdf">
+                <template #icon><FilePdfOutlined /></template>
+                PDF 预览
+              </a-button>
+              <a-button :loading="pdfLoading" type="primary" size="small" @click="handleDownloadPdf">
+                <template #icon><DownloadOutlined /></template>
+                PDF 下载
+              </a-button>
+            </a-space>
+          </a-descriptions-item>
         </a-descriptions>
 
         <!-- 明细行 -->
@@ -62,38 +96,30 @@
             </a-table-summary-row>
           </template>
         </a-table>
-
-        <!-- PDF 预览/下载:服务端按模板实时渲染 -->
-        <div class="pdf-actions">
-          <a-space>
-            <a-button type="primary" :loading="pdfLoading" @click="handlePreviewPdf">
-              <template #icon><FilePdfOutlined /></template>
-              PDF 预览
-            </a-button>
-            <a-button :loading="pdfLoading" @click="handleDownloadPdf">
-              <template #icon><DownloadOutlined /></template>
-              PDF 下载
-            </a-button>
-          </a-space>
-        </div>
       </template>
       <a-empty v-else-if="!loading" description="报价单不存在或已删除" />
     </a-spin>
+
+    <!-- 成交确认弹窗:确认后自动生成销售订单,成功后刷新详情并通知列表 -->
+    <QuoteSuccessModal v-model:open="successOpen" :quote="detail" @success="handleQuoteSuccess" />
   </a-drawer>
 </template>
 
 <script setup lang="ts">
 /**
- * 报价单详情抽屉:主表信息 + 明细行表格 + PDF 预览/下载
+ * 报价单详情抽屉:顶部操作行 + 主表信息 + 明细行表格
+ * 操作行集中业务操作(生成销售单/状态改回/PDF 预览下载),列表页操作列仅保留 详情/编辑/删除
  * PDF 由服务端按报价单模板实时渲染并上传 MinIO;预览新窗口打开,下载取二进制按文件名保存
  */
 import { ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { DownloadOutlined, FilePdfOutlined } from '@ant-design/icons-vue';
 import { quoteApi } from '@/api/quote';
-import { QUOTE_BIZ_STATUS_COLORS, QUOTE_BIZ_STATUS_LABELS } from '@/types/quotation';
+import { useAuthStore } from '@/stores/auth';
+import { QUOTE_BIZ_STATUS_COLORS, QUOTE_BIZ_STATUS_LABELS, QuoteBizStatus } from '@/types/quotation';
 import { formatAmount } from '@/utils/quote';
 import type { QuoteDetail, QuoteItem } from '@/types/quotation';
+import QuoteSuccessModal from '@/components/quote/QuoteSuccessModal.vue';
 
 /** 明细表列定义 */
 const itemColumns = [
@@ -117,14 +143,62 @@ interface Props {
 
 interface Emits {
   (e: 'update:open', value: boolean): void;
+  /** 业务操作(成交/状态改回)成功,通知父级刷新列表 */
+  (e: 'success'): void;
 }
 
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
 
+const authStore = useAuthStore();
+
 const loading = ref(false);
 const pdfLoading = ref(false);
 const detail = ref<QuoteDetail | null>(null);
+
+// ============ 成交确认弹窗 ============
+const successOpen = ref(false);
+
+/** 成交成功:刷新详情(状态变为成交)并通知列表刷新 */
+const handleQuoteSuccess = () => {
+  loadDetail();
+  emit('success');
+};
+
+// ============ 状态流转 ============
+/** 标记未成交(已报价/成交 → 未成交;已生成订单保留) */
+const handleMarkFailed = async () => {
+  const userId = authStore.user?.user_id;
+  if (!userId) {
+    message.error('用户信息缺失,请重新登录后再试');
+    return;
+  }
+  try {
+    await quoteApi.updateStatus({ user_id: userId, quote_id: props.quoteId, biz_status: QuoteBizStatus.FAILED });
+    message.success('已标记为未成交');
+    loadDetail();
+    emit('success');
+  } catch {
+    // 错误已由全局拦截器提示
+  }
+};
+
+/** 恢复已报价(未成交 → 已报价) */
+const handleRevertQuoted = async () => {
+  const userId = authStore.user?.user_id;
+  if (!userId) {
+    message.error('用户信息缺失,请重新登录后再试');
+    return;
+  }
+  try {
+    await quoteApi.updateStatus({ user_id: userId, quote_id: props.quoteId, biz_status: QuoteBizStatus.QUOTED });
+    message.success('已恢复为已报价');
+    loadDetail();
+    emit('success');
+  } catch {
+    // 错误已由全局拦截器提示
+  }
+};
 
 /** 加载报价单详情 */
 const loadDetail = async () => {
@@ -198,11 +272,5 @@ watch(
 
 .total-label {
   font-weight: 600;
-}
-
-.pdf-actions {
-  margin-top: 16px;
-  display: flex;
-  justify-content: flex-end;
 }
 </style>

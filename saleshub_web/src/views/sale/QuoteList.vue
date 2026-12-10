@@ -58,46 +58,11 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <!-- 操作按钮两行网格布局,按列对齐 -->
-            <div class="action-grid">
+            <!-- 操作列仅保留高频入口:详情/编辑/删除,其余业务操作在详情抽屉操作行内 -->
+            <a-space :size="4">
               <a-button type="link" size="small" @click="openDetail(record as QuoteListItem)">详情</a-button>
-              <!-- PDF 预览:服务端按模板实时渲染 -->
-              <a-button
-                type="link"
-                size="small"
-                :loading="pdfLoadingId === record.quote_id"
-                @click="handlePreviewPdf(record as QuoteListItem)"
-              >
-                生成PDF
-              </a-button>
               <!-- 编辑:成交后仅允许改说明类字段,入口保留 -->
               <a-button type="link" size="small" @click="openForm(record as QuoteListItem)">编辑</a-button>
-              <!-- 成交:弹确认框展示摘要并可改订单名称,确认后自动生成销售订单 -->
-              <a-button
-                v-if="record.biz_status !== QuoteBizStatus.SUCCESS"
-                type="link"
-                size="small"
-                @click="openSuccess(record as QuoteListItem)"
-              >
-                生成销售单
-              </a-button>
-              <!-- 状态改回:未成交可恢复已报价,已报价/成交可标记未成交 -->
-              <a-button
-                v-if="record.biz_status === QuoteBizStatus.FAILED"
-                type="link"
-                size="small"
-                @click="handleRevertQuoted(record as QuoteListItem)"
-              >
-                恢复已报价
-              </a-button>
-              <a-button
-                v-if="record.biz_status !== QuoteBizStatus.FAILED"
-                type="link"
-                size="small"
-                @click="handleMarkFailed(record as QuoteListItem)"
-              >
-                未成交
-              </a-button>
               <a-popconfirm
                 title="确定要删除此报价单吗？"
                 ok-text="删除"
@@ -107,7 +72,7 @@
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
-            </div>
+            </a-space>
           </template>
         </template>
       </a-table>
@@ -116,18 +81,15 @@
     <!-- 新建/编辑报价单弹窗 -->
     <QuoteFormModal v-model:open="formOpen" :quote="formTarget" @success="loadList" />
 
-    <!-- 报价单详情抽屉 -->
-    <QuoteDetailDrawer v-model:open="detailOpen" :quote-id="detailId" />
-
-    <!-- 成交确认弹窗 -->
-    <QuoteSuccessModal v-model:open="successOpen" :quote="successTarget" @success="loadList" />
+    <!-- 报价单详情抽屉(业务操作与 PDF 预览下载在抽屉操作行内,操作成功刷新列表) -->
+    <QuoteDetailDrawer v-model:open="detailOpen" :quote-id="detailId" @success="loadList" />
   </div>
 </template>
 
 <script setup lang="ts">
 /**
  * 报价单列表页:分页查询 + 业务状态 tab 切换 + 关键字筛选(编号/客户名称)
- * 入口:新建/编辑(弹窗)、详情(抽屉,含 PDF 预览/下载)、PDF 快捷预览、成交确认、状态改回、删除
+ * 操作列仅保留 详情/编辑/删除;生成销售单/状态改回/PDF 预览下载收纳至详情抽屉操作行
  * 业务规则:成交自动生成销售订单(一单一张);成交后锁定明细/客户/报价日期;
  * 状态可在 已报价/成交/未成交 间改回,已生成订单保留
  */
@@ -135,12 +97,10 @@ import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
 import { quoteApi } from '@/api/quote';
-import { useAuthStore } from '@/stores/auth';
-import { QUOTE_BIZ_STATUS_COLORS, QUOTE_BIZ_STATUS_LABELS, QuoteBizStatus } from '@/types/quotation';
+import { QUOTE_BIZ_STATUS_COLORS, QUOTE_BIZ_STATUS_LABELS } from '@/types/quotation';
 import type { QuoteListItem, QuoteListQuery } from '@/types/quotation';
 import QuoteFormModal from '@/components/quote/QuoteFormModal.vue';
 import QuoteDetailDrawer from '@/components/quote/QuoteDetailDrawer.vue';
-import QuoteSuccessModal from '@/components/quote/QuoteSuccessModal.vue';
 
 const columns = [
   { title: '报价单编号', dataIndex: 'quote_no', key: 'quote_no', width: 140, fixed: 'left' as const },
@@ -152,10 +112,8 @@ const columns = [
   { title: '总金额', key: 'total_amount', width: 120, align: 'right' as const },
   { title: '状态', key: 'biz_status', width: 90 },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
-  { title: '操作', key: 'action', width: 240, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 150, fixed: 'right' as const },
 ];
-
-const authStore = useAuthStore();
 
 // ============ 列表状态 ============
 const loading = ref(false);
@@ -247,67 +205,6 @@ const openDetail = (record: QuoteListItem) => {
   detailOpen.value = true;
 };
 
-// ============ 成交确认弹窗 ============
-const successOpen = ref(false);
-const successTarget = ref<QuoteListItem | null>(null);
-
-const openSuccess = (record: QuoteListItem) => {
-  successTarget.value = record;
-  successOpen.value = true;
-};
-
-// ============ PDF 快捷预览 ============
-/** 正在生成 PDF 的报价单 ID(按钮 loading) */
-const pdfLoadingId = ref('');
-
-/** PDF 预览:服务端实时渲染后新窗口打开 */
-const handlePreviewPdf = async (record: QuoteListItem) => {
-  pdfLoadingId.value = record.quote_id;
-  try {
-    const res = await quoteApi.pdf(record.quote_id);
-    if (res.datas?.url) {
-      window.open(res.datas.url, '_blank');
-    }
-  } catch {
-    // 错误已由全局拦截器提示
-  } finally {
-    pdfLoadingId.value = '';
-  }
-};
-
-// ============ 状态流转 ============
-/** 标记未成交(已报价/成交 → 未成交;已生成订单保留) */
-const handleMarkFailed = async (record: QuoteListItem) => {
-  const userId = authStore.user?.user_id;
-  if (!userId) {
-    message.error('用户信息缺失,请重新登录后再试');
-    return;
-  }
-  try {
-    await quoteApi.updateStatus({ user_id: userId, quote_id: record.quote_id, biz_status: QuoteBizStatus.FAILED });
-    message.success('已标记为未成交');
-    loadList();
-  } catch {
-    // 错误已由全局拦截器提示
-  }
-};
-
-/** 恢复已报价(未成交 → 已报价) */
-const handleRevertQuoted = async (record: QuoteListItem) => {
-  const userId = authStore.user?.user_id;
-  if (!userId) {
-    message.error('用户信息缺失,请重新登录后再试');
-    return;
-  }
-  try {
-    await quoteApi.updateStatus({ user_id: userId, quote_id: record.quote_id, biz_status: QuoteBizStatus.QUOTED });
-    message.success('已恢复为已报价');
-    loadList();
-  } catch {
-    // 错误已由全局拦截器提示
-  }
-};
-
 /**
  * 删除报价单:popconfirm 二次确认 → 软删除 → 成功后刷新列表
  * 已成交报价单删除后其生成的销售订单保留;当前页删空时自动回退一页
@@ -353,14 +250,6 @@ onMounted(() => {
 .amount-text {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-/* 操作列:按钮两行网格布局,三列等宽对齐 */
-.action-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  justify-items: center;
-  row-gap: 2px;
 }
 
 .table-card {

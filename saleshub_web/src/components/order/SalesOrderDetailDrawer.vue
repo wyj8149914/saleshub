@@ -39,6 +39,48 @@
           <a-descriptions-item label="预交货日期">{{ formatDatePart(detail.delivery_date) }}</a-descriptions-item>
           <a-descriptions-item label="创建时间">{{ detail.create_time }}</a-descriptions-item>
 
+          <!-- 操作行:业务操作集中放置,状态条件显隐与业务规则不变 -->
+          <a-descriptions-item label="操作" :span="2">
+            <a-space :size="8" wrap>
+              <!-- 关联销项发票:已取消订单不可关联 -->
+              <a-button
+                v-if="detail.order_status !== OrderStatus.CANCELLED"
+                type="primary"
+                size="small"
+                @click="bindInvoiceOpen = true"
+              >
+                关联发票
+              </a-button>
+              <!-- 发货:仅 admin,待交货状态可发货(校验关联生产订单全部待发货) -->
+              <a-button
+                v-if="isAdmin && detail.order_status === OrderStatus.PENDING"
+                type="primary"
+                size="small"
+                @click="shipOpen = true"
+              >
+                发货
+              </a-button>
+              <!-- 收款:已收款或已取消订单不可再收款 -->
+              <a-button
+                v-if="detail.pay_status !== PayStatus.PAID && detail.order_status !== OrderStatus.CANCELLED"
+                type="primary"
+                size="small"
+                @click="receiveOpen = true"
+              >
+                收款
+              </a-button>
+              <!-- 状态变更:已取消为终态不可变更 -->
+              <a-button
+                v-if="detail.order_status !== OrderStatus.CANCELLED"
+                type="primary"
+                size="small"
+                @click="statusOpen = true"
+              >
+                变更状态
+              </a-button>
+            </a-space>
+          </a-descriptions-item>
+
           <a-descriptions-item label="备注" :span="2">{{ detail.remark || '-' }}</a-descriptions-item>
 
           <a-descriptions-item label="合同文件" :span="2">
@@ -112,6 +154,18 @@
       :production-id="productionDetailId"
       :user-options="userOptions"
     />
+
+    <!-- 收款弹窗:成功后刷新订单金额/收款状态并通知列表 -->
+    <SalesOrderReceiveModal v-model:open="receiveOpen" :order="detail" @success="handleOrderChanged" />
+
+    <!-- 变更状态弹窗 -->
+    <SalesOrderStatusModal v-model:open="statusOpen" :order="detail" @success="handleOrderChanged" />
+
+    <!-- 关联销项发票弹窗 -->
+    <SalesOrderBindInvoiceModal v-model:open="bindInvoiceOpen" :order="detail" @success="handleOrderChanged" />
+
+    <!-- 发货弹窗 -->
+    <ShipModal v-model:open="shipOpen" :order="detail" @success="handleOrderChanged" />
   </a-drawer>
 </template>
 
@@ -119,6 +173,7 @@
 /**
  * 销售订单详情抽屉
  * 打开时按 order_id 拉取详情(含合同/发货信息)与名下生产订单列表;
+ * 顶部操作行集中业务操作(关联发票/发货/收款/变更状态),列表页操作列仅保留 详情/编辑/删除;
  * admin 可从本抽屉创建生产订单、查看生产订单详情
  */
 import { computed, ref, watch } from 'vue';
@@ -126,13 +181,17 @@ import { PlusOutlined } from '@ant-design/icons-vue';
 import { salesOrderApi } from '@/api/salesOrder';
 import { productionApi } from '@/api/production';
 import { userApi } from '@/api/user';
-import { ORDER_STATUS_LABELS, PAY_STATUS_LABELS, OrderStatus } from '@/types/salesOrder';
+import { ORDER_STATUS_LABELS, PAY_STATUS_LABELS, OrderStatus, PayStatus } from '@/types/salesOrder';
 import type { SalesOrderDetail } from '@/types/salesOrder';
 import { PRODUCTION_STATUS_COLORS, PRODUCTION_STATUS_LABELS } from '@/types/production';
 import type { ProductionOrder } from '@/types/production';
 import { useAuthStore } from '@/stores/auth';
 import ProductionCreateModal from '@/components/production/ProductionCreateModal.vue';
 import ProductionDetailDrawer from '@/components/production/ProductionDetailDrawer.vue';
+import SalesOrderReceiveModal from '@/components/order/SalesOrderReceiveModal.vue';
+import SalesOrderStatusModal from '@/components/order/SalesOrderStatusModal.vue';
+import SalesOrderBindInvoiceModal from '@/components/order/SalesOrderBindInvoiceModal.vue';
+import ShipModal from '@/components/order/ShipModal.vue';
 
 /** 订单状态标签颜色 */
 const ORDER_STATUS_COLORS: Record<number, string> = {
@@ -158,6 +217,8 @@ interface Props {
 
 interface Emits {
   (e: 'update:open', value: boolean): void;
+  /** 业务操作(收款/发货/关联发票/变更状态)成功,通知父级刷新列表 */
+  (e: 'success'): void;
 }
 
 const props = defineProps<Props>();
@@ -227,6 +288,18 @@ const loadUserOptions = async () => {
 const createOpen = ref(false);
 const productionDetailOpen = ref(false);
 const productionDetailId = ref('');
+
+// ============ 业务操作弹窗(关联发票/发货/收款/变更状态) ============
+const bindInvoiceOpen = ref(false);
+const shipOpen = ref(false);
+const receiveOpen = ref(false);
+const statusOpen = ref(false);
+
+/** 业务操作成功后:刷新订单详情(金额/状态/发票)并通知列表刷新 */
+const handleOrderChanged = () => {
+  loadDetail();
+  emit('success');
+};
 
 /** 预交货日期仅展示日期部分 */
 const formatDatePart = (date: string): string => {

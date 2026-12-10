@@ -101,46 +101,10 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <!-- 操作按钮两行网格布局,按列对齐 -->
-            <div class="action-grid">
+            <!-- 操作列仅保留高频入口:详情/编辑/删除,其余业务操作在详情抽屉操作行内 -->
+            <a-space :size="4">
               <a-button type="link" size="small" @click="openDetail(record as SalesOrder)">详情</a-button>
               <a-button type="link" size="small" @click="openForm(record as SalesOrder)">编辑</a-button>
-              <!-- 关联销项发票:已取消订单不可关联 -->
-              <a-button
-                v-if="record.order_status !== OrderStatus.CANCELLED"
-                type="link"
-                size="small"
-                @click="openBindInvoice(record as SalesOrder)"
-              >
-                关联发票
-              </a-button>
-              <!-- 发货:仅 admin,待交货状态可发货(校验关联生产订单全部待发货) -->
-              <a-button
-                v-if="isAdmin && record.order_status === OrderStatus.PENDING"
-                type="link"
-                size="small"
-                @click="openShip(record as SalesOrder)"
-              >
-                发货
-              </a-button>
-              <!-- 收款:已收款或已取消订单不可再收款 -->
-              <a-button
-                v-if="record.pay_status !== PayStatus.PAID && record.order_status !== OrderStatus.CANCELLED"
-                type="link"
-                size="small"
-                @click="openReceive(record as SalesOrder)"
-              >
-                收款
-              </a-button>
-              <!-- 状态变更:已取消为终态不可变更 -->
-              <a-button
-                v-if="record.order_status !== OrderStatus.CANCELLED"
-                type="link"
-                size="small"
-                @click="openStatus(record as SalesOrder)"
-              >
-                变更状态
-              </a-button>
               <a-popconfirm
                 title="确定要删除此订单吗？"
                 ok-text="删除"
@@ -150,7 +114,7 @@
               >
                 <a-button type="link" size="small" danger>删除</a-button>
               </a-popconfirm>
-            </div>
+            </a-space>
           </template>
         </template>
       </a-table>
@@ -159,46 +123,25 @@
     <!-- 新建/修改订单弹窗 -->
     <SalesOrderFormModal v-model:open="formOpen" :order="formTarget" @success="loadList" />
 
-    <!-- 订单详情抽屉 -->
-    <SalesOrderDetailDrawer v-model:open="detailOpen" :order-id="detailId" />
-
-    <!-- 收款弹窗 -->
-    <SalesOrderReceiveModal v-model:open="receiveOpen" :order="receiveTarget" @success="loadList" />
-
-    <!-- 变更状态弹窗 -->
-    <SalesOrderStatusModal v-model:open="statusOpen" :order="statusTarget" @success="loadList" />
-
-    <!-- 关联销项发票弹窗 -->
-    <SalesOrderBindInvoiceModal v-model:open="bindInvoiceOpen" :order="bindInvoiceTarget" @success="loadList" />
-
-    <!-- 发货弹窗 -->
-    <ShipModal v-model:open="shipOpen" :order="shipTarget" @success="loadList" />
+    <!-- 订单详情抽屉(关联发票/发货/收款/变更状态在抽屉操作行内,操作成功刷新列表) -->
+    <SalesOrderDetailDrawer v-model:open="detailOpen" :order-id="detailId" @success="loadList" />
   </div>
 </template>
 
 <script setup lang="ts">
 /**
  * 销售订单列表页:分页查询 + 订单状态 tab 切换 + 筛选(收款状态/预交货日期区间/关键字)
- * 入口:新建/修改(弹窗,合同文件上传)、详情(抽屉,合同预览)、关联销项发票、收款、变更状态、删除
+ * 操作列仅保留 详情/编辑/删除;关联发票/发货/收款/变更状态收纳至详情抽屉操作行
  * 业务规则:已取消订单为终态(不可收款/变更状态/关联发票);已收款订单隐藏收款入口
  */
 import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
 import { salesOrderApi } from '@/api/salesOrder';
-import { ORDER_STATUS_LABELS, PAY_STATUS_LABELS, OrderStatus, PayStatus } from '@/types/salesOrder';
+import { ORDER_STATUS_LABELS, PAY_STATUS_LABELS } from '@/types/salesOrder';
 import type { SalesOrder, SalesOrderListQuery } from '@/types/salesOrder';
-import { useAuthStore } from '@/stores/auth';
 import SalesOrderFormModal from '@/components/order/SalesOrderFormModal.vue';
 import SalesOrderDetailDrawer from '@/components/order/SalesOrderDetailDrawer.vue';
-import SalesOrderReceiveModal from '@/components/order/SalesOrderReceiveModal.vue';
-import SalesOrderStatusModal from '@/components/order/SalesOrderStatusModal.vue';
-import SalesOrderBindInvoiceModal from '@/components/order/SalesOrderBindInvoiceModal.vue';
-import ShipModal from '@/components/order/ShipModal.vue';
-
-const authStore = useAuthStore();
-/** 是否管理员:发货仅 admin 可操作 */
-const isAdmin = computed(() => authStore.isAdmin);
 
 /** 订单状态标签颜色 */
 const ORDER_STATUS_COLORS: Record<number, string> = {
@@ -229,7 +172,7 @@ const columns = [
   { title: '预交货日期', key: 'delivery_date', width: 110 },
   { title: '关联发票', dataIndex: 'invoice_number', key: 'invoice_number', width: 180, ellipsis: true },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
-  { title: '操作', key: 'action', width: 240, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 150, fixed: 'right' as const },
 ];
 
 // ============ 列表状态 ============
@@ -341,42 +284,6 @@ const openDetail = (record: SalesOrder) => {
   detailOpen.value = true;
 };
 
-// ============ 收款弹窗 ============
-const receiveOpen = ref(false);
-const receiveTarget = ref<SalesOrder | null>(null);
-
-const openReceive = (record: SalesOrder) => {
-  receiveTarget.value = record;
-  receiveOpen.value = true;
-};
-
-// ============ 变更状态弹窗 ============
-const statusOpen = ref(false);
-const statusTarget = ref<SalesOrder | null>(null);
-
-const openStatus = (record: SalesOrder) => {
-  statusTarget.value = record;
-  statusOpen.value = true;
-};
-
-// ============ 关联销项发票弹窗 ============
-const bindInvoiceOpen = ref(false);
-const bindInvoiceTarget = ref<SalesOrder | null>(null);
-
-const openBindInvoice = (record: SalesOrder) => {
-  bindInvoiceTarget.value = record;
-  bindInvoiceOpen.value = true;
-};
-
-// ============ 发货弹窗 ============
-const shipOpen = ref(false);
-const shipTarget = ref<SalesOrder | null>(null);
-
-const openShip = (record: SalesOrder) => {
-  shipTarget.value = record;
-  shipOpen.value = true;
-};
-
 /**
  * 删除订单:popconfirm 二次确认 → 软删除 → 成功后刷新列表
  * 若当前页删至最后一条且不在第一页,自动回退一页,避免看到空页
@@ -427,14 +334,6 @@ onMounted(() => {
 .amount-text {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-
-/* 操作列:按钮两行网格布局,三列等宽对齐 */
-.action-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  justify-items: center;
-  row-gap: 2px;
 }
 
 .table-card {

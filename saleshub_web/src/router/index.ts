@@ -157,7 +157,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'order',
         name: 'SalesOrderList',
-        component: () => import('@/views/finance/SalesOrderList.vue'),
+        component: () => import('@/views/sale/SalesOrderList.vue'),
         meta: { title: '订单管理' },
       },
     ],
