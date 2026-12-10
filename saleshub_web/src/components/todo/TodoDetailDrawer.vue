@@ -104,6 +104,7 @@
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { todoApi } from '@/api/todo';
+import { useAuthStore } from '@/stores/auth';
 import { TODO_PRIORITY_LABELS, TodoCompleted } from '@/types/todo';
 import type { TodoDetail } from '@/types/todo';
 
@@ -125,6 +126,7 @@ interface Emits {
 
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
+const authStore = useAuthStore();
 
 const loading = ref(false);
 const detail = ref<TodoDetail | null>(null);
@@ -166,6 +168,7 @@ const handleComplete = async () => {
   const target = detail.value.is_completed === TodoCompleted.YES ? TodoCompleted.NO : TodoCompleted.YES;
   try {
     const res = await todoApi.complete({
+      user_id: authStore.user?.user_id ?? '',
       todo_id: detail.value.todo_id,
       is_completed: target,
     });

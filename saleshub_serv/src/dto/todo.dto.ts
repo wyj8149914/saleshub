@@ -206,6 +206,11 @@ export class TodoIdDto {
  * 标记完成时写入完成时间,取消完成时清空完成时间
  */
 export class CompleteTodoDto {
+    /** 操作人用户ID(联动完成生产步骤时的权限校验与操作日志用) */
+    @IsString()
+    @IsNotEmpty({ message: '用户ID不能为空' })
+    user_id: string;
+
     /** 待办事项ID */
     @IsString()
     @IsNotEmpty({ message: '待办ID不能为空' })

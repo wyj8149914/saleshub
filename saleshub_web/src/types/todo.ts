@@ -113,6 +113,8 @@ export interface TodoUpdatePayload {
 
 /** 待办完成状态变更参数 */
 export interface TodoCompletePayload {
+  /** 操作人用户 ID(联动完成生产步骤时的权限校验用) */
+  user_id: string;
   /** 待办事项 ID */
   todo_id: string;
   /** 是否完成:1-否,2-是 */

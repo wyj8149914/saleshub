@@ -4,6 +4,7 @@ import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
 import { Todo, TodoExecutor, TodoPostpone } from '../../entity/todo.entity';
 import { TodoType } from '../../entity/todoType.entity';
+import { ProductionStep } from '../../entity/productionOrder.entity';
 import {
     CompleteTodoDto,
     CreateTodoDto,
@@ -15,6 +16,7 @@ import {
 import { getLogger } from '../../utils/logger.util';
 import { BusinessError } from '../../utils/error.util';
 import { recordOperation } from '../log';
+import { productionOrderService } from '../production';
 import { CommonStatus, YesNo } from '../../interfaces/common.enum';
 
 /** 列表/详情中的执行人信息 */
@@ -98,6 +100,7 @@ export class TodoService {
     private executorRepository = AppDataSource.getRepository(TodoExecutor);
     private postponeRepository = AppDataSource.getRepository(TodoPostpone);
     private typeRepository = AppDataSource.getRepository(TodoType);
+    private stepRepository = AppDataSource.getRepository(ProductionStep);
     private logger = getLogger('TODO_SERV');
 
     /**
@@ -349,7 +352,7 @@ export class TodoService {
             const start = (dto.pageIndex - 1) * dto.pageSize;
             const total = await queryBuilder.getCount();
 
-            if (dto.sort === 1) {
+            if (dto.sort === 1 || !dto.sort) {
                 queryBuilder.orderBy('todo.create_time', 'DESC');
             } else if (dto.sort === 2) {
                 queryBuilder.orderBy('todo.deadline', 'ASC');
@@ -506,8 +509,12 @@ export class TodoService {
      * - 整条待办的总体状态,任意执行人或管理员操作
      * - 标记完成时写入完成时间,取消完成时清空完成时间
      * - 传入与当前相同的状态视为幂等操作,直接返回成功
+     * - 标记完成时联动:关联的生产步骤未完成的,复用步骤完成流程同步完成
+     *   (校验负责人/admin 权限、前序串行、备料出库,并推进订单状态);
+     *   联动被拦截时整体失败,待办保持未完成,保证两侧状态一致
+     * - 取消完成不回退生产步骤(备料出库等操作不可逆)
      *
-     * @param dto 待办ID与目标完成状态
+     * @param dto 操作人、待办ID与目标完成状态
      */
     async complete(dto: CompleteTodoDto): Promise<TodoOpResult> {
         try {
@@ -519,6 +526,40 @@ export class TodoService {
             }
             if (todo.is_completed === dto.is_completed) {
                 return { result: 0, msg: 'success' };
+            }
+
+            // 标记完成:关联的生产步骤未完成时,先走步骤完成流程
+            // (completeStep 事务内完成步骤并同步置完成本待办),成功后仅补待办侧操作日志
+            if (dto.is_completed === YesNo.Yes) {
+                const step = await this.stepRepository.findOne({
+                    where: { todo_id: dto.todo_id, status: CommonStatus.Normal },
+                });
+                if (step && step.is_completed !== YesNo.Yes) {
+                    const syncResult = await productionOrderService.completeStep({
+                        user_id: dto.user_id,
+                        step_id: step.step_id,
+                    });
+                    if (syncResult.result !== 0) {
+                        // 联动被拦截(权限/前序未完成/阶段校验等):原样返回,待办保持未完成
+                        return syncResult;
+                    }
+                    this.logger.info('待办完成联动生产步骤完成:', {
+                        todo_id: dto.todo_id,
+                        step_id: step.step_id,
+                    });
+                    await recordOperation({
+                        operationType: 'TODO',
+                        operationCode: 'complete_todo',
+                        operationDesc: `待办事项「${todo.title}」标记为已完成,并联动完成生产步骤「${step.step_name}」`,
+                        operatorId: dto.user_id,
+                        targetType: 'todo',
+                        targetId: todo.todo_id,
+                        targetName: todo.title,
+                        oldValue: JSON.stringify({ is_completed: todo.is_completed }),
+                        newValue: JSON.stringify({ is_completed: dto.is_completed }),
+                    });
+                    return { result: 0, msg: 'success' };
+                }
             }
 
             await this.todoRepository.update(
@@ -538,6 +579,7 @@ export class TodoService {
                 operationType: 'TODO',
                 operationCode: 'complete_todo',
                 operationDesc: `待办事项「${todo.title}」标记为${dto.is_completed === YesNo.Yes ? '已完成' : '未完成'}`,
+                operatorId: dto.user_id,
                 targetType: 'todo',
                 targetId: todo.todo_id,
                 targetName: todo.title,
@@ -553,6 +595,7 @@ export class TodoService {
                 operationDesc: '待办事项完成状态变更失败',
                 operationResult: 2,
                 errorMsg: (error as Error).message,
+                operatorId: dto.user_id,
                 targetId: dto.todo_id,
             });
             return { result: 1, msg: '操作失败' };

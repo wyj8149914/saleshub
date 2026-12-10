@@ -444,6 +444,7 @@ const handleComplete = async (record: Todo) => {
   const target = record.is_completed === TodoCompleted.YES ? TodoCompleted.NO : TodoCompleted.YES;
   try {
     const res = await todoApi.complete({
+      user_id: authStore.user?.user_id ?? '',
       todo_id: record.todo_id,
       is_completed: target,
     });
