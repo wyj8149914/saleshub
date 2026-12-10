@@ -13,7 +13,9 @@ import {
     InspectionActionDto,
     ListProductionDto,
     MaterialIdDto,
+    ProductionDetailDto,
     ProductionIdDto,
+    SalesOrderIdDto,
     ShipOrderDto,
     StepIdDto,
     TemplateIdDto,
@@ -187,11 +189,10 @@ router.get(
  */
 router.get(
     '/listByOrder',
-    validationMiddleware(ProductionIdDto),
+    validationMiddleware(SalesOrderIdDto),
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-        res.locals.datas = await productionOrderService.listByOrder(
-            String(req.query.sales_order_id)
-        );
+        const dto = plainToInstance(SalesOrderIdDto, req.query);
+        res.locals.datas = await productionOrderService.listByOrder(dto.sales_order_id);
         next();
     })
 );
@@ -199,13 +200,13 @@ router.get(
 /**
  * GET /detail
  * 生产订单详情:产品行/步骤(含负责人姓名)/补充零件/BOM展开/检验项/包装材料
- * Query: production_id(必填), user_id(可选)
+ * Query: production_id(必填)
  */
 router.get(
     '/detail',
-    validationMiddleware(ProductionIdDto),
+    validationMiddleware(ProductionDetailDto),
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-        const dto = plainToInstance(ProductionIdDto, req.query);
+        const dto = plainToInstance(ProductionDetailDto, req.query);
         res.locals.datas = await productionOrderService.detail(dto);
         next();
     })

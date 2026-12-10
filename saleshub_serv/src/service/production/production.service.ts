@@ -28,6 +28,7 @@ import {
     InspectionActionDto,
     ListProductionDto,
     MaterialIdDto,
+    ProductionDetailDto,
     ProductionIdDto,
     ShipOrderDto,
     StepIdDto,
@@ -92,13 +93,10 @@ export class ProductionOrderService {
     private inspectionRepository = AppDataSource.getRepository(ProductionInspection);
     private packageMaterialRepository = AppDataSource.getRepository(ProductionPackageMaterial);
     private stepTemplateRepository = AppDataSource.getRepository(ProductionStepTemplate);
-    private stepTemplateItemRepository = AppDataSource.getRepository(ProductionStepTemplateItem);
     private inspectionTemplateRepository = AppDataSource.getRepository(InspectionTemplate);
-    private inspectionTemplateItemRepository = AppDataSource.getRepository(InspectionTemplateItem);
     private salesOrderRepository = AppDataSource.getRepository(SalesOrder);
     private productRepository = AppDataSource.getRepository(Product);
     private productItemRepository = AppDataSource.getRepository(ProductItem);
-    private inventoryItemRepository = AppDataSource.getRepository(InventoryItem);
     private inventorySpecRepository = AppDataSource.getRepository(InventoryItemSpec);
     private todoRepository = AppDataSource.getRepository(Todo);
     private todoExecutorRepository = AppDataSource.getRepository(TodoExecutor);
@@ -434,7 +432,7 @@ export class ProductionOrderService {
      * - 返回产品行、步骤(含负责人姓名)、备料补充零件、BOM 展开清单、
      *   检验项、包装材料(含零件名称/规格文案)
      */
-    async detail(dto: ProductionIdDto): Promise<ProductionDetailResult> {
+    async detail(dto: ProductionDetailDto): Promise<ProductionDetailResult> {
         try {
             const production = await this.productionRepository.findOne({
                 where: { production_id: dto.production_id, status: CommonStatus.Normal },
@@ -1904,7 +1902,7 @@ export class ProductionOrderService {
                         todo_id: todoId,
                         title,
                         type_id: null,
-                        priority: 4,
+                        priority: 1,
                         deadline,
                         is_completed: YesNo.No,
                         completed_time: null,

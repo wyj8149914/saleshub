@@ -10,7 +10,10 @@ export function validationMiddleware(type: ClassConstructor<object>): RequestHan
         try {
             const params = req.method === 'GET' ? req.query : req.body;
             const dtoObj = plainToInstance(type, params);
-            const errors = await validate(dtoObj);
+            // stopAtFirstError: 同一字段只取第一条校验错误,避免值缺失时
+            // @IsNotEmpty(中文)与 @IsString(默认英文)同时触发导致中英文混杂
+            // 装饰器自下而上注册,@IsNotEmpty 先校验,缺失值统一报中文提示
+            const errors = await validate(dtoObj, { stopAtFirstError: true });
 
             if (errors.length > 0) {
                 const msg: ValidationConstraints[] = [];

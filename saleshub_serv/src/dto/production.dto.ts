@@ -339,10 +339,21 @@ export class ListProductionDto extends PageDto {
 }
 
 /**
- * 生产订单详情/取消请求DTO
+ * 生产订单详情请求DTO(GET /production/detail)
+ *
+ * 详情不使用操作人信息,仅按订单ID查询;GET query 参数天然为字符串,无需 @IsString
+ */
+export class ProductionDetailDto {
+    /** 生产订单ID */
+    @IsNotEmpty({ message: '生产订单ID不能为空' })
+    production_id: string;
+}
+
+/**
+ * 取消生产订单请求DTO(POST /production/cancel)
  */
 export class ProductionIdDto {
-    /** 操作人用户ID(详情可选,取消必填用于权限校验) */
+    /** 操作人用户ID(取消必填,用于 admin 权限校验) */
     @IsString()
     @IsNotEmpty({ message: '用户ID不能为空' })
     user_id: string;
@@ -351,6 +362,17 @@ export class ProductionIdDto {
     @IsString()
     @IsNotEmpty({ message: '生产订单ID不能为空' })
     production_id: string;
+}
+
+/**
+ * 销售订单ID请求DTO(GET /production/listByOrder)
+ *
+ * GET query 参数天然为字符串,无需 @IsString 类型校验,仅校验非空
+ */
+export class SalesOrderIdDto {
+    /** 关联销售订单ID */
+    @IsNotEmpty({ message: '销售订单ID不能为空' })
+    sales_order_id: string;
 }
 
 // ============ 生产步骤 ============
