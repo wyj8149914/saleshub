@@ -12,6 +12,25 @@ export interface ApiResponse<T = unknown> {
 
 const PUBLIC_URLS = ['/saleshub/user/login', '/saleshub/user/refresh'];
 
+// ============ 错误提示去重 ============
+/** 错误提示去重窗口(ms):窗口内的后续错误静默丢弃 */
+const ERROR_MSG_INTERVAL = 1000;
+/** 上一次弹出错误提示的时间戳 */
+let lastErrorShownAt = 0;
+
+/**
+ * 弹出错误提示:多个请求并发失败时仅弹出最先到达的一个,
+ * 窗口期内到达的其余错误不重复弹框
+ */
+const showErrorMessage = (msg: string) => {
+  const now = Date.now();
+  if (now - lastErrorShownAt < ERROR_MSG_INTERVAL) {
+    return;
+  }
+  lastErrorShownAt = now;
+  message.error(msg);
+};
+
 const instance = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000',
   timeout: 15000,
@@ -41,7 +60,7 @@ instance.interceptors.response.use(
     const data = response.data as ApiResponse;
     if (data.result !== 0) {
       const msg = data.msg || '操作失败';
-      message.error(msg);
+      showErrorMessage(msg);
       return Promise.reject(new Error(msg));
     }
     return response;
@@ -64,18 +83,18 @@ instance.interceptors.response.use(
     }
 
     if (code === 'ECONNABORTED') {
-      message.error('请求超时，请稍后重试');
+      showErrorMessage('请求超时，请稍后重试');
       return Promise.reject(error);
     }
 
     if (code === 'ERR_NETWORK') {
-      message.error('网络连接异常，请检查网络');
+      showErrorMessage('网络连接异常，请检查网络');
       return Promise.reject(error);
     }
 
     const biz: ApiResponse | undefined = error?.response?.data;
     const msg = biz?.msg || `请求失败 (${status ?? 'unknown'})`;
-    message.error(msg);
+    showErrorMessage(msg);
     return Promise.reject(error);
   },
 );

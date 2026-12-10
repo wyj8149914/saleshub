@@ -24,8 +24,12 @@
           </a-descriptions-item>
           <a-descriptions-item label="创建时间">{{ detail.create_time }}</a-descriptions-item>
 
-          <a-descriptions-item label="相关说明(货期)" :span="2">{{ detail.delivery_note || '-' }}</a-descriptions-item>
-          <a-descriptions-item label="相关开票说明" :span="2">{{ detail.invoice_note || '-' }}</a-descriptions-item>
+          <a-descriptions-item label="相关说明(货期)" :span="2">
+            <span class="remark-text">{{ detail.delivery_note || '-' }}</span>
+          </a-descriptions-item>
+          <a-descriptions-item label="相关开票说明" :span="2">
+            <span class="remark-text">{{ detail.invoice_note || '-' }}</span>
+          </a-descriptions-item>
 
           <!-- 操作行:业务操作集中放置,状态条件显隐与业务规则不变 -->
           <a-descriptions-item label="操作" :span="2">
@@ -272,5 +276,11 @@ watch(
 
 .total-label {
   font-weight: 600;
+}
+
+/* 说明类文本:保留编辑时输入的换行 */
+.remark-text {
+  display: inline-block;
+  white-space: pre-wrap;
 }
 </style>

@@ -781,8 +781,36 @@ const itemColumns = [
   { title: '生产数量', dataIndex: 'quantity', key: 'quantity', width: 100, align: 'right' as const },
 ];
 
+/**
+ * BOM 清单「产品」列合并跨度(与 bom_items 行序对齐):
+ * 同名产品连续行的首行取 rowSpan=连续行数,其余行 rowSpan=0(单元格隐藏)
+ */
+const bomProductSpans = computed(() => {
+  const rows = detail.value?.bom_items ?? [];
+  return rows.map((row, idx) => {
+    if (idx > 0 && rows[idx - 1]?.product_name === row.product_name) {
+      return 0;
+    }
+    let span = 1;
+    for (let j = idx + 1; j < rows.length && rows[j]?.product_name === row.product_name; j++) {
+      span++;
+    }
+    return span;
+  });
+});
+
 const bomColumns = [
-  { title: '产品', dataIndex: 'product_name', key: 'product_name', width: 140, ellipsis: true },
+  {
+    title: '产品',
+    dataIndex: 'product_name',
+    key: 'product_name',
+    width: 140,
+    ellipsis: true,
+    // 同名产品的连续行在「产品」列合并为一格
+    customCell: (_record: BomRow, index: number | undefined) => ({
+      rowSpan: index === undefined ? 1 : (bomProductSpans.value[index] ?? 1),
+    }),
+  },
   { title: '零件', dataIndex: 'item_name', key: 'item_name', ellipsis: true },
   { title: '规格', dataIndex: 'spec', key: 'spec', width: 120, ellipsis: true },
   {

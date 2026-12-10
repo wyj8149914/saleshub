@@ -2,7 +2,7 @@
   <a-drawer
     :open="open"
     title="销售订单详情"
-    width="720px"
+    width="900px"
     :mask-closable="!loading"
     @close="emit('update:open', false)"
   >
@@ -81,7 +81,10 @@
             </a-space>
           </a-descriptions-item>
 
-          <a-descriptions-item label="备注" :span="2">{{ detail.remark || '-' }}</a-descriptions-item>
+          <a-descriptions-item label="备注" :span="2">
+            <!-- pre-wrap 保留编辑时 Enter 产生的换行 -->
+            <span class="remark-text">{{ detail.remark || '-' }}</span>
+          </a-descriptions-item>
 
           <a-descriptions-item label="合同文件" :span="2">
             <a v-if="detail.contract_url" :href="detail.contract_url" target="_blank" rel="noopener"> 查看合同文件 </a>
@@ -355,5 +358,11 @@ watch(
   object-fit: cover;
   border-radius: 6px;
   border: 1px solid #e5e7eb;
+}
+
+/* 备注文本:保留编辑时输入的换行 */
+.remark-text {
+  display: inline-block;
+  white-space: pre-wrap;
 }
 </style>

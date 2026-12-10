@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { message } from 'ant-design-vue';
 
 // 功能开发中占位页:未实现的菜单项统一复用,页面标题取路由 meta.title
 const UnderConstruction = () => import('@/views/placeholder/UnderConstruction.vue');
@@ -344,6 +345,7 @@ const router = createRouter({
 router.beforeEach((to) => {
   const authStore = useAuthStore();
   if (to.meta.requiresAuth && !authStore.isLoggedIn) {
+    message.warning('登录过期，请重新登录');
     return { name: 'Login', query: { redirect: to.fullPath } };
   }
   // admin 专属路由:非管理员访问时重定向回首页
