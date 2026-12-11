@@ -19,7 +19,6 @@ import type {
   UpdateStockInPayload,
   UpdateStockOutPayload,
   StockCheckRecord,
-  StockCheckPayload,
   StockCheckBatchPayload,
   PaginatedData,
   Product,
@@ -202,10 +201,6 @@ export const inventoryApi = {
   },
 
   // ---- 盘点操作 ----
-  stockCheck(payload: StockCheckPayload) {
-    return http.post('/saleshub/inventory/stockCheck', payload);
-  },
-
   stockCheckBatch(payload: StockCheckBatchPayload) {
     return http.post('/saleshub/inventory/stockCheckBatch', payload);
   },

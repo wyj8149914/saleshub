@@ -10,7 +10,6 @@ import {
     StockInDto,
     StockOutDto,
     StockOutBatchDto,
-    StockCheckDto,
     ListStockHistoryDto,
     StockInBatchDto,
     ListStockInRecordsDto,
@@ -40,6 +39,7 @@ interface StockItem {
 }
 
 interface CheckItem {
+    warehouse_id?: string;
     item_id: string;
     spec_id: string;
     after_stock: number;
@@ -620,9 +620,15 @@ export class StockService {
                     'spec',
                     'spec.spec_id = rec.spec_id AND spec.status = 1'
                 )
+                .leftJoin(
+                    Warehouse,
+                    'warehouse',
+                    'warehouse.warehouse_id = rec.warehouse_id AND warehouse.status = 1'
+                )
                 .select([
                     'rec.check_id AS check_id',
                     'rec.record_no AS record_no',
+                    "COALESCE(warehouse.name, '未分配仓库') AS warehouse_name",
                     "to_char(rec.date, 'YYYY-MM-DD') AS date",
                     'rec.remark AS remark',
                     'rec.before_stock AS before_stock',
@@ -673,160 +679,24 @@ export class StockService {
     }
 
     /**
-     * 库存盘点(批量,事务内执行)
-     */
-    async stockCheck(dto: StockCheckDto) {
-        try {
-            const item = await this.inventoryItemRepository.findOne({
-                where: { item_id: dto.item_id, status: CommonStatus.Normal },
-            });
-            if (!item) {
-                return { result: 1, msg: '零件不存在' };
-            }
-            const spec = await this.inventoryItemSpecRepository.findOne({
-                where: { spec_id: dto.spec_id, status: CommonStatus.Normal },
-            });
-            if (!spec) {
-                return { result: 1, msg: '规格不存在' };
-            }
-
-            // 校验仓库
-            const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
-            });
-            if (!warehouse) {
-                return { result: 1, msg: '仓库不存在' };
-            }
-
-            // 获取该仓库该规格的库存
-            let specWarehouse = await this.specWarehouseRepository.findOne({
-                where: {
-                    spec_id: dto.spec_id,
-                    warehouse_id: dto.warehouse_id,
-                    status: CommonStatus.Normal,
-                },
-            });
-            const beforeStock = specWarehouse?.current_stock || 0;
-
-            const recordNo = await this.generateStockCheckRecordNo();
-            const now = new Date();
-            const checkRecord = new InventoryCheck();
-            checkRecord.check_id = v7().replace(/-/g, '');
-            checkRecord.record_no = recordNo;
-            checkRecord.item_id = dto.item_id;
-            checkRecord.spec_id = spec.spec_id;
-            checkRecord.warehouse_id = dto.warehouse_id;
-            checkRecord.before_stock = beforeStock;
-            checkRecord.after_stock = dto.after_stock;
-            checkRecord.date = new Date(dto.date);
-            if (dto.remark) {
-                checkRecord.remark = dto.remark;
-            }
-
-            // 计算其他仓库的库存总和
-            const otherWarehousesStock = await this.specWarehouseRepository
-                .createQueryBuilder('sw')
-                .select('COALESCE(SUM(sw.current_stock), 0)', 'total')
-                .where(
-                    'sw.spec_id = :specId AND sw.warehouse_id != :warehouseId AND sw.status = 1',
-                    {
-                        specId: dto.spec_id,
-                        warehouseId: dto.warehouse_id,
-                    }
-                )
-                .getRawOne();
-
-            const otherStock = Number(otherWarehousesStock?.total || 0);
-            const newTotalStock = otherStock + dto.after_stock;
-
-            await this.inventoryCheckRepository.manager.transaction(async (manager) => {
-                await manager.save(InventoryCheck, checkRecord);
-
-                // 更新或创建库存明细
-                if (specWarehouse) {
-                    specWarehouse.current_stock = dto.after_stock;
-                    specWarehouse.update_time = now;
-                    await manager.save(InventoryItemSpecWarehouse, specWarehouse);
-                } else {
-                    specWarehouse = new InventoryItemSpecWarehouse();
-                    specWarehouse.id = v7().replace(/-/g, '');
-                    specWarehouse.spec_id = dto.spec_id;
-                    specWarehouse.warehouse_id = dto.warehouse_id;
-                    specWarehouse.current_stock = dto.after_stock;
-                    specWarehouse.status = CommonStatus.Normal;
-                    specWarehouse.create_time = now;
-                    await manager.save(InventoryItemSpecWarehouse, specWarehouse);
-                }
-
-                await manager.update(
-                    InventoryItemSpec,
-                    { spec_id: spec.spec_id },
-                    {
-                        current_stock: newTotalStock,
-                        update_time: now,
-                    }
-                );
-            });
-
-            await recordOperation({
-                operationType: 'STOCK',
-                operationCode: 'stock_check',
-                operationDesc: `库存盘点「${recordNo}」,库存 ${beforeStock} -> ${dto.after_stock}`,
-                targetType: 'stock_check_record',
-                targetId: checkRecord.check_id,
-                targetName: recordNo,
-                oldValue: JSON.stringify({ before_stock: beforeStock }),
-                newValue: JSON.stringify({
-                    record_no: recordNo,
-                    item_id: dto.item_id,
-                    spec_id: dto.spec_id,
-                    warehouse_id: dto.warehouse_id,
-                    after_stock: dto.after_stock,
-                }),
-            });
-            return { result: 0, msg: '盘点成功' };
-        } catch (error) {
-            this.logger.error('盘点失败:', error);
-            await recordOperation({
-                operationType: 'STOCK',
-                operationCode: 'stock_check',
-                operationDesc: '库存盘点失败',
-                operationResult: 2,
-                errorMsg: (error as Error).message,
-                targetId: dto.item_id,
-            });
-            return { result: 1, msg: '盘点失败' };
-        }
-    }
-
-    /**
      * 批量盘点
+     * 按「零件+规格+仓库(含未分配仓库)」明细逐条盘点,同一批次共用单号
      */
     async stockCheckBatch(dto: StockCheckBatchDto) {
         try {
-            const checkItems: CheckItem[] = [];
-            for (const itemEntry of dto.items) {
-                checkItems.push({
-                    item_id: itemEntry.item_id,
-                    spec_id: itemEntry.spec_id,
-                    after_stock: itemEntry.after_stock,
-                });
-            }
-
-            // 校验仓库
-            const warehouse = await this.warehouseRepository.findOne({
-                where: { warehouse_id: dto.warehouse_id, status: CommonStatus.Normal },
-            });
-            if (!warehouse) {
-                return { result: 1, msg: '仓库不存在' };
-            }
+            const checkItems: CheckItem[] = dto.items.map((itemEntry) => ({
+                warehouse_id: itemEntry.warehouse_id,
+                item_id: itemEntry.item_id,
+                spec_id: itemEntry.spec_id,
+                after_stock: itemEntry.after_stock,
+            }));
 
             const validated = await this.validateStockCheckItems(checkItems);
             if (!validated.ok) {
                 return { result: 1, msg: validated.msg };
             }
 
-            await this.executeStockCheck(checkItems, dto.date, dto.warehouse_id, dto.remark);
+            await this.executeStockCheck(checkItems, dto.date, dto.remark);
             await recordOperation({
                 operationType: 'STOCK',
                 operationCode: 'stock_check_batch',
@@ -1302,12 +1172,18 @@ export class StockService {
     }
 
     /**
-     * 校验盘点明细(零件、规格)
+     * 校验盘点明细(零件、规格、仓库)
+     * 指定仓库:校验该仓库存在;未指定仓库:表示盘点未分配库存
      */
     private async validateStockCheckItems(checkItems: CheckItem[]) {
-        const keys = checkItems.map((l) => `${l.item_id}||${l.spec_id}`);
+        const keys = checkItems.map((l) => {
+            if (l.warehouse_id) {
+                return `${l.item_id}||${l.spec_id}|${l.warehouse_id}`;
+            }
+            return `${l.item_id}||${l.spec_id}`;
+        });
         if (new Set(keys).size !== keys.length) {
-            return { ok: false, msg: '盘点列表存在重复的(零件+规格)' };
+            return { ok: false, msg: '盘点列表存在重复的(零件+规格+仓库)' };
         }
 
         const itemIds = [...new Set(checkItems.map((l) => l.item_id))];
@@ -1323,6 +1199,26 @@ export class StockService {
             const missing = itemIds.filter((id) => !itemMap.has(id));
             this.logger.error(`零件不存在或已停用: ${missing.join(',')}`);
             return { ok: false, msg: `零件不存在或已停用: ${missing.join(',')}` };
+        }
+
+        // 仅校验指定了仓库的明细,避免 IN () 空列表导致 SQL 报错
+        const warehouseIds = [
+            ...new Set(checkItems.map((l) => l.warehouse_id).filter((id): id is string => !!id)),
+        ];
+        if (warehouseIds.length > 0) {
+            const warehouses = await this.warehouseRepository
+                .createQueryBuilder('w')
+                .where('w.warehouse_id IN (:...ids) AND w.status = :status', {
+                    ids: warehouseIds,
+                    status: CommonStatus.Normal,
+                })
+                .getMany();
+            const warehouseMap = new Map(warehouses.map((w) => [w.warehouse_id, w]));
+            if (warehouses.length !== warehouseIds.length) {
+                const missing = warehouseIds.filter((id) => !warehouseMap.has(id));
+                this.logger.error(`仓库不存在或已停用: ${missing.join(',')}`);
+                return { ok: false, msg: `仓库不存在或已停用: ${missing.join(',')}` };
+            }
         }
 
         const specIds = checkItems.map((l) => l.spec_id);
@@ -1350,15 +1246,12 @@ export class StockService {
     }
 
     /**
-     * 执行盘点(事务原子)
+     * 执行盘点(同一批次共用 record_no,事务原子)
+     * 指定仓库:盘点该仓库库存明细;未指定仓库:盘点未分配库存(总库存-各仓库明细之和)
+     * 总库存按规格汇总变化量(盘点后-盘点前)一次性更新,支持同批次同规格多仓库盘点
      */
-    private async executeStockCheck(
-        checkItems: CheckItem[],
-        date: string,
-        warehouseId: string,
-        remark?: string
-    ) {
-        const specIds = checkItems.map((l) => l.spec_id);
+    private async executeStockCheck(checkItems: CheckItem[], date: string, remark?: string) {
+        const specIds = [...new Set(checkItems.map((l) => l.spec_id))];
         const specs = await this.inventoryItemSpecRepository
             .createQueryBuilder('s')
             .where('s.spec_id IN (:...ids) AND s.status = :status', {
@@ -1368,22 +1261,46 @@ export class StockService {
             .getMany();
         const specById = new Map(specs.map((s) => [s.spec_id, s]));
 
-        // 获取该仓库的库存明细
-        const specWarehouses = await this.specWarehouseRepository
+        // 指定仓库的库存明细(key: spec_id|warehouse_id)
+        const warehouseIds = [
+            ...new Set(checkItems.map((l) => l.warehouse_id).filter((id): id is string => !!id)),
+        ];
+        let specWarehouses: InventoryItemSpecWarehouse[] = [];
+        if (warehouseIds.length > 0) {
+            specWarehouses = await this.specWarehouseRepository
+                .createQueryBuilder('sw')
+                .where(
+                    'sw.spec_id IN (:...specIds) AND sw.warehouse_id IN (:...warehouseIds) AND sw.status = 1',
+                    {
+                        specIds,
+                        warehouseIds,
+                    }
+                )
+                .getMany();
+        }
+        const specWarehouseByKey = new Map(
+            specWarehouses.map((sw) => [`${sw.spec_id}|${sw.warehouse_id}`, sw])
+        );
+
+        // 各规格已分配到仓库的库存总和(用于计算未分配库存)
+        const assignedTotals = new Map<string, number>();
+        const assignedRows = await this.specWarehouseRepository
             .createQueryBuilder('sw')
-            .where(
-                'sw.spec_id IN (:...specIds) AND sw.warehouse_id = :warehouseId AND sw.status = 1',
-                {
-                    specIds,
-                    warehouseId,
-                }
-            )
-            .getMany();
-        const specWarehouseBySpec = new Map(specWarehouses.map((sw) => [sw.spec_id, sw]));
+            .select('sw.spec_id', 'spec_id')
+            .addSelect('COALESCE(SUM(sw.current_stock), 0)', 'assigned')
+            .where('sw.spec_id IN (:...specIds) AND sw.status = 1', { specIds })
+            .groupBy('sw.spec_id')
+            .getRawMany<{ spec_id: string; assigned: string }>();
+        for (const row of assignedRows) {
+            assignedTotals.set(row.spec_id, Number(row.assigned));
+        }
 
         const now = new Date();
         const checkDate = new Date(date);
         const recordNo = await this.generateStockCheckRecordNo();
+
+        // 按规格汇总库存变化量(盘点后-盘点前),事务内一次性更新总库存
+        const stockDelta = new Map<string, number>();
 
         await this.inventoryCheckRepository.manager.transaction(async (manager) => {
             for (const checkItem of checkItems) {
@@ -1392,60 +1309,67 @@ export class StockService {
                     throw new Error(`规格 ${checkItem.spec_id} 未找到`);
                 }
 
-                let specWarehouse = specWarehouseBySpec.get(checkItem.spec_id);
-                const beforeStock = specWarehouse?.current_stock || 0;
+                let specWarehouse: InventoryItemSpecWarehouse | null = null;
+                let beforeStock: number;
+                if (checkItem.warehouse_id) {
+                    // 指定仓库:盘点前库存取该仓库明细,无明细视为 0
+                    specWarehouse =
+                        specWarehouseByKey.get(`${checkItem.spec_id}|${checkItem.warehouse_id}`) ??
+                        null;
+                    beforeStock = specWarehouse?.current_stock || 0;
+                } else {
+                    // 未指定仓库:盘点未分配库存(总库存 - 各仓库明细之和)
+                    beforeStock = spec.current_stock - (assignedTotals.get(checkItem.spec_id) ?? 0);
+                }
 
-                // 计算其他仓库的库存总和
-                const otherWarehousesStock = await this.specWarehouseRepository
-                    .createQueryBuilder('sw')
-                    .select('COALESCE(SUM(sw.current_stock), 0)', 'total')
-                    .where(
-                        'sw.spec_id = :specId AND sw.warehouse_id != :warehouseId AND sw.status = 1',
-                        {
-                            specId: checkItem.spec_id,
-                            warehouseId,
-                        }
-                    )
-                    .getRawOne();
-
-                const otherStock = Number(otherWarehousesStock?.total || 0);
-                const newTotalStock = otherStock + checkItem.after_stock;
+                // 累计该规格总库存变化量
+                const delta =
+                    (stockDelta.get(checkItem.spec_id) ?? 0) + (checkItem.after_stock - beforeStock);
+                stockDelta.set(checkItem.spec_id, delta);
 
                 const checkRecord = new InventoryCheck();
                 checkRecord.check_id = v7().replace(/-/g, '');
                 checkRecord.record_no = recordNo;
                 checkRecord.item_id = checkItem.item_id;
                 checkRecord.spec_id = spec.spec_id;
-                checkRecord.warehouse_id = warehouseId;
+                if (checkItem.warehouse_id) {
+                    checkRecord.warehouse_id = checkItem.warehouse_id;
+                }
                 checkRecord.before_stock = beforeStock;
                 checkRecord.after_stock = checkItem.after_stock;
                 checkRecord.date = checkDate;
                 if (remark) {
                     checkRecord.remark = remark;
                 }
-
                 await manager.save(InventoryCheck, checkRecord);
 
-                // 更新或创建库存明细
+                // 指定仓库时更新或创建该仓库库存明细;未分配库存只调整总库存,无明细可更新
                 if (specWarehouse) {
                     specWarehouse.current_stock = checkItem.after_stock;
                     specWarehouse.update_time = now;
                     await manager.save(InventoryItemSpecWarehouse, specWarehouse);
-                } else {
-                    specWarehouse = new InventoryItemSpecWarehouse();
-                    specWarehouse.id = v7().replace(/-/g, '');
-                    specWarehouse.spec_id = checkItem.spec_id;
-                    specWarehouse.warehouse_id = warehouseId;
-                    specWarehouse.current_stock = checkItem.after_stock;
-                    specWarehouse.status = CommonStatus.Normal;
-                    specWarehouse.create_time = now;
-                    await manager.save(InventoryItemSpecWarehouse, specWarehouse);
+                } else if (checkItem.warehouse_id) {
+                    const newSpecWarehouse = new InventoryItemSpecWarehouse();
+                    newSpecWarehouse.id = v7().replace(/-/g, '');
+                    newSpecWarehouse.spec_id = checkItem.spec_id;
+                    newSpecWarehouse.warehouse_id = checkItem.warehouse_id;
+                    newSpecWarehouse.current_stock = checkItem.after_stock;
+                    newSpecWarehouse.status = CommonStatus.Normal;
+                    newSpecWarehouse.create_time = now;
+                    await manager.save(InventoryItemSpecWarehouse, newSpecWarehouse);
                 }
+            }
 
+            // 一次性更新各规格总库存
+            for (const [specId, delta] of stockDelta) {
+                const spec = specById.get(specId);
+                if (!spec) {
+                    throw new Error(`规格 ${specId} 未找到`);
+                }
                 await manager.update(
                     InventoryItemSpec,
-                    { spec_id: spec.spec_id },
-                    { current_stock: newTotalStock, update_time: now }
+                    { spec_id: specId },
+                    { current_stock: spec.current_stock + delta, update_time: now }
                 );
             }
         });

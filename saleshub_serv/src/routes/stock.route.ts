@@ -7,7 +7,6 @@ import {
     StockInBatchDto,
     StockOutDto,
     StockOutBatchDto,
-    StockCheckDto,
     ListStockHistoryDto,
     ListStockInRecordsDto,
     ListStockOutRecordsDto,
@@ -113,18 +112,6 @@ router.get(
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
         const dtoObj = plainToInstance(ListStockCheckRecordsDto, req.query);
         const result = await stockService.listStockCheckRecords(dtoObj);
-        res.locals.datas = result;
-        next();
-    })
-);
-
-// 库存盘点
-router.post(
-    '/stockCheck',
-    validationMiddleware(StockCheckDto),
-    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-        const dtoObj = plainToInstance(StockCheckDto, req.body);
-        const result = await stockService.stockCheck(dtoObj);
         res.locals.datas = result;
         next();
     })

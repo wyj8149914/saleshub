@@ -138,48 +138,23 @@ export class StockOutBatchDto {
 }
 
 export class StockCheckItemEntryDto {
-    @IsNotEmpty({ message: '零件ID不能为空' })
-    item_id: string;
-
-    @IsNotEmpty({ message: '盘点规格ID不能为空' })
-    spec_id: string;
-
-    @IsNotEmpty({ message: '盘点后库存不能为空' })
-    @Type(() => Number)
-    @IsInt({ message: '盘点后库存必须是整数' })
-    @Min(0, { message: '盘点后库存不能小于0' })
-    after_stock: number;
-}
-
-export class StockCheckDto {
-    @IsNotEmpty({ message: '仓库ID不能为空' })
-    warehouse_id: string;
-
-    @IsNotEmpty({ message: '零件ID不能为空' })
-    item_id: string;
-
-    @IsNotEmpty({ message: '盘点规格ID不能为空' })
-    spec_id: string;
-
-    @IsNotEmpty({ message: '盘点后库存不能为空' })
-    @Type(() => Number)
-    @IsInt({ message: '盘点后库存必须是整数' })
-    @Min(0, { message: '盘点后库存不能小于0' })
-    after_stock: number;
-
-    @IsNotEmpty({ message: '盘点日期不能为空' })
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '盘点日期格式不正确' })
-    date: string;
-
     @IsOptional()
-    @MaxLength(500, { message: '备注长度不能超过500' })
-    remark?: string;
+    warehouse_id?: string;
+
+    @IsNotEmpty({ message: '零件ID不能为空' })
+    item_id: string;
+
+    @IsNotEmpty({ message: '盘点规格ID不能为空' })
+    spec_id: string;
+
+    @IsNotEmpty({ message: '盘点后库存不能为空' })
+    @Type(() => Number)
+    @IsInt({ message: '盘点后库存必须是整数' })
+    @Min(0, { message: '盘点后库存不能小于0' })
+    after_stock: number;
 }
 
 export class StockCheckBatchDto {
-    @IsNotEmpty({ message: '仓库ID不能为空' })
-    warehouse_id: string;
-
     @IsArray({ message: '盘点零件列表必须是数组' })
     @IsNotEmpty({ message: '盘点零件列表不能为空' })
     @ValidateNested({ each: true })

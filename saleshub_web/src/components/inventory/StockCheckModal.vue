@@ -4,116 +4,23 @@
     title="盘点"
     :confirm-loading="loading"
     :mask-closable="false"
-    width="950px"
+    width="1050px"
     ok-text="提交盘点"
     cancel-text="取消"
     @ok="handleSubmit"
     @cancel="handleCancel"
   >
     <a-form ref="formRef" :model="form" layout="vertical">
-      <a-form-item>
-        <a-radio-group v-model:value="mode" button-style="solid">
-          <a-radio-button value="single">单条盘点</a-radio-button>
-          <a-radio-button value="batch">批量盘点</a-radio-button>
-        </a-radio-group>
-      </a-form-item>
+      <div class="batch-header">
+        <span class="batch-label">盘点明细{{ batchRows.length > 1 ? '（同一批次共用单号）' : '' }}</span>
+        <a-button type="link" size="small" @click="addRow">
+          <PlusOutlined />
+          添加一行
+        </a-button>
+      </div>
 
-      <!-- 单条盘点 -->
-      <template v-if="mode === 'single'">
-        <a-row :gutter="12">
-          <a-col :span="6">
-            <a-form-item label="一级类型">
-              <a-select
-                v-model:value="singleParentTypeId"
-                placeholder="选择一级类型"
-                allow-clear
-                :loading="typesLoading"
-                @change="handleSingleParentTypeChange"
-              >
-                <a-select-option v-for="t in parentTypes" :key="t.type_id" :value="t.type_id">
-                  {{ t.type_name }}
-                </a-select-option>
-              </a-select>
-            </a-form-item>
-          </a-col>
-
-          <a-col :span="6">
-            <a-form-item label="二级类型">
-              <a-select
-                v-model:value="singleChildTypeId"
-                placeholder="选择二级类型"
-                allow-clear
-                :loading="typesLoading"
-                @change="handleSingleChildTypeChange"
-              >
-                <a-select-option v-for="t in singleChildTypes" :key="t.type_id" :value="t.type_id">
-                  {{ t.type_name }}
-                </a-select-option>
-              </a-select>
-            </a-form-item>
-          </a-col>
-
-          <a-col :span="showSpecSelect ? 5 : 6">
-            <a-form-item label="零件" name="item_id" :rules="[{ required: true, message: '请选择零件' }]">
-              <a-select
-                v-model:value="form.item_id"
-                placeholder="请选择零件"
-                show-search
-                :filter-option="filterOption"
-                :loading="singleItemsLoading"
-                :options="singleItemOptions"
-                @change="handleSingleItemChange"
-              />
-            </a-form-item>
-          </a-col>
-
-          <a-col v-if="showSpecSelect" :span="4">
-            <a-form-item label="规格" name="spec_id" :rules="[{ required: true, message: '请选择规格' }]">
-              <a-select
-                v-model:value="form.spec_id"
-                placeholder="请选择规格"
-                :options="singleSpecOptions"
-                @change="handleSingleSpecChange"
-              />
-            </a-form-item>
-          </a-col>
-
-          <a-col :span="showSpecSelect ? 3 : 6">
-            <a-form-item
-              label="实际库存"
-              name="after_stock"
-              :rules="[
-                { required: true, message: '请输入实际库存' },
-                { type: 'number', min: 0, message: '库存不能小于0' },
-              ]"
-            >
-              <a-input-number
-                v-model:value="form.after_stock"
-                placeholder="实际数量"
-                :min="0"
-                :precision="0"
-                style="width: 100%"
-              />
-            </a-form-item>
-          </a-col>
-        </a-row>
-
-        <div v-if="singleCurrentStock != null" class="stock-hint">
-          系统当前库存：<strong>{{ singleCurrentStock }}{{ singleItem?.unit || '' }}</strong>
-        </div>
-      </template>
-
-      <!-- 批量盘点：每行独立选择类型 -->
-      <template v-else>
-        <div class="batch-header">
-          <span class="batch-label">盘点明细{{ batchRows.length > 1 ? '（同一批次共用单号）' : '' }}</span>
-          <a-button type="link" size="small" @click="addRow">
-            <PlusOutlined />
-            添加一行
-          </a-button>
-        </div>
-
-        <div v-for="(row, idx) in batchRows" :key="idx" class="batch-row">
+      <div v-for="(row, idx) in batchRows" :key="idx" class="batch-row-wrapper">
+        <div class="batch-row">
           <a-select
             class="row-type"
             :value="row.parentTypeId"
@@ -146,7 +53,7 @@
             placeholder="选择零件"
             show-search
             :filter-option="filterOption"
-            :loading="singleItemsLoading"
+            :loading="itemsLoading"
             :options="getFilteredItemOptions(row)"
             @change="(v: SelectValue) => handleRowItemChange(idx, v as string)"
           />
@@ -160,20 +67,59 @@
             @change="(v: SelectValue) => handleRowSpecChange(idx, v as string)"
           />
 
-          <a-input-number
-            class="row-qty"
-            :value="row.after_stock"
-            placeholder="实际库存"
-            :min="0"
-            :precision="0"
-            @change="(v: string | number | null) => (row.after_stock = (v ?? 0) as number)"
-          />
-
           <a-button class="row-del" type="link" danger :disabled="batchRows.length === 1" @click="removeRow(idx)">
             <DeleteOutlined />
           </a-button>
         </div>
-      </template>
+
+        <!-- 仓库库存分布表:逐仓录入实际库存 -->
+        <div v-if="row.spec_id && row.allocations.length > 0" class="allocation-table">
+          <a-spin :spinning="row.allocationsLoading">
+            <table>
+              <thead>
+                <tr>
+                  <th>仓库</th>
+                  <th>当前库存</th>
+                  <th>实际库存</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(alloc, aIdx) in row.allocations" :key="alloc.warehouse_id ?? 'unassigned'">
+                  <td>{{ alloc.warehouse_name }}</td>
+                  <td>{{ alloc.currentStock }}{{ rowUnit(row) }}</td>
+                  <td>
+                    <a-input-number
+                      :value="alloc.afterStock"
+                      :min="0"
+                      :precision="0"
+                      size="small"
+                      style="width: 80px"
+                      @change="
+                        (v: string | number | null) => handleAllocationChange(idx, aIdx, (v ?? 0) as number)
+                      "
+                    />
+                  </td>
+                </tr>
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td><strong>合计（总库存）</strong></td>
+                  <td>{{ getCurrentTotal(row) }}{{ rowUnit(row) }}</td>
+                  <td
+                    :class="{
+                      'text-plus': getAfterTotal(row) > getCurrentTotal(row),
+                      'text-minus': getAfterTotal(row) < getCurrentTotal(row),
+                    }"
+                  >
+                    {{ getAfterTotal(row) }}{{ rowUnit(row) }}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </a-spin>
+        </div>
+        <div v-else-if="row.spec_id" class="stock-warning">该规格暂无仓库库存与未分配库存，无法盘点</div>
+      </div>
 
       <a-row :gutter="12">
         <a-col :span="12">
@@ -202,13 +148,20 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, watch } from 'vue';
+/**
+ * 盘点弹窗组件
+ *
+ * 参考出库交互:选择零件规格后展示该规格在各仓库(含未分配)的库存分布,
+ * 逐仓库录入实际库存;提交时按「零件+规格+仓库」明细批量盘点,参数结构与出库一致
+ */
+import { ref, reactive, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons-vue';
 import dayjs, { type Dayjs } from 'dayjs';
 import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
 import { inventoryApi } from '@/api/inventory';
 import type { InventoryItem, ItemTypeNode } from '@/types/inventory';
+import type { SpecWarehouseStock } from '@/types/warehouse';
 import { isDefaultSpec } from '@/utils/spec';
 
 interface Props {
@@ -222,26 +175,23 @@ interface Emits {
 }
 const emit = defineEmits<Emits>();
 
+// ==================== 公共状态 ====================
 const formRef = ref();
 const loading = ref(false);
 
-const mode = ref<'single' | 'batch'>('single');
-
 const form = reactive({
-  item_id: '',
-  spec_id: '',
-  after_stock: 0 as number,
   date: dayjs() as Dayjs,
   remark: '',
-  warehouse_id: '',
 });
 
-// 类型相关（共享）
+// ==================== 零件类型数据 ====================
 const typesLoading = ref(false);
 const allTypes = ref<ItemTypeNode[]>([]);
 const parentTypes = ref<ItemTypeNode[]>([]);
+const itemsLoading = ref(false);
+const allItems = ref<InventoryItem[]>([]);
 
-// 加载类型列表
+// 加载零件类型列表
 const loadTypes = async () => {
   typesLoading.value = true;
   try {
@@ -255,124 +205,41 @@ const loadTypes = async () => {
   }
 };
 
-// ========== 单条模式 ==========
-const singleParentTypeId = ref<string | undefined>(undefined);
-const singleChildTypeId = ref<string | undefined>(undefined);
-const singleChildTypes = ref<ItemTypeNode[]>([]);
-const singleItemsLoading = ref(false);
-const allSingleItems = ref<InventoryItem[]>([]); // 所有零件（未筛选）
-const singleItems = ref<InventoryItem[]>([]); // 筛选后的零件
-
-const singleItemOptions = computed(() =>
-  singleItems.value.map((i) => ({ label: `${i.name} (${i.code})`, value: i.item_id })),
-);
-
 // 加载所有零件
-const loadAllSingleItems = async () => {
-  singleItemsLoading.value = true;
+const loadAllItems = async () => {
+  itemsLoading.value = true;
   try {
     const res = await inventoryApi.listItems({ pageIndex: 1, pageSize: 1000 });
-    allSingleItems.value = res.datas.items || [];
-    singleItems.value = allSingleItems.value;
+    allItems.value = res.datas.items || [];
   } catch {
-    allSingleItems.value = [];
-    singleItems.value = [];
+    allItems.value = [];
   } finally {
-    singleItemsLoading.value = false;
+    itemsLoading.value = false;
   }
 };
 
-// 根据类型筛选零件
-const filterSingleItems = () => {
-  const typeId = singleChildTypeId.value || singleParentTypeId.value;
-  if (typeId) {
-    singleItems.value = allSingleItems.value.filter((item) => {
-      if (item.type_id === typeId) return true;
-      const parent = allTypes.value.find((t) => t.type_id === typeId);
-      if (parent?.children?.some((c) => c.type_id === item.type_id)) return true;
-      return false;
-    });
-  } else {
-    singleItems.value = allSingleItems.value;
-  }
-};
+// ==================== 数据结构 ====================
 
-const handleSingleParentTypeChange = (value: SelectValue) => {
-  singleChildTypeId.value = undefined;
-  form.item_id = '';
-  form.spec_id = '';
-  form.after_stock = 0;
-
-  if (value) {
-    const parent = allTypes.value.find((t) => t.type_id === value);
-    singleChildTypes.value = parent?.children || [];
-  } else {
-    singleChildTypes.value = [];
-  }
-  filterSingleItems();
-};
-
-const handleSingleChildTypeChange = () => {
-  form.item_id = '';
-  form.spec_id = '';
-  form.after_stock = 0;
-  filterSingleItems();
-};
-
-const singleItem = computed(() => singleItems.value.find((i) => i.item_id === form.item_id));
-
-const showSpecSelect = computed(() => {
-  const item = singleItem.value;
-  if (!item?.specs?.length) return false;
-  return !(item.specs.length === 1 && isDefaultSpec(item.specs[0]?.spec));
-});
-
-const singleSpecOptions = computed(() => {
-  const item = singleItem.value;
-  if (!item?.specs) return [];
-  return item.specs.map((s) => ({
-    label: `${s.spec || '默认'} (库存: ${s.current_stock}${item.unit || ''})`,
-    value: s.spec_id,
-  }));
-});
-
-const singleCurrentStock = computed(() => {
-  if (!form.spec_id) return null;
-  const spec = singleItem.value?.specs?.find((s) => s.spec_id === form.spec_id);
-  return spec?.current_stock ?? null;
-});
-
-const handleSingleItemChange = () => {
-  form.spec_id = '';
-  form.after_stock = 0;
-  const defaultSpec = singleItem.value?.specs?.[0];
-  if (singleItem.value?.specs?.length === 1 && isDefaultSpec(defaultSpec?.spec)) {
-    form.spec_id = defaultSpec!.spec_id;
-    form.after_stock = defaultSpec!.current_stock;
-  }
-};
-
-const handleSingleSpecChange = (specId: SelectValue) => {
-  const spec = singleItem.value?.specs?.find((s) => s.spec_id === specId);
-  if (spec) {
-    form.after_stock = spec.current_stock;
-  }
-};
-
-// ========== 批量模式 ==========
-const allBatchItems = ref<InventoryItem[]>([]); // 所有零件（共享）
-
-interface BatchRow {
-  parentTypeId: string | undefined;
-  childTypeId: string | undefined;
-  childTypes: ItemTypeNode[];
-  item_id: string;
-  spec_id: string;
-  after_stock: number;
+// 仓库盘点项:某个仓库(或未分配库存)的盘点数据
+interface WarehouseCheck {
+  warehouse_id: string | null; // null 表示未分配仓库
+  warehouse_name: string;
+  currentStock: number; // 盘点前库存
+  afterStock: number; // 实际库存(可编辑,默认=当前库存)
 }
 
-const batchRows = ref<BatchRow[]>([createEmptyRow()]);
+// 盘点行
+interface BatchRow {
+  parentTypeId: string | undefined; // 一级类型ID
+  childTypeId: string | undefined; // 二级类型ID
+  childTypes: ItemTypeNode[]; // 二级类型选项列表
+  item_id: string; // 零件ID
+  spec_id: string; // 规格ID
+  allocations: WarehouseCheck[]; // 各仓库(含未分配)库存分布
+  allocationsLoading: boolean; // 加载中状态
+}
 
+// 创建空行
 function createEmptyRow(): BatchRow {
   return {
     parentTypeId: undefined,
@@ -380,14 +247,19 @@ function createEmptyRow(): BatchRow {
     childTypes: [],
     item_id: '',
     spec_id: '',
-    after_stock: 0,
+    allocations: [],
+    allocationsLoading: false,
   };
 }
+
+const batchRows = ref<BatchRow[]>([createEmptyRow()]);
+
+// ==================== 工具函数 ====================
 
 // 根据类型筛选零件选项
 const getFilteredItemOptions = (row: BatchRow) => {
   const typeId = row.childTypeId || row.parentTypeId;
-  let items = allBatchItems.value;
+  let items = allItems.value;
   if (typeId) {
     items = items.filter((item) => {
       if (item.type_id === typeId) return true;
@@ -399,10 +271,10 @@ const getFilteredItemOptions = (row: BatchRow) => {
   return items.map((i) => ({ label: `${i.name} (${i.code})`, value: i.item_id }));
 };
 
-// 获取当前行的零件列表（用于规格选择）
+// 获取当前行的零件列表(用于规格选择)
 const getRowItems = (row: BatchRow) => {
   const typeId = row.childTypeId || row.parentTypeId;
-  let items = allBatchItems.value;
+  let items = allItems.value;
   if (typeId) {
     items = items.filter((item) => {
       if (item.type_id === typeId) return true;
@@ -414,6 +286,47 @@ const getRowItems = (row: BatchRow) => {
   return items;
 };
 
+// 合计:盘点前总库存
+function getCurrentTotal(row: BatchRow): number {
+  return row.allocations.reduce((sum, a) => sum + a.currentStock, 0);
+}
+
+// 合计:盘点后总库存
+function getAfterTotal(row: BatchRow): number {
+  return row.allocations.reduce((sum, a) => sum + a.afterStock, 0);
+}
+
+/**
+ * 加载规格在各仓库(含未分配)的库存分布
+ * 实际库存默认取当前库存(账实相符)
+ */
+const loadWarehouseChecks = async (row: BatchRow) => {
+  if (!row.spec_id) {
+    row.allocations = [];
+    return;
+  }
+  row.allocationsLoading = true;
+  try {
+    const res = await inventoryApi.listSpecWarehouseStock(row.spec_id);
+    if (res.result === 0) {
+      const data = res.datas || [];
+      row.allocations = data.map((item: SpecWarehouseStock) => ({
+        warehouse_id: item.warehouse_id,
+        warehouse_name: item.warehouse_name,
+        currentStock: item.current_stock,
+        afterStock: item.current_stock,
+      }));
+    }
+  } catch {
+    row.allocations = [];
+  } finally {
+    row.allocationsLoading = false;
+  }
+};
+
+// ==================== 事件处理 ====================
+
+// 一级类型变更:清空下游选择
 const handleRowParentTypeChange = (idx: number, value: string | undefined) => {
   const row = batchRows.value[idx];
   if (!row) return;
@@ -421,7 +334,7 @@ const handleRowParentTypeChange = (idx: number, value: string | undefined) => {
   row.childTypeId = undefined;
   row.item_id = '';
   row.spec_id = '';
-  row.after_stock = 0;
+  row.allocations = [];
 
   if (value) {
     const parent = allTypes.value.find((t) => t.type_id === value);
@@ -431,53 +344,62 @@ const handleRowParentTypeChange = (idx: number, value: string | undefined) => {
   }
 };
 
+// 二级类型变更:清空下游选择
 const handleRowChildTypeChange = (idx: number, value: string | undefined) => {
   const row = batchRows.value[idx];
   if (!row) return;
   row.childTypeId = value;
   row.item_id = '';
   row.spec_id = '';
-  row.after_stock = 0;
+  row.allocations = [];
 };
 
+// 零件变更:清空下游选择,唯一默认规格时自动选择并加载库存分布
 const handleRowItemChange = (idx: number, value: string) => {
   const row = batchRows.value[idx];
   if (!row) return;
   row.item_id = value;
   row.spec_id = '';
-  row.after_stock = 0;
+  row.allocations = [];
+
   const items = getRowItems(row);
   const item = items.find((i) => i.item_id === value);
-  const defaultSpec = item?.specs?.[0];
-  if (item?.specs?.length === 1 && isDefaultSpec(defaultSpec?.spec)) {
-    row.spec_id = defaultSpec!.spec_id;
-    row.after_stock = defaultSpec!.current_stock;
+  if (item?.specs?.length === 1 && isDefaultSpec(item.specs[0]?.spec)) {
+    row.spec_id = item.specs[0]!.spec_id;
+    loadWarehouseChecks(row);
   }
 };
 
-const handleRowSpecChange = (idx: number, specId: string) => {
+// 规格变更:加载仓库库存分布
+const handleRowSpecChange = (idx: number, value: string) => {
   const row = batchRows.value[idx];
   if (!row) return;
-  row.spec_id = specId;
-  const items = getRowItems(row);
-  const spec = items.find((i) => i.item_id === row.item_id)?.specs?.find((s) => s.spec_id === specId);
-  if (spec) {
-    row.after_stock = spec.current_stock;
-  }
+  row.spec_id = value;
+  loadWarehouseChecks(row);
 };
 
+// 录入某仓库实际库存
+const handleAllocationChange = (rowIdx: number, allocIdx: number, value: number) => {
+  const row = batchRows.value[rowIdx];
+  if (!row || !row.allocations[allocIdx]) return;
+  row.allocations[allocIdx].afterStock = value;
+};
+
+// 添加行
 const addRow = () => {
   batchRows.value.push(createEmptyRow());
 };
 
+// 删除行
 const removeRow = (idx: number) => {
   batchRows.value.splice(idx, 1);
 };
 
-// 下拉框搜索过滤（option 参数签名对齐 antd 的 FilterFunc 类型）
+// 下拉框搜索过滤(option 参数签名对齐 antd 的 FilterFunc 类型)
 const filterOption = (input: string, option?: DefaultOptionType) =>
   option!.label.toLowerCase().includes(input.toLowerCase());
 
+// 判断是否需要显示规格选择(多规格或非默认规格时显示)
 function needsSpec(row: BatchRow) {
   const items = getRowItems(row);
   const item = items.find((i) => i.item_id === row.item_id);
@@ -485,17 +407,26 @@ function needsSpec(row: BatchRow) {
   return !(item.specs.length === 1 && isDefaultSpec(item.specs[0]?.spec));
 }
 
+// 构建规格选项(显示总库存)
 function specOptionsFor(row: BatchRow) {
   const items = getRowItems(row);
   const item = items.find((i) => i.item_id === row.item_id);
   if (!item?.specs) return [];
   return item.specs.map((s) => ({
-    label: `${s.spec || '默认'} (库存: ${s.current_stock}${item.unit || ''})`,
+    label: `${s.spec || '默认'} (总库存: ${s.current_stock}${item.unit || ''})`,
     value: s.spec_id,
   }));
 }
 
-// 校验
+// 获取当前行零件的单位(用于库存展示)
+function rowUnit(row: BatchRow): string {
+  const item = getRowItems(row).find((i) => i.item_id === row.item_id);
+  return item?.unit || '';
+}
+
+// ==================== 校验与提交 ====================
+
+// 校验盘点明细
 const validateBatch = (): string | null => {
   const rows = batchRows.value;
   if (rows.length === 0) return '请至少添加一条盘点明细';
@@ -504,52 +435,23 @@ const validateBatch = (): string | null => {
     if (!row) continue;
     if (!row.item_id) return `第 ${i + 1} 行未选择零件`;
     if (needsSpec(row) && !row.spec_id) return `第 ${i + 1} 行未选择规格`;
-    if (row.after_stock === null || row.after_stock < 0) return `第 ${i + 1} 行实际库存无效`;
-  }
-  const seen = new Set<string>();
-  for (const row of rows) {
-    const key = `${row.item_id}|${row.spec_id}`;
-    if (seen.has(key)) return '盘点列表存在重复的(零件+规格)';
-    seen.add(key);
+    if (row.allocations.length === 0) return `第 ${i + 1} 行该规格暂无库存分布,无法盘点`;
+    for (const alloc of row.allocations) {
+      if (alloc.afterStock == null || alloc.afterStock < 0) {
+        return `第 ${i + 1} 行 ${alloc.warehouse_name} 实际库存无效`;
+      }
+    }
   }
   return null;
 };
 
-// 提交
+// 提交盘点
 const handleSubmit = async () => {
-  const dateStr = form.date.format('YYYY-MM-DD');
-
-  if (mode.value === 'single') {
-    try {
-      await formRef.value?.validate();
-    } catch {
-      return;
-    }
-    loading.value = true;
-    try {
-      const res = await inventoryApi.stockCheck({
-        warehouse_id: form.warehouse_id,
-        item_id: form.item_id,
-        spec_id: form.spec_id,
-        after_stock: form.after_stock,
-        date: dateStr,
-        remark: form.remark || undefined,
-      });
-      if (res.result === 0) {
-        message.success('盘点成功');
-        emit('update:visible', false);
-        emit('success');
-      } else {
-        message.error(res.msg || '盘点失败');
-      }
-    } catch (error) {
-      console.error('盘点失败:', error);
-    } finally {
-      loading.value = false;
-    }
+  try {
+    await formRef.value?.validate();
+  } catch {
     return;
   }
-
   const err = validateBatch();
   if (err) {
     message.warning(err);
@@ -557,30 +459,20 @@ const handleSubmit = async () => {
   }
   loading.value = true;
   try {
-    let res;
-    if (batchRows.value.length === 1) {
-      const r = batchRows.value[0];
-      if (!r) return;
-      res = await inventoryApi.stockCheck({
-        warehouse_id: form.warehouse_id,
-        item_id: r.item_id,
-        spec_id: r.spec_id,
-        after_stock: r.after_stock,
-        date: dateStr,
-        remark: form.remark || undefined,
-      });
-    } else {
-      res = await inventoryApi.stockCheckBatch({
-        warehouse_id: form.warehouse_id,
-        items: batchRows.value.map((r) => ({
-          item_id: r.item_id,
-          spec_id: r.spec_id,
-          after_stock: r.after_stock,
-        })),
-        date: dateStr,
-        remark: form.remark || undefined,
-      });
-    }
+    // 展开为「零件+规格+仓库(含未分配)」明细,与出库参数结构一致
+    const items = batchRows.value.flatMap((row) =>
+      row.allocations.map((a) => ({
+        warehouse_id: a.warehouse_id ?? undefined,
+        item_id: row.item_id,
+        spec_id: row.spec_id,
+        after_stock: a.afterStock,
+      })),
+    );
+    const res = await inventoryApi.stockCheckBatch({
+      items,
+      date: form.date.format('YYYY-MM-DD'),
+      remark: form.remark || undefined,
+    });
     if (res.result === 0) {
       message.success('盘点成功');
       emit('update:visible', false);
@@ -589,51 +481,34 @@ const handleSubmit = async () => {
       message.error(res.msg || '盘点失败');
     }
   } catch (error) {
-    console.error('批量盘点失败:', error);
+    console.error('盘点失败:', error);
   } finally {
     loading.value = false;
   }
 };
 
+// 取消
 const handleCancel = () => {
   emit('update:visible', false);
 };
 
+// 重置表单
 const resetForm = () => {
-  mode.value = 'single';
-  form.item_id = '';
-  form.spec_id = '';
-  form.after_stock = 0;
   form.date = dayjs();
   form.remark = '';
   batchRows.value = [createEmptyRow()];
+  allItems.value = [];
   formRef.value?.clearValidate();
-
-  // 重置单条模式
-  singleParentTypeId.value = undefined;
-  singleChildTypeId.value = undefined;
-  singleChildTypes.value = [];
-  allSingleItems.value = [];
-  singleItems.value = [];
-  allBatchItems.value = [];
 };
 
+// 弹窗打开时初始化
 watch(
   () => props.visible,
   (val) => {
     if (val) {
       resetForm();
       loadTypes();
-      loadAllSingleItems();
-      // 批量模式也加载所有零件
-      inventoryApi
-        .listItems({ pageIndex: 1, pageSize: 1000 })
-        .then((res) => {
-          allBatchItems.value = res.datas.items || [];
-        })
-        .catch(() => {
-          allBatchItems.value = [];
-        });
+      loadAllItems();
     }
   },
 );
@@ -653,11 +528,14 @@ watch(
   color: #52525b;
 }
 
+.batch-row-wrapper {
+  margin-bottom: 12px;
+}
+
 .batch-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 8px;
 }
 
 .row-type {
@@ -671,12 +549,7 @@ watch(
 }
 
 .row-spec {
-  width: 200px;
-  flex-shrink: 0;
-}
-
-.row-qty {
-  width: 100px;
+  width: 180px;
   flex-shrink: 0;
 }
 
@@ -685,14 +558,48 @@ watch(
   padding: 0 8px;
 }
 
-.stock-hint {
-  margin: -8px 0 16px;
-  font-size: 13px;
-  color: #52525b;
+.allocation-table {
+  margin-top: 8px;
+  margin-left: 0;
 }
 
-.stock-hint strong {
-  color: #2563eb;
-  font-variant-numeric: tabular-nums;
+.allocation-table table {
+  width: auto;
+  min-width: 360px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.allocation-table th,
+.allocation-table td {
+  padding: 6px 12px;
+  border: 1px solid #e5e7eb;
+  text-align: left;
+}
+
+.allocation-table th {
+  background: #f9fafb;
+  font-weight: 500;
+  color: #374151;
+}
+
+.allocation-table tfoot td {
+  background: #f9fafb;
+}
+
+.stock-warning {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #dc2626;
+}
+
+.text-plus {
+  color: #16a34a;
+  font-weight: 600;
+}
+
+.text-minus {
+  color: #dc2626;
+  font-weight: 600;
 }
 </style>

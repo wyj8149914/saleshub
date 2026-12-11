@@ -409,6 +409,7 @@ export interface UpdateStockOutPayload {
 export interface StockCheckRecord {
   check_id: string;
   record_no: string;
+  warehouse_name: string;
   date: string;
   remark: string | null;
   before_stock: number;
@@ -419,23 +420,15 @@ export interface StockCheckRecord {
   create_time: string;
 }
 
-export interface StockCheckPayload {
-  warehouse_id: string;
-  item_id: string;
-  spec_id: string;
-  after_stock: number;
-  date: string;
-  remark?: string;
-}
-
+/** 盘点明细条目(warehouse_id 不传表示盘点未分配库存,与出库条目结构一致) */
 export interface StockCheckBatchItem {
+  warehouse_id?: string;
   item_id: string;
   spec_id: string;
   after_stock: number;
 }
 
 export interface StockCheckBatchPayload {
-  warehouse_id: string;
   items: StockCheckBatchItem[];
   date: string;
   remark?: string;
