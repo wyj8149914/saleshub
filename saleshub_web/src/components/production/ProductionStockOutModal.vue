@@ -84,9 +84,7 @@
             <div v-if="row.totalAvailable < row.needed" class="stock-warning">
               库存不足，缺少 {{ row.needed - row.totalAvailable }}{{ row.unit || '件' }}
             </div>
-            <div v-else-if="getAllocationTotal(row) !== row.needed" class="stock-warning">
-              出库数量与需求量不一致
-            </div>
+            <div v-else-if="getAllocationTotal(row) !== row.needed" class="stock-warning">出库数量与需求量不一致</div>
           </div>
           <div v-else class="stock-warning">该规格暂无仓库库存与未分配库存</div>
         </div>

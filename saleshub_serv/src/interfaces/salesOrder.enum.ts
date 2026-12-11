@@ -7,9 +7,9 @@
 
 /** 订单状态:sales_order.order_status */
 export enum OrderStatus {
-    /** 待交货 */
+    /** 未完成(创建后/生产发货中,尚未发货完成) */
     PendingDelivery = 1,
-    /** 已交货(发货后置此状态) */
+    /** 已发货(生产订单出库并发货后置此状态) */
     Delivered = 2,
     /** 已完成 */
     Completed = 3,

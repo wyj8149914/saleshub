@@ -15,7 +15,7 @@ import {
 } from '../../dto/quotation.dto';
 import { getLogger } from '../../utils/logger.util';
 import { BusinessError } from '../../utils/error.util';
-import { generateOrderNo } from '../finace/salesOrder.service';
+import { generateOrderNo } from './salesOrder.service';
 import { fileService } from '../file.service';
 import { recordOperation } from '../log';
 import { generateQuotePdfBuffer, renderQuoteHtml } from './quotationPdf';

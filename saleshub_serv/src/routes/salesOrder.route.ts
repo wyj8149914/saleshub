@@ -9,7 +9,6 @@ import {
     OrderIdDto,
     ReceiveOrderDto,
     UpdateOrderDto,
-    UpdateOrderStatusDto,
 } from '../dto/salesOrder.dto';
 import { salesOrderService } from '../service/finace';
 
@@ -18,7 +17,7 @@ const router = Router();
 /**
  * POST /create
  * 新建销售订单:订单编号 XS+8位日期+3位当日递增 由服务端生成,
- * pay_status 初始为 1-未收款,order_status 初始为 1-待交货
+ * pay_status 初始为 1-未收款,order_status 初始为 1-未完成
  * Body: user_id-创建人(必填), order_title-订单名称(必填), customer_id-客户档案ID(必填,
  *       客户信息从档案带出快照), amount-订单金额(必填), delivery_date-预交货日期YYYY-MM-DD(必填),
  *       remark/contract_file_id-可选
@@ -103,24 +102,25 @@ router.post(
 );
 
 /**
- * POST /updateStatus
- * 销售订单状态变更:已取消(4)为终态不可再变更,其余状态可自由设置
- * Body: order_id-订单ID(必填), order_status-目标状态1~4(必填)
+ * POST /cancel
+ * 取消销售订单:仅 1-未完成 订单可取消;名下存在未取消的生产订单时不可取消,
+ * 需先取消对应生产订单;取消后订单进入 4-已取消 终态(可删除)
+ * Body: order_id-订单ID(必填)
  */
 router.post(
-    '/updateStatus',
-    validationMiddleware(UpdateOrderStatusDto),
+    '/cancel',
+    validationMiddleware(OrderIdDto),
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
-        const dto = req.body as UpdateOrderStatusDto;
-        const result = await salesOrderService.updateStatus(dto);
-        res.locals.datas = result;
+        const dto = plainToInstance(OrderIdDto, req.body);
+        res.locals.datas = await salesOrderService.cancel(dto);
         next();
     })
 );
 
 /**
  * POST /delete
- * 删除销售订单(软删除):订单 status 置为2(停用),不再出现在列表/详情中
+ * 删除销售订单(软删除):仅 4-已取消 订单可删除;订单 status 置为2(停用),
+ * 不再出现在列表/详情中
  * Body: order_id-订单ID(必填)
  */
 router.post(

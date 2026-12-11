@@ -101,11 +101,29 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <!-- 操作列仅保留高频入口:详情/编辑/删除,其余业务操作在详情抽屉操作行内 -->
+            <!-- 单行排列:详情/编辑(未完成)/取消(未完成)/删除(已取消) -->
             <a-space :size="4">
               <a-button type="link" size="small" @click="openDetail(record as SalesOrder)">详情</a-button>
-              <a-button type="link" size="small" @click="openForm(record as SalesOrder)">编辑</a-button>
+              <!-- 编辑:仅未完成订单(发货/完成后金额与合同已定型) -->
+              <a-button
+                v-if="record.order_status === OrderStatus.PENDING"
+                type="link"
+                size="small"
+                @click="openForm(record as SalesOrder)"
+              >
+                编辑
+              </a-button>
+              <!-- 取消:仅未完成订单;名下生产订单须已全部取消(后端兜底校验) -->
               <a-popconfirm
+                v-if="record.order_status === OrderStatus.PENDING"
+                title="确认取消该销售订单？"
+                @confirm="handleCancel(record as SalesOrder)"
+              >
+                <a-button type="link" size="small" danger>取消</a-button>
+              </a-popconfirm>
+              <!-- 删除:仅已取消订单(终态单据清理) -->
+              <a-popconfirm
+                v-if="record.order_status === OrderStatus.CANCELLED"
                 title="确定要删除此订单吗？"
                 ok-text="删除"
                 cancel-text="取消"
@@ -138,7 +156,7 @@ import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
 import { salesOrderApi } from '@/api/salesOrder';
-import { ORDER_STATUS_LABELS, PAY_STATUS_LABELS } from '@/types/salesOrder';
+import { ORDER_STATUS_LABELS, PAY_STATUS_LABELS, OrderStatus } from '@/types/salesOrder';
 import type { SalesOrder, SalesOrderListQuery } from '@/types/salesOrder';
 import SalesOrderFormModal from '@/components/order/SalesOrderFormModal.vue';
 import SalesOrderDetailDrawer from '@/components/order/SalesOrderDetailDrawer.vue';
@@ -172,7 +190,7 @@ const columns = [
   { title: '预交货日期', key: 'delivery_date', width: 110 },
   { title: '关联发票', dataIndex: 'invoice_number', key: 'invoice_number', width: 180, ellipsis: true },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
-  { title: '操作', key: 'action', width: 150, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 200, fixed: 'right' as const },
 ];
 
 // ============ 列表状态 ============
@@ -284,8 +302,21 @@ const openDetail = (record: SalesOrder) => {
   detailOpen.value = true;
 };
 
+/** 取消订单:仅未完成订单可取消(名下生产订单须已全部取消,后端兜底校验) */
+const handleCancel = async (record: SalesOrder) => {
+  try {
+    const res = await salesOrderApi.cancel(record.order_id);
+    if (res.result === 0) {
+      message.success('已取消');
+      loadList();
+    }
+  } catch {
+    // 错误已由全局拦截器提示
+  }
+};
+
 /**
- * 删除订单:popconfirm 二次确认 → 软删除 → 成功后刷新列表
+ * 删除订单:仅已取消订单可删除;popconfirm 二次确认 → 软删除 → 成功后刷新列表
  * 若当前页删至最后一条且不在第一页,自动回退一页,避免看到空页
  */
 const handleDelete = async (record: SalesOrder) => {

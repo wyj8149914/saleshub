@@ -14,7 +14,6 @@ import {
     OrderIdDto,
     ReceiveOrderDto,
     UpdateOrderDto,
-    UpdateOrderStatusDto,
 } from '../../dto/salesOrder.dto';
 import { getLogger } from '../../utils/logger.util';
 import { generateFileUrl } from '../../config/minio.config';
@@ -23,6 +22,7 @@ import { recordOperation } from '../log';
 import { CommonStatus } from '../../interfaces/common.enum';
 import { OrderStatus, PayStatus } from '../../interfaces/salesOrder.enum';
 import { InvoiceDirection } from '../../interfaces/invoice.enum';
+import { ProductionStatus } from '../../interfaces/production.enum';
 
 /** 新建响应 */
 interface OrderCreateResult {
@@ -127,7 +127,7 @@ export class SalesOrderService {
      * - 订单编号 XS+8位日期+3位当日递增 在事务内生成
      * - 客户信息与报价单一致:按客户档案ID校验档案并带出快照
      *   (客户名称/联系人/联系方式/联系地址),档案后续变更不影响本单
-     * - 初始状态:pay_status=1-未收款,received_amount=0,order_status=1-待交货
+     * - 初始状态:pay_status=1-未收款,received_amount=0,order_status=1-未完成
      *
      * @param dto 新建参数
      */
@@ -211,7 +211,7 @@ export class SalesOrderService {
 
     /**
      * 修改销售订单(POST /order/update)
-     * - 仅正常状态(status=1)订单可修改;订单编号与创建人不可改
+     * - 仅正常状态(status=1)且 1-未完成 的订单可修改;订单编号与创建人不可改
      * - 仅可修改基本信息,全部字段可选,仅更新传入字段
      * - 客户信息与报价单一致:传入 customer_id 时校验档案并重新带出快照
      *   (客户名称/联系人/联系方式/联系地址),不传则保持原有客户信息
@@ -227,6 +227,11 @@ export class SalesOrderService {
             });
             if (!order) {
                 return { result: 1, msg: '销售订单不存在或已停用' };
+            }
+
+            // 2. 仅未完成订单可编辑(发货/完成后金额与合同已定型)
+            if (order.order_status !== OrderStatus.PendingDelivery) {
+                return { result: 1, msg: '仅未完成订单可编辑' };
             }
 
             // 2. 传入客户档案ID时校验档案并重新带出快照
@@ -470,7 +475,7 @@ export class SalesOrderService {
 
     /**
      * 删除销售订单(POST /order/delete)
-     * - 软删除:订单 status 置为2(停用),已停用订单不再出现在列表/详情中
+     * - 仅 4-已取消 订单可删除(软删除:status 置为2,不再出现在列表/详情中)
      *
      * @param dto 订单ID
      */
@@ -481,6 +486,11 @@ export class SalesOrderService {
             });
             if (!order) {
                 return { result: 1, msg: '销售订单不存在或已停用' };
+            }
+
+            // 仅已取消订单可删除
+            if (order.order_status !== OrderStatus.Cancelled) {
+                return { result: 1, msg: '仅已取消订单可删除' };
             }
 
             await this.orderRepository.update(
@@ -601,13 +611,14 @@ export class SalesOrderService {
     }
 
     /**
-     * 销售订单状态变更(POST /order/updateStatus)
-     * - 已取消(4)为终态,不可再变更;其余状态可自由设置
-     * - 传入与当前相同的状态视为幂等操作,直接返回成功
+     * 取消销售订单(POST /order/cancel)
+     * - 仅 1-未完成 订单可取消(已取消为终态,发货/完成后不可取消)
+     * - 名下存在未取消的生产订单时不可取消,需先取消对应生产订单
+     * - 取消后订单进入 4-已取消 终态,可删除
      *
-     * @param dto 订单ID与目标状态
+     * @param dto 订单ID
      */
-    async updateStatus(dto: UpdateOrderStatusDto): Promise<OrderOpResult> {
+    async cancel(dto: OrderIdDto): Promise<OrderOpResult> {
         try {
             const order = await this.orderRepository.findOne({
                 where: { order_id: dto.order_id, status: CommonStatus.Normal },
@@ -616,43 +627,49 @@ export class SalesOrderService {
                 return { result: 1, msg: '销售订单不存在或已停用' };
             }
             if (order.order_status === OrderStatus.Cancelled) {
-                return { result: 1, msg: '已取消订单为终态,不可变更状态' };
+                return { result: 1, msg: '订单已取消,无需重复操作' };
             }
-            if (order.order_status === dto.order_status) {
-                return { result: 0, msg: 'success' };
+            if (order.order_status !== OrderStatus.PendingDelivery) {
+                return { result: 1, msg: '仅未完成订单可取消' };
+            }
+
+            // 名下生产订单须已全部取消
+            const blockMsg = await this.findActiveProductionMsg(order);
+            if (blockMsg) {
+                return { result: 1, msg: blockMsg };
             }
 
             await this.orderRepository.update(
                 { order_id: dto.order_id },
-                { order_status: dto.order_status, update_time: new Date() }
+                { order_status: OrderStatus.Cancelled, update_time: new Date() }
             );
-            this.logger.info('销售订单状态变更完成:', {
+            this.logger.info('销售订单取消完成:', {
                 order_id: dto.order_id,
-                order_status: dto.order_status,
+                order_no: order.order_no,
             });
 
             await recordOperation({
                 operationType: 'ORDER',
-                operationCode: 'update_order_status',
-                operationDesc: `销售订单「${order.order_no}」状态变更为${dto.order_status}`,
+                operationCode: 'cancel_order',
+                operationDesc: `取消销售订单「${order.order_no}」`,
                 targetType: 'sales_order',
                 targetId: order.order_id,
                 targetName: order.order_no,
                 oldValue: JSON.stringify({ order_status: order.order_status }),
-                newValue: JSON.stringify({ order_status: dto.order_status }),
+                newValue: JSON.stringify({ order_status: OrderStatus.Cancelled }),
             });
-            return { result: 0, msg: 'success' };
+            return { result: 0, msg: '取消成功' };
         } catch (error) {
-            this.logger.error('销售订单状态变更失败:', error);
+            this.logger.error('销售订单取消失败:', error);
             await recordOperation({
                 operationType: 'ORDER',
-                operationCode: 'update_order_status',
-                operationDesc: '销售订单状态变更失败',
+                operationCode: 'cancel_order',
+                operationDesc: '取消销售订单失败',
                 operationResult: 2,
                 errorMsg: (error as Error).message,
                 targetId: dto.order_id,
             });
-            return { result: 1, msg: '操作失败' };
+            return { result: 1, msg: '取消失败' };
         }
     }
 
@@ -783,6 +800,26 @@ export class SalesOrderService {
                 item.production_shipped = agg.shipped;
             }
         }
+    }
+
+    /**
+     * 校验订单是否可取消:名下存在未取消的生产订单时返回拦截文案,否则返回 null
+     *
+     * @param order 待取消的销售订单
+     */
+    private async findActiveProductionMsg(order: SalesOrder): Promise<string | null> {
+        const productions = await this.productionRepository.find({
+            where: { sales_order_id: order.order_id, status: CommonStatus.Normal },
+            select: ['production_id', 'production_no', 'production_status'],
+        });
+        const active = productions.filter(
+            (p) => p.production_status !== ProductionStatus.Cancelled
+        );
+        if (active.length) {
+            const noList = active.map((p) => p.production_no).join('、');
+            return `生产订单「${noList}」尚未取消,请先取消名下生产订单`;
+        }
+        return null;
     }
 
     /**

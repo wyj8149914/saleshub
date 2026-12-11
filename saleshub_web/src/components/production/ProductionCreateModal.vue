@@ -16,7 +16,7 @@
         <a-select
           v-if="!orderId"
           v-model:value="form.sales_order_id"
-          placeholder="选择待交货的销售订单"
+          placeholder="选择未完成的销售订单"
           show-search
           :filter-option="filterOption"
           :loading="ordersLoading"
@@ -93,7 +93,7 @@
 <script setup lang="ts">
 /**
  * 创建生产订单弹窗
- * 选择销售订单(未指定时从待交货订单中选)、步骤/检验模板(默认预置模板)、
+ * 选择销售订单(未指定时从未完成订单中选)、步骤/检验模板(默认选中默认模板,可切换)、
  * 勾选产品行+数量;同一产品在本单不可重复(与其它生产订单的查重由后端兜底)
  */
 import { computed, reactive, ref, watch } from 'vue';
@@ -147,7 +147,7 @@ const form = reactive({
 
 // ============ 下拉选项 ============
 
-/** 待交货订单选项 */
+/** 未完成订单选项 */
 const orderOptions = computed(() =>
   orders.value.map((o) => ({
     label: `${o.order_no} ${o.order_title}(${o.customer_name})`,
@@ -222,6 +222,9 @@ const loadTemplates = async () => {
     ]);
     stepTemplates.value = stepRes.datas?.items || [];
     inspectionTemplates.value = inspRes.datas?.items || [];
+    // 默认选中默认模板(仍可手动切换;清除后由后端取默认模板兜底)
+    form.template_id = stepTemplates.value.find((t) => t.is_default === 2)?.template_id;
+    form.inspection_template_id = inspectionTemplates.value.find((t) => t.is_default === 2)?.template_id;
   } catch {
     stepTemplates.value = [];
     inspectionTemplates.value = [];

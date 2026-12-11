@@ -8,7 +8,6 @@ import type {
   SalesOrderReceivePayload,
   SalesOrderReceiveResult,
   SalesOrderUpdatePayload,
-  SalesOrderUpdateStatusPayload,
 } from '@/types/salesOrder';
 
 /**
@@ -31,7 +30,7 @@ export const salesOrderApi = {
     return http.post<{ order_id: string; order_no: string }>('/saleshub/order/create', payload);
   },
 
-  /** 修改销售订单基本信息(仅正常状态可改;修改金额后服务端重新推导收款状态) */
+  /** 修改销售订单基本信息(仅未完成订单可改;修改金额后服务端重新推导收款状态) */
   update(payload: SalesOrderUpdatePayload) {
     return http.post('/saleshub/order/update', payload);
   },
@@ -41,12 +40,12 @@ export const salesOrderApi = {
     return http.post<SalesOrderReceiveResult>('/saleshub/order/receive', payload);
   },
 
-  /** 变更订单交货状态(4-已取消为终态;同状态幂等成功) */
-  updateStatus(payload: SalesOrderUpdateStatusPayload) {
-    return http.post('/saleshub/order/updateStatus', payload);
+  /** 取消销售订单(仅未完成订单可取消;名下生产订单须已全部取消;取消后可删除) */
+  cancel(order_id: string) {
+    return http.post('/saleshub/order/cancel', { order_id });
   },
 
-  /** 删除销售订单(软删除,已删除订单不再展示) */
+  /** 删除销售订单(仅已取消订单可删;软删除,已删除订单不再展示) */
   delete(order_id: string) {
     return http.post('/saleshub/order/delete', { order_id });
   },

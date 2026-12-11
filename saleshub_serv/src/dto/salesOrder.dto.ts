@@ -123,10 +123,10 @@ export class UpdateOrderDto {
  * 只查正常状态(status=1)订单;筛选条件均可选
  */
 export class ListOrderDto extends PageDto {
-    /** 订单状态:1-待交货,2-已交货,3-已完成,4-已取消(可选,不传则不过滤) */
+    /** 订单状态:1-未完成,2-已发货,3-已完成,4-已取消(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn(ORDER_STATUS_VALUES, { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
+    @IsIn(ORDER_STATUS_VALUES, { message: '订单状态只能为1-未完成,2-已发货,3-已完成,4-已取消' })
     @IsOptional()
     order_status: number;
 
@@ -183,24 +183,6 @@ export class ReceiveOrderDto {
     @IsNumber({ maxDecimalPlaces: 2 }, { message: '收款金额最多两位小数' })
     @Min(0.01, { message: '收款金额必须大于0' })
     received_amount: number;
-}
-
-/**
- * 销售订单状态变更请求DTO(POST /order/updateStatus)
- *
- * 已取消(4)为终态不可再变更,其余状态可自由设置
- */
-export class UpdateOrderStatusDto {
-    /** 销售订单ID */
-    @IsString()
-    @IsNotEmpty({ message: '订单ID不能为空' })
-    order_id: string;
-
-    /** 目标订单状态:1-待交货,2-已交货,3-已完成,4-已取消 */
-    @Type(() => Number)
-    @IsInt()
-    @IsIn(ORDER_STATUS_VALUES, { message: '订单状态只能为1-待交货,2-已交货,3-已完成,4-已取消' })
-    order_status: number;
 }
 
 /**

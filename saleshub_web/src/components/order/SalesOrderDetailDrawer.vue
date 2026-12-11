@@ -51,7 +51,7 @@
               >
                 关联发票
               </a-button>
-              <!-- 发货:仅 admin,待交货状态可发货(校验关联生产订单全部已出库) -->
+              <!-- 发货:仅 admin,未完成状态可发货(校验关联生产订单全部已出库) -->
               <a-button
                 v-if="isAdmin && detail.order_status === OrderStatus.PENDING"
                 type="primary"
@@ -68,15 +68,6 @@
                 @click="receiveOpen = true"
               >
                 收款
-              </a-button>
-              <!-- 状态变更:已取消为终态不可变更 -->
-              <a-button
-                v-if="detail.order_status !== OrderStatus.CANCELLED"
-                type="primary"
-                size="small"
-                @click="statusOpen = true"
-              >
-                变更状态
               </a-button>
             </a-space>
           </a-descriptions-item>
@@ -161,9 +152,6 @@
     <!-- 收款弹窗:成功后刷新订单金额/收款状态并通知列表 -->
     <SalesOrderReceiveModal v-model:open="receiveOpen" :order="detail" @success="handleOrderChanged" />
 
-    <!-- 变更状态弹窗 -->
-    <SalesOrderStatusModal v-model:open="statusOpen" :order="detail" @success="handleOrderChanged" />
-
     <!-- 关联销项发票弹窗 -->
     <SalesOrderBindInvoiceModal v-model:open="bindInvoiceOpen" :order="detail" @success="handleOrderChanged" />
 
@@ -192,7 +180,6 @@ import { useAuthStore } from '@/stores/auth';
 import ProductionCreateModal from '@/components/production/ProductionCreateModal.vue';
 import ProductionDetailDrawer from '@/components/production/ProductionDetailDrawer.vue';
 import SalesOrderReceiveModal from '@/components/order/SalesOrderReceiveModal.vue';
-import SalesOrderStatusModal from '@/components/order/SalesOrderStatusModal.vue';
 import SalesOrderBindInvoiceModal from '@/components/order/SalesOrderBindInvoiceModal.vue';
 import ShipModal from '@/components/order/ShipModal.vue';
 
@@ -292,11 +279,10 @@ const createOpen = ref(false);
 const productionDetailOpen = ref(false);
 const productionDetailId = ref('');
 
-// ============ 业务操作弹窗(关联发票/发货/收款/变更状态) ============
+// ============ 业务操作弹窗(关联发票/发货/收款) ============
 const bindInvoiceOpen = ref(false);
 const shipOpen = ref(false);
 const receiveOpen = ref(false);
-const statusOpen = ref(false);
 
 /** 业务操作成功后:刷新订单详情(金额/状态/发票)并通知列表刷新 */
 const handleOrderChanged = () => {

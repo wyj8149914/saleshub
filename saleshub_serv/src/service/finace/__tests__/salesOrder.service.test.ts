@@ -1,4 +1,4 @@
-import { SalesOrderService } from '../salesOrder.service';
+import { SalesOrderService } from '../../sale/salesOrder.service';
 
 // ==================== Mock 基础设施 ====================
 

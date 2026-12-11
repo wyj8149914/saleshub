@@ -5,7 +5,7 @@ import { Entity, Column, PrimaryColumn } from 'typeorm';
  *
  * 仅记整单信息(客户/联系方式/金额/预交货日期),不拆产品明细行
  * - 客户信息与报价单一致:档案ID + 快照冗余(名称/联系人/联系方式/联系地址),档案变更不影响历史订单
- * - 交货状态:1-待交货,2-已交货,3-已完成,4-已取消(取消即终态,不另设软删除字段)
+ * - 订单状态:1-未完成,2-已发货,3-已完成,4-已取消(取消即终态,不另设软删除字段)
  * - 收款状态:由已收金额推导(0-未收,部分-部分收款,足额-已收款)
  */
 @Entity({ schema: 'inventory', name: 'sales_order' })
@@ -77,7 +77,7 @@ export class SalesOrder {
     })
     delivery_date: Date | null;
 
-    @Column({ type: 'int', default: 1, comment: '订单状态:1-待交货,2-已交货,3-已完成,4-已取消' })
+    @Column({ type: 'int', default: 1, comment: '订单状态:1-未完成,2-已发货,3-已完成,4-已取消' })
     order_status: number;
 
     @Column({ type: 'varchar', length: 500, nullable: true, comment: '备注' })

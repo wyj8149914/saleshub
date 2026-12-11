@@ -217,7 +217,9 @@
                         :precision="0"
                         size="small"
                         style="width: 80px"
-                        @change="(v: string | number | null) => handleProductAllocationChange(row, (v ?? 0) as number, alloc)"
+                        @change="
+                          (v: string | number | null) => handleProductAllocationChange(row, (v ?? 0) as number, alloc)
+                        "
                       />
                     </td>
                   </tr>
@@ -683,11 +685,7 @@ const handleProductQuantityChange = () => {
 };
 
 // 手动调整某仓库出库数量
-const handleProductAllocationChange = (
-  row: ProductRow,
-  value: number,
-  alloc: WarehouseAllocation,
-) => {
+const handleProductAllocationChange = (row: ProductRow, value: number, alloc: WarehouseAllocation) => {
   alloc.quantity = value;
 };
 

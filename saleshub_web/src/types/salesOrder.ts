@@ -1,10 +1,10 @@
 // ============ 销售订单枚举 ============
 
-/** 订单状态:1-待交货,2-已交货,3-已完成,4-已取消(终态) */
+/** 订单状态:1-未完成,2-已发货,3-已完成,4-已取消(终态) */
 export enum OrderStatus {
-  /** 待交货 */
+  /** 未完成(创建后/生产发货中,尚未发货完成) */
   PENDING = 1,
-  /** 已交货 */
+  /** 已发货(生产订单出库并发货后置此状态) */
   DELIVERED = 2,
   /** 已完成 */
   COMPLETED = 3,
@@ -24,8 +24,8 @@ export enum PayStatus {
 
 /** 订单状态中文标签映射 */
 export const ORDER_STATUS_LABELS: Record<number, string> = {
-  [OrderStatus.PENDING]: '待交货',
-  [OrderStatus.DELIVERED]: '已交货',
+  [OrderStatus.PENDING]: '未完成',
+  [OrderStatus.DELIVERED]: '已发货',
   [OrderStatus.COMPLETED]: '已完成',
   [OrderStatus.CANCELLED]: '已取消',
 };
@@ -83,7 +83,7 @@ export interface SalesOrder {
   pay_status: number;
   /** 预交货日期,YYYY-MM-DD HH24:MI:SS 格式字符串 */
   delivery_date: string;
-  /** 订单状态:1-待交货,2-已交货,3-已完成,4-已取消 */
+  /** 订单状态:1-未完成,2-已发货,3-已完成,4-已取消 */
   order_status: number;
   /** 备注,可能为 null */
   remark: string | null;
@@ -171,12 +171,6 @@ export interface SalesOrderReceiveResult {
   received_amount: string;
   /** 更新后的收款状态:1-未收款,2-部分收款,3-已收款 */
   pay_status: number;
-}
-
-/** 销售订单状态变更请求参数(4-已取消为终态;同状态幂等成功) */
-export interface SalesOrderUpdateStatusPayload {
-  order_id: string;
-  order_status: number;
 }
 
 /** 销售订单关联销项发票请求参数(发票与订单 1:1,仅销项发票;换绑自动释放旧发票) */
