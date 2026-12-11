@@ -369,6 +369,15 @@ export interface InspectionTemplateSavePayload {
   items: InspectionTemplateItemPayload[];
 }
 
+/** 编辑生产订单参数(仅 admin;仅待生产状态;产品行整体替换) */
+export interface ProductionUpdatePayload {
+  user_id: string;
+  production_id: string;
+  items: { product_id: string; quantity: number }[];
+  /** 备注(可选;传空字符串表示清空备注) */
+  remark?: string;
+}
+
 /** 生产订单出库明细项(零件+规格+仓库,仓库为空表示未分配库存) */
 export interface ProductionStockOutItem {
   item_id: string;

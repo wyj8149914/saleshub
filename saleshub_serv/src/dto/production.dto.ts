@@ -306,6 +306,37 @@ export class CreateProductionDto {
 }
 
 /**
+ * 编辑生产订单DTO(POST /production/update)
+ *
+ * 仅 admin 可操作;仅 1-待生产 状态可编辑
+ * 关联销售订单与步骤/检验模板创建后不可变更;产品行整体替换,备注可选更新
+ */
+export class UpdateProductionDto {
+    /** 操作人用户ID */
+    @IsString()
+    @IsNotEmpty({ message: '用户ID不能为空' })
+    user_id: string;
+
+    /** 生产订单ID */
+    @IsString()
+    @IsNotEmpty({ message: '生产订单ID不能为空' })
+    production_id: string;
+
+    /** 产品行列表(整体替换,至少1行,同一产品不可重复) */
+    @IsArray({ message: '产品行列表必须是数组' })
+    @ArrayMinSize(1, { message: '至少选择一个产品' })
+    @ValidateNested({ each: true })
+    @Type(() => ProductionItemEntryDto)
+    items: ProductionItemEntryDto[];
+
+    /** 备注(可选;传空字符串表示清空备注,不传表示不修改) */
+    @IsString()
+    @MaxLength(500, { message: '备注长度不能超过500' })
+    @IsOptional()
+    remark?: string;
+}
+
+/**
  * 生产订单列表查询DTO(GET /production/list)
  *
  * 检验/包装页复用:production_status_list 传逗号分隔状态(如 4,5)
@@ -718,7 +749,7 @@ export class ProductionStockOutDto {
  * 销售订单发货DTO(POST /production/ship)
  *
  * 仅 admin 可操作;该订单关联的全部生产订单须为 6-已出库
- * (无生产订单的订单可直接发货);发货后销售订单置 2-已交货(生产订单状态由出库操作推进)
+ * (无生产订单的订单可直接发货);发货后销售订单置 2-已发货(生产订单状态由出库操作推进)
  */
 export class ShipOrderDto {
     /** 操作人用户ID */

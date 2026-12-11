@@ -11,6 +11,7 @@ import type {
   ProductionListQuery,
   ProductionPageData,
   ProductionStockOutPayload,
+  ProductionUpdatePayload,
   ShipPayload,
   StepAddPayload,
   StepTemplate,
@@ -49,12 +50,22 @@ export const productionApi = {
     return http.post<{ production_id: string; production_no: string }>('/saleshub/production/create', payload);
   },
 
+  /** 编辑生产订单(仅 admin;仅待生产状态;产品行整体替换,备注可选更新) */
+  updateProduction(payload: ProductionUpdatePayload) {
+    return http.post('/saleshub/production/update', payload);
+  },
+
+  /** 删除生产订单(仅 admin;已出库不可删除;关联子数据与未完成待办一并软删) */
+  deleteProduction(payload: { user_id: string; production_id: string }) {
+    return http.post('/saleshub/production/delete', payload);
+  },
+
   /** 取消生产订单(仅 admin;已出库/已取消不可取消) */
   cancel(payload: { user_id: string; production_id: string }) {
     return http.post('/saleshub/production/cancel', payload);
   },
 
-  /** 销售订单发货(仅 admin;校验关联生产订单全部已出库;回写订单已交货) */
+  /** 销售订单发货(仅 admin;校验关联生产订单全部已出库;回写订单已发货) */
   ship(payload: ShipPayload) {
     return http.post('/saleshub/production/ship', payload);
   },

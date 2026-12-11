@@ -34,6 +34,7 @@ import {
     ShipOrderDto,
     StepIdDto,
     UpdateInspectionDto,
+    UpdateProductionDto,
     UpdateStepDto,
 } from '../../dto/production.dto';
 import { getLogger } from '../../utils/logger.util';
@@ -570,7 +571,7 @@ export class ProductionOrderService {
                 production.production_status === ProductionStatus.Shipped ||
                 production.production_status === ProductionStatus.Cancelled
             ) {
-                return { result: 1, msg: '已发货/已取消的生产订单不可取消' };
+                return { result: 1, msg: '已出库/已取消的生产订单不可取消' };
             }
 
             await this.productionRepository.update(
@@ -602,6 +603,257 @@ export class ProductionOrderService {
                 operatorId: dto.user_id,
             });
             return { result: 1, msg: '取消失败' };
+        }
+    }
+
+    /**
+     * 编辑生产订单(POST /production/update)
+     * - 仅 admin 可操作;仅 1-待生产 状态可编辑(生产开始后产品行/BOM 已在执行,不可变更)
+     * - 关联销售订单与步骤/检验模板创建后不可变更;产品行整体替换,备注可选更新
+     * - 产品行校验与创建一致:产品存在、本单不重复、与该订单其它未取消生产订单不冲突
+     */
+    async update(dto: UpdateProductionDto): Promise<ProductionOpResult> {
+        try {
+            const denyMsg = await checkAdmin(dto.user_id, '仅管理员可编辑生产订单');
+            if (denyMsg) {
+                return { result: 1, msg: denyMsg };
+            }
+
+            const production = await this.productionRepository.findOne({
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
+            });
+            if (!production) {
+                return { result: 1, msg: '生产订单不存在或已停用' };
+            }
+            if (production.production_status !== ProductionStatus.Pending) {
+                return { result: 1, msg: '仅待生产状态可编辑生产订单' };
+            }
+
+            // 产品行校验:本单内不可重复,且产品存在
+            const productIds = dto.items.map((item) => item.product_id);
+            if (new Set(productIds).size !== productIds.length) {
+                return { result: 1, msg: '产品行存在重复产品' };
+            }
+            const products = await this.productRepository.find({
+                where: { product_id: In(productIds), status: CommonStatus.Normal },
+            });
+            if (products.length !== productIds.length) {
+                return { result: 1, msg: '产品不存在或已停用' };
+            }
+            const productMap = new Map(products.map((p) => [p.product_id, p]));
+
+            // 同一产品不可出现在该订单其它未取消的生产订单中(排除自身)
+            const otherProductions = await this.productionRepository.find({
+                where: { sales_order_id: production.sales_order_id, status: CommonStatus.Normal },
+                select: ['production_id'],
+            });
+            const otherIds = otherProductions
+                .filter(
+                    (p) =>
+                        p.production_id !== production.production_id &&
+                        p.production_status !== ProductionStatus.Cancelled
+                )
+                .map((p) => p.production_id);
+            if (otherIds.length) {
+                const conflicts = await this.itemRepository
+                    .createQueryBuilder('item')
+                    .where('item.production_id IN (:...ids)', { ids: otherIds })
+                    .andWhere('item.product_id IN (:...productIds)', { productIds })
+                    .andWhere('item.status = :status', { status: CommonStatus.Normal })
+                    .getMany();
+                if (conflicts.length) {
+                    const names = [
+                        ...new Set(conflicts.map((c) => productMap.get(c.product_id)?.name ?? '')),
+                    ];
+                    return {
+                        result: 1,
+                        msg: `产品「${names.join('、')}」已存在于该订单的其它生产订单中`,
+                    };
+                }
+            }
+
+            // 旧产品行快照(操作日志用)
+            const oldItems = await this.itemRepository.find({
+                where: { production_id: production.production_id, status: CommonStatus.Normal },
+            });
+
+            await AppDataSource.transaction(async (manager) => {
+                const now = new Date();
+                // 产品行整体替换:软删旧行后插入新行
+                await manager.update(
+                    ProductionOrderItem,
+                    { production_id: production.production_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
+                );
+                const itemRows = dto.items.map((item) =>
+                    manager.create(ProductionOrderItem, {
+                        item_id: v7().replace(/-/g, ''),
+                        production_id: production.production_id,
+                        product_id: item.product_id,
+                        product_name: productMap.get(item.product_id)?.name ?? '',
+                        quantity: item.quantity,
+                        status: CommonStatus.Normal,
+                        create_time: now,
+                        update_time: now,
+                    })
+                );
+                await manager.save(itemRows);
+
+                // 备注传空字符串表示清空,不传表示不修改
+                const patch: Partial<ProductionOrder> = { update_time: now };
+                if (dto.remark !== undefined) {
+                    patch.remark = dto.remark || null;
+                }
+                await manager.update(
+                    ProductionOrder,
+                    { production_id: production.production_id },
+                    patch
+                );
+            });
+
+            this.logger.info('生产订单编辑完成:', { production_id: production.production_id });
+            await recordOperation({
+                operationType: 'PRODUCTION',
+                operationCode: 'update_production',
+                operationDesc: `编辑生产订单「${production.production_no}」`,
+                operatorId: dto.user_id,
+                targetType: 'production_order',
+                targetId: production.production_id,
+                targetName: production.production_no,
+                oldValue: JSON.stringify({
+                    items: oldItems.map((item) => ({
+                        product_id: item.product_id,
+                        quantity: item.quantity,
+                    })),
+                    remark: production.remark,
+                }),
+                newValue: JSON.stringify({
+                    items: dto.items,
+                    remark: dto.remark !== undefined ? dto.remark || null : production.remark,
+                }),
+            });
+            return { result: 0, msg: '保存成功' };
+        } catch (error) {
+            this.logger.error('生产订单编辑失败:', error);
+            await recordOperation({
+                operationType: 'PRODUCTION',
+                operationCode: 'update_production',
+                operationDesc: '编辑生产订单失败',
+                operationResult: 2,
+                errorMsg: (error as Error).message,
+                operatorId: dto.user_id,
+                targetId: dto.production_id,
+            });
+            if (error instanceof BusinessError) {
+                return { result: 1, msg: error.message };
+            }
+            return { result: 1, msg: '保存失败' };
+        }
+    }
+
+    /**
+     * 删除生产订单(POST /production/delete)
+     * - 仅 admin 可操作;已出库(6)不可删除(物料已扣,需保留追溯),其余状态可删
+     * - 事务内软删除主表及产品行、生产步骤、备料补充零件、检验项、包装材料,
+     *   各步骤未完成的关联待办一并删除
+     */
+    async remove(dto: ProductionIdDto): Promise<ProductionOpResult> {
+        try {
+            const denyMsg = await checkAdmin(dto.user_id, '仅管理员可删除生产订单');
+            if (denyMsg) {
+                return { result: 1, msg: denyMsg };
+            }
+
+            const production = await this.productionRepository.findOne({
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
+            });
+            if (!production) {
+                return { result: 1, msg: '生产订单不存在或已停用' };
+            }
+            if (production.production_status !== ProductionStatus.Cancelled) {
+                return { result: 1, msg: '仅已取消的生产订单可删除' };
+            }
+
+            const now = new Date();
+            await AppDataSource.transaction(async (manager) => {
+                // 主表软删除
+                await manager.update(
+                    ProductionOrder,
+                    { production_id: production.production_id },
+                    { status: CommonStatus.Disabled, update_time: now }
+                );
+                // 产品行
+                await manager.update(
+                    ProductionOrderItem,
+                    { production_id: production.production_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
+                );
+                // 生产步骤(先取出用于待办清理)
+                const steps = await manager.find(ProductionStep, {
+                    where: { production_id: production.production_id, status: CommonStatus.Normal },
+                });
+                await manager.update(
+                    ProductionStep,
+                    { production_id: production.production_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
+                );
+                // 备料补充零件 / 检验项 / 包装材料
+                await manager.update(
+                    ProductionStepMaterial,
+                    { production_id: production.production_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
+                );
+                await manager.update(
+                    ProductionInspection,
+                    { production_id: production.production_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
+                );
+                await manager.update(
+                    ProductionPackageMaterial,
+                    { production_id: production.production_id, status: CommonStatus.Normal },
+                    { status: CommonStatus.Disabled, update_time: now }
+                );
+                // 各步骤未完成的关联待办一并删除
+                const todoIds = steps.map((s) => s.todo_id).filter((id): id is string => !!id);
+                if (todoIds.length) {
+                    await manager.update(
+                        Todo,
+                        {
+                            todo_id: In(todoIds),
+                            status: CommonStatus.Normal,
+                            is_completed: YesNo.No,
+                        },
+                        { status: CommonStatus.Disabled, update_time: now }
+                    );
+                }
+            });
+
+            this.logger.info('生产订单删除完成:', { production_id: production.production_id });
+            await recordOperation({
+                operationType: 'PRODUCTION',
+                operationCode: 'delete_production',
+                operationDesc: `删除生产订单「${production.production_no}」`,
+                operatorId: dto.user_id,
+                targetType: 'production_order',
+                targetId: production.production_id,
+                targetName: production.production_no,
+            });
+            return { result: 0, msg: '删除成功' };
+        } catch (error) {
+            this.logger.error('生产订单删除失败:', error);
+            await recordOperation({
+                operationType: 'PRODUCTION',
+                operationCode: 'delete_production',
+                operationDesc: '删除生产订单失败',
+                operationResult: 2,
+                errorMsg: (error as Error).message,
+                operatorId: dto.user_id,
+                targetId: dto.production_id,
+            });
+            if (error instanceof BusinessError) {
+                return { result: 1, msg: error.message };
+            }
+            return { result: 1, msg: '删除失败' };
         }
     }
 
@@ -1689,8 +1941,8 @@ export class ProductionOrderService {
     /**
      * 销售订单发货(POST /production/ship)
      * - 仅 admin 可操作;操作在销售订单侧,发货单号+图片存销售订单
-     * - 校验:订单待交货;关联的全部生产订单为 6-已出库(无生产订单可直接发货)
-     * - 事务内:销售订单置 2-已交货并落发货字段(生产订单状态由出库操作推进)
+     * - 校验:订单未完成;关联的全部生产订单为 6-已出库(无生产订单可直接发货)
+     * - 事务内:销售订单置 2-已发货并落发货字段(生产订单状态由出库操作推进)
      */
     async ship(dto: ShipOrderDto): Promise<ProductionOpResult> {
         try {
@@ -1706,7 +1958,7 @@ export class ProductionOrderService {
                 return { result: 1, msg: '销售订单不存在或已停用' };
             }
             if (order.order_status !== OrderStatus.PendingDelivery) {
-                return { result: 1, msg: '仅待交货状态的销售订单可发货' };
+                return { result: 1, msg: '仅未完成状态的销售订单可发货' };
             }
 
             // 校验关联生产订单全部已出库

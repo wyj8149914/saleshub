@@ -54,8 +54,17 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
-            <div class="action-grid">
+            <a-space :size="4">
               <a-button type="link" size="small" @click="openDetail(record as ProductionOrder)">详情</a-button>
+              <!-- 编辑:仅 admin 且待生产状态(产品行/BOM 生产开始后不可变更) -->
+              <a-button
+                v-if="isAdmin && canEdit(record as ProductionOrder)"
+                type="link"
+                size="small"
+                @click="openEdit(record as ProductionOrder)"
+              >
+                编辑
+              </a-button>
               <a-popconfirm
                 v-if="isAdmin && canCancel(record as ProductionOrder)"
                 title="确认取消该生产订单?"
@@ -63,7 +72,15 @@
               >
                 <a-button type="link" size="small" danger>取消</a-button>
               </a-popconfirm>
-            </div>
+              <!-- 删除:仅 admin,已出库不可删(物料已扣需保留追溯) -->
+              <a-popconfirm
+                v-if="isAdmin && canDelete(record as ProductionOrder)"
+                title="确认删除该生产订单?"
+                @confirm="handleDelete(record as ProductionOrder)"
+              >
+                <a-button type="link" size="small" danger>删除</a-button>
+              </a-popconfirm>
+            </a-space>
           </template>
         </template>
       </a-table>
@@ -71,6 +88,9 @@
 
     <!-- 创建生产订单弹窗 -->
     <ProductionCreateModal v-model:open="createOpen" @success="loadList" />
+
+    <!-- 编辑生产订单弹窗(仅待生产状态) -->
+    <ProductionEditModal v-model:open="editOpen" :production-id="editId" @success="loadList" />
 
     <!-- 生产订单详情抽屉 -->
     <ProductionDetailDrawer v-model:open="detailOpen" :production-id="detailId" :user-options="userOptions" />
@@ -92,6 +112,7 @@ import type { ProductionOrder, ProductionListQuery } from '@/types/production';
 import { userApi } from '@/api/user';
 import { useAuthStore } from '@/stores/auth';
 import ProductionCreateModal from '@/components/production/ProductionCreateModal.vue';
+import ProductionEditModal from '@/components/production/ProductionEditModal.vue';
 import ProductionDetailDrawer from '@/components/production/ProductionDetailDrawer.vue';
 
 interface UserOption {
@@ -115,7 +136,7 @@ const columns = [
   { title: '生产状态', key: 'production_status', width: 100 },
   { title: '备注', dataIndex: 'remark', key: 'remark', width: 180, ellipsis: true },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
-  { title: '操作', key: 'action', width: 120, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 150, fixed: 'right' as const },
 ];
 
 /** 页签状态(排除取消,取消单在"全部"中可见) */
@@ -190,6 +211,12 @@ const handlePageChange = (page: number, size: number) => {
 
 // ============ 操作 ============
 
+/** 可编辑:仅待生产(生产开始后产品行/BOM 不可变更) */
+const canEdit = (record: ProductionOrder) => record.production_status === ProductionStatus.PENDING;
+
+/** 可删除:非已出库(物料已扣需保留追溯),已取消单可删除清理 */
+const canDelete = (record: ProductionOrder) => record.production_status === ProductionStatus.CANCELLED;
+
 /** 可取消:非已出库/已取消 */
 const canCancel = (record: ProductionOrder) =>
   record.production_status !== ProductionStatus.SHIPPED && record.production_status !== ProductionStatus.CANCELLED;
@@ -210,6 +237,37 @@ const handleCancel = async (record: ProductionOrder) => {
   } catch {
     // 错误已由全局拦截器提示
   }
+};
+
+const handleDelete = async (record: ProductionOrder) => {
+  if (!authStore.user) return;
+  try {
+    const res = await productionApi.deleteProduction({
+      user_id: authStore.user.user_id,
+      production_id: record.production_id,
+    });
+    if (res.result === 0) {
+      message.success('删除成功');
+      // 当前页删至最后一条且不在第一页时回退一页,避免看到空页
+      if (records.value.length === 1 && pageIndex.value > 1) {
+        pageIndex.value -= 1;
+      }
+      loadList();
+    } else {
+      message.error(res.msg || '删除失败');
+    }
+  } catch {
+    // 错误已由全局拦截器提示
+  }
+};
+
+// ============ 编辑弹窗 ============
+const editOpen = ref(false);
+const editId = ref('');
+
+const openEdit = (record: ProductionOrder) => {
+  editId.value = record.production_id;
+  editOpen.value = true;
 };
 
 // ============ 详情抽屉 ============
@@ -261,14 +319,6 @@ onMounted(() => {
 
 .list-tabs :deep(.ant-tabs-nav) {
   margin-bottom: 0;
-}
-
-/* 操作列按钮布局 */
-.action-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  justify-items: center;
-  row-gap: 2px;
 }
 
 .table-card {

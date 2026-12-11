@@ -22,6 +22,7 @@ import {
     TemplateIdDto,
     UpdateInspectionDto,
     UpdateInspectionTemplateDto,
+    UpdateProductionDto,
     UpdateStepDto,
     UpdateStepTemplateDto,
 } from '../dto/production.dto';
@@ -163,6 +164,39 @@ router.post(
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
         const dto = req.body as CreateProductionDto;
         res.locals.datas = await productionOrderService.create(dto);
+        next();
+    })
+);
+
+/**
+ * POST /update
+ * 编辑生产订单:仅 admin;仅待生产状态可编辑;
+ * 产品行整体替换(校验与创建一致:本单不重复、与该订单其它未取消生产订单不冲突),
+ * 备注可选更新;关联销售订单与模板不可变更
+ * Body: user_id, production_id, items[{product_id,quantity}](必填), remark(可选)
+ */
+router.post(
+    '/update',
+    validationMiddleware(UpdateProductionDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = req.body as UpdateProductionDto;
+        res.locals.datas = await productionOrderService.update(dto);
+        next();
+    })
+);
+
+/**
+ * POST /delete
+ * 删除生产订单:仅 admin;已出库不可删除;事务内软删除主表及产品行、
+ * 生产步骤、备料补充零件、检验项、包装材料,未完成关联待办一并删除
+ * Body: user_id, production_id(必填)
+ */
+router.post(
+    '/delete',
+    validationMiddleware(ProductionIdDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = req.body as ProductionIdDto;
+        res.locals.datas = await productionOrderService.remove(dto);
         next();
     })
 );
@@ -457,7 +491,7 @@ router.post(
 /**
  * POST /ship
  * 销售订单发货:仅 admin;校验关联生产订单全部已出库(无生产订单可直接发货);
- * 事务内回写发货字段并将销售订单置 2-已交货(生产订单状态由出库操作推进)
+ * 事务内回写发货字段并将销售订单置 2-已发货(生产订单状态由出库操作推进)
  * Body: user_id, order_id, shipment_no, shipment_images[](必填)
  */
 router.post(
