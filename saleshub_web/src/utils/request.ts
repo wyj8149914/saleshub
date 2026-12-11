@@ -74,6 +74,7 @@ instance.interceptors.response.use(
       authStore.logout();
       const current = router.currentRoute.value;
       if (current.name !== 'Login') {
+        showErrorMessage('登录过期，请重新登录');
         router.replace({
           name: 'Login',
           query: { redirect: current.fullPath },
