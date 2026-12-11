@@ -10,6 +10,7 @@ import type {
   ProductionDetail,
   ProductionListQuery,
   ProductionPageData,
+  ProductionStockOutPayload,
   ShipPayload,
   StepAddPayload,
   StepTemplate,
@@ -48,14 +49,19 @@ export const productionApi = {
     return http.post<{ production_id: string; production_no: string }>('/saleshub/production/create', payload);
   },
 
-  /** 取消生产订单(仅 admin;已发货/已取消不可取消) */
+  /** 取消生产订单(仅 admin;已出库/已取消不可取消) */
   cancel(payload: { user_id: string; production_id: string }) {
     return http.post('/saleshub/production/cancel', payload);
   },
 
-  /** 销售订单发货(仅 admin;校验关联生产订单全部待发货;回写订单已交货) */
+  /** 销售订单发货(仅 admin;校验关联生产订单全部已出库;回写订单已交货) */
   ship(payload: ShipPayload) {
     return http.post('/saleshub/production/ship', payload);
+  },
+
+  /** 生产订单出库(仅 admin;仅待出库状态;明细为零件+规格+仓库分配,出库后订单变为已出库) */
+  stockOutOrder(payload: ProductionStockOutPayload) {
+    return http.post('/saleshub/production/stockOut', payload);
   },
 
   // ============ 生产步骤 ============
@@ -70,7 +76,7 @@ export const productionApi = {
     return http.post('/saleshub/production/step/update', payload);
   },
 
-  /** 完成生产步骤(负责人或 admin;前序须全部完成;备料BOM步骤合并出库) */
+  /** 完成生产步骤(负责人或 admin;前序须全部完成) */
   completeStep(payload: { user_id: string; step_id: string }) {
     return http.post('/saleshub/production/step/complete', payload);
   },
@@ -126,7 +132,7 @@ export const productionApi = {
     return http.post('/saleshub/production/package/material/delete', payload);
   },
 
-  /** 完成包装(仅 admin;材料合并出库;完成后待发货) */
+  /** 完成包装(仅 admin;仅标记完成,材料出库随订单出库统一执行;完成后待出库) */
   completePackage(payload: PackageCompletePayload) {
     return http.post('/saleshub/production/package/complete', payload);
   },

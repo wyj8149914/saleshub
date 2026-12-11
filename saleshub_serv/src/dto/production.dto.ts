@@ -14,6 +14,7 @@ import {
     ValidateNested,
 } from 'class-validator';
 import { PageDto } from './base.dto';
+import { StockOutItemEntryDto } from './stock.dto';
 import {
     INSPECT_RESULT_VALUES,
     MAKE_TYPE_VALUES,
@@ -26,7 +27,7 @@ import { YES_NO_VALUES } from '../interfaces/common.enum';
  * 生产订单模块请求DTO
  *
  * 状态枚举:
- * - 生产订单状态:1-待生产,2-生产中,3-检验中,4-包装中,5-待发货,6-已发货,9-已取消
+ * - 生产订单状态:1-待生产,2-生产中,3-检验中,4-包装中,5-待出库,6-已出库,9-已取消
  * - 步骤类型:1-普通,2-备料BOM,3-制备
  * - 制备方式:1-自制,2-外包
  * - 是否类标记(添加待办/是否完成/是否合格)沿用 1-否/未判定,2-是/合格,3-不合格
@@ -314,7 +315,7 @@ export class ListProductionDto extends PageDto {
     @Type(() => Number)
     @IsInt()
     @IsIn(PRODUCTION_STATUS_VALUES, {
-        message: '生产订单状态只能为1-待生产,2-生产中,3-检验中,4-包装中,5-待发货,6-已发货,9-已取消',
+        message: '生产订单状态只能为1-待生产,2-生产中,3-检验中,4-包装中,5-待出库,6-已出库,9-已取消',
     })
     @IsOptional()
     production_status: number;
@@ -668,7 +669,7 @@ export class InspectionActionDto {
 /**
  * 完成包装DTO(POST /production/package/complete)
  *
- * 仅包装中状态且 admin 可操作;材料清单非空时合并生成一张出库单
+ * 仅包装中状态且 admin 可操作;仅标记包装完成,材料出库随订单出库统一手动执行
  */
 export class CompletePackageDto {
     /** 操作人用户ID */
@@ -680,19 +681,44 @@ export class CompletePackageDto {
     @IsString()
     @IsNotEmpty({ message: '生产订单ID不能为空' })
     production_id: string;
+}
 
-    /** 出库日期 YYYY-MM-DD(可选,默认当天) */
+/**
+ * 生产订单出库请求DTO(POST /production/stockOut)
+ *
+ * 仅 admin 可操作;仅 5-待出库 状态可出库
+ * items 为「零件+规格+仓库(可空=未分配)」明细,由前端按各仓库存分配后提交
+ * 出库成功后生产订单 5-待出库 变为 6-已出库
+ */
+export class ProductionStockOutDto {
+    /** 操作人用户ID */
     @IsString()
-    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '出库日期格式必须为YYYY-MM-DD' })
+    @IsNotEmpty({ message: '用户ID不能为空' })
+    user_id: string;
+
+    /** 生产订单ID */
+    @IsString()
+    @IsNotEmpty({ message: '生产订单ID不能为空' })
+    production_id: string;
+
+    /** 出库日期,YYYY-MM-DD(可选,默认当天) */
     @IsOptional()
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '出库日期格式不正确' })
     date?: string;
+
+    /** 出库明细(零件+规格+仓库+数量) */
+    @IsArray({ message: '出库零件列表必须是数组' })
+    @IsNotEmpty({ message: '出库零件列表不能为空' })
+    @ValidateNested({ each: true })
+    @Type(() => StockOutItemEntryDto)
+    items: StockOutItemEntryDto[];
 }
 
 /**
  * 销售订单发货DTO(POST /production/ship)
  *
- * 仅 admin 可操作;该订单关联的全部生产订单须为 5-待发货
- * (无生产订单的订单可直接发货);发货后生产订单置 6-已发货,销售订单置 2-已交货
+ * 仅 admin 可操作;该订单关联的全部生产订单须为 6-已出库
+ * (无生产订单的订单可直接发货);发货后销售订单置 2-已交货(生产订单状态由出库操作推进)
  */
 export class ShipOrderDto {
     /** 操作人用户ID */

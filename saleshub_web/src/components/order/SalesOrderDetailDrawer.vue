@@ -51,7 +51,7 @@
               >
                 关联发票
               </a-button>
-              <!-- 发货:仅 admin,待交货状态可发货(校验关联生产订单全部待发货) -->
+              <!-- 发货:仅 admin,待交货状态可发货(校验关联生产订单全部已出库) -->
               <a-button
                 v-if="isAdmin && detail.order_status === OrderStatus.PENDING"
                 type="primary"

@@ -80,7 +80,7 @@
 <script setup lang="ts">
 /**
  * 生产订单列表页(生成制作/检验/包装三个菜单共用)
- * - 生成制作:全部状态页签 + 创建入口;检验:固定检验中;包装:固定包装中/待发货
+ * - 生成制作:全部状态页签 + 创建入口;检验:固定检验中;包装:固定包装中/待出库
  * - 列表筛选 + 详情抽屉(步骤/检验/包装操作);取消仅 admin 且非终态
  */
 import { computed, onMounted, ref } from 'vue';
@@ -119,9 +119,10 @@ const columns = [
 ];
 
 /** 页签状态(排除取消,取消单在"全部"中可见) */
-const tabStatusOptions = Object.entries(PRODUCTION_STATUS_LABELS)
-  .filter(([value]) => Number(value) !== ProductionStatus.CANCELLED)
-  .map(([value, label]) => ({ label, value: Number(value) }));
+const tabStatusOptions = Object.entries(PRODUCTION_STATUS_LABELS).map(([value, label]) => ({
+  label,
+  value: Number(value),
+}));
 
 // ============ 列表状态 ============
 const loading = ref(false);
@@ -189,7 +190,7 @@ const handlePageChange = (page: number, size: number) => {
 
 // ============ 操作 ============
 
-/** 可取消:非已发货/已取消 */
+/** 可取消:非已出库/已取消 */
 const canCancel = (record: ProductionOrder) =>
   record.production_status !== ProductionStatus.SHIPPED && record.production_status !== ProductionStatus.CANCELLED;
 

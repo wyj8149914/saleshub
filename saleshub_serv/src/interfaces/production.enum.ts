@@ -15,9 +15,9 @@ export enum ProductionStatus {
     Inspecting = 3,
     /** 包装中 */
     Packaging = 4,
-    /** 待发货(包装完成) */
+    /** 待出库(包装完成) */
     AwaitShip = 5,
-    /** 已发货 */
+    /** 已出库 */
     Shipped = 6,
     /** 已取消 */
     Cancelled = 9,
@@ -38,7 +38,7 @@ export const PRODUCTION_STATUS_VALUES: number[] = [
 export enum StepType {
     /** 普通(如排单) */
     Normal = 1,
-    /** 备料BOM(完成时按BOM+补充零件合并出库) */
+    /** 备料BOM(零件出库在订单包装完成后统一手动出库) */
     Bom = 2,
     /** 制备(自制/外包) */
     Make = 3,

@@ -95,7 +95,7 @@ export interface SalesOrder {
   invoice_number: string | null;
   /** 生产进度:该订单名下生产订单总数(不含取消,无生产订单为 0) */
   production_total: number;
-  /** 生产进度:其中已发货数量 */
+  /** 生产进度:其中已出库数量 */
   production_shipped: number;
   /** 状态:1-正常 */
   status: number;

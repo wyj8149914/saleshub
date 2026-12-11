@@ -1,6 +1,6 @@
 // ============ 生产订单枚举 ============
 
-/** 生产订单状态:1-待生产,2-生产中,3-检验中,4-包装中,5-待发货,6-已发货,9-已取消 */
+/** 生产订单状态:1-待生产,2-生产中,3-检验中,4-包装中,5-待出库,6-已出库,9-已取消 */
 export enum ProductionStatus {
   /** 待生产(尚无步骤完成) */
   PENDING = 1,
@@ -10,9 +10,9 @@ export enum ProductionStatus {
   INSPECTING = 3,
   /** 包装中 */
   PACKAGING = 4,
-  /** 待发货(包装完成) */
+  /** 待出库(包装完成) */
   AWAIT_SHIP = 5,
-  /** 已发货 */
+  /** 已出库 */
   SHIPPED = 6,
   /** 已取消 */
   CANCELLED = 9,
@@ -24,8 +24,8 @@ export const PRODUCTION_STATUS_LABELS: Record<number, string> = {
   [ProductionStatus.IN_PRODUCTION]: '生产中',
   [ProductionStatus.INSPECTING]: '检验中',
   [ProductionStatus.PACKAGING]: '包装中',
-  [ProductionStatus.AWAIT_SHIP]: '待发货',
-  [ProductionStatus.SHIPPED]: '已发货',
+  [ProductionStatus.AWAIT_SHIP]: '待出库',
+  [ProductionStatus.SHIPPED]: '已出库',
   [ProductionStatus.CANCELLED]: '已取消',
 };
 
@@ -44,7 +44,7 @@ export const PRODUCTION_STATUS_COLORS: Record<number, string> = {
 export enum StepType {
   /** 普通(如排单) */
   NORMAL = 1,
-  /** 备料BOM(完成时按BOM+补充零件出库) */
+  /** 备料BOM(零件出库在订单包装完成后统一手动出库) */
   BOM = 2,
   /** 制备(自制/外包) */
   MAKE = 3,
@@ -167,7 +167,9 @@ export interface BomRow {
   item_id: string;
   spec_id: string;
   item_name: string;
+  item_code: string;
   spec: string;
+  unit: string | null;
   quantity_per_product: number;
   quantity_total: number;
 }
@@ -335,8 +337,6 @@ export interface InspectionUpdatePayload {
 export interface PackageCompletePayload {
   user_id: string;
   production_id: string;
-  /** 出库日期 YYYY-MM-DD(可选,默认当天) */
-  date?: string;
 }
 
 /** 生产订单保存/编辑模板项 */
@@ -367,6 +367,23 @@ export interface InspectionTemplateSavePayload {
   is_default?: number;
   remark?: string;
   items: InspectionTemplateItemPayload[];
+}
+
+/** 生产订单出库明细项(零件+规格+仓库,仓库为空表示未分配库存) */
+export interface ProductionStockOutItem {
+  item_id: string;
+  spec_id: string;
+  quantity: number;
+  warehouse_id?: string;
+}
+
+/** 生产订单出库参数(仅 admin;仅待出库状态) */
+export interface ProductionStockOutPayload {
+  user_id: string;
+  production_id: string;
+  /** 出库日期,YYYY-MM-DD(可选,默认当天) */
+  date?: string;
+  items: ProductionStockOutItem[];
 }
 
 /** 销售订单发货参数 */

@@ -15,6 +15,7 @@ import {
     MaterialIdDto,
     ProductionDetailDto,
     ProductionIdDto,
+    ProductionStockOutDto,
     SalesOrderIdDto,
     ShipOrderDto,
     StepIdDto,
@@ -214,7 +215,7 @@ router.get(
 
 /**
  * POST /cancel
- * 取消生产订单:仅 admin;已发货/已取消不可取消
+ * 取消生产订单:仅 admin;已出库/已取消不可取消
  * Body: user_id, production_id(必填)
  */
 router.post(
@@ -438,9 +439,25 @@ router.post(
 // ============ 发货 ============
 
 /**
+ * POST /stockOut
+ * 生产订单出库:仅 admin;仅待出库状态可出库;明细为「零件+规格+仓库(可空=未分配)」,
+ * 与批量出库一致的校验(库存不足整单拦截);出库成功后生产订单 5-待出库 变为 6-已出库
+ * Body: user_id, production_id, date(可选), items[{item_id,spec_id,quantity,warehouse_id?}](必填)
+ */
+router.post(
+    '/stockOut',
+    validationMiddleware(ProductionStockOutDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = req.body as ProductionStockOutDto;
+        res.locals.datas = await productionOrderService.stockOutOrder(dto);
+        next();
+    })
+);
+
+/**
  * POST /ship
- * 销售订单发货:仅 admin;校验关联生产订单全部待发货(无生产订单可直接发货);
- * 事务内回写发货字段并将销售订单置 2-已交货、生产订单置 6-已发货
+ * 销售订单发货:仅 admin;校验关联生产订单全部已出库(无生产订单可直接发货);
+ * 事务内回写发货字段并将销售订单置 2-已交货(生产订单状态由出库操作推进)
  * Body: user_id, order_id, shipment_no, shipment_images[](必填)
  */
 router.post(

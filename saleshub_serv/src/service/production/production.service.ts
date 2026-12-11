@@ -30,6 +30,7 @@ import {
     MaterialIdDto,
     ProductionDetailDto,
     ProductionIdDto,
+    ProductionStockOutDto,
     ShipOrderDto,
     StepIdDto,
     UpdateInspectionDto,
@@ -549,7 +550,7 @@ export class ProductionOrderService {
 
     /**
      * 取消生产订单(POST /production/cancel)
-     * - 仅 admin 可操作;已发货(6)与已取消(9)不可取消
+     * - 仅 admin 可操作;已出库(6)与已取消(9)不可取消
      * - 已出库的备料/包装材料不自动回退,明细见库存出库记录
      */
     async cancel(dto: ProductionIdDto): Promise<ProductionOpResult> {
@@ -778,8 +779,8 @@ export class ProductionOrderService {
     /**
      * 完成生产步骤(POST /production/step/complete)
      * - 该步骤负责人或 admin 可操作;严格串行:前序步骤须全部完成
-     * - 备料BOM步骤完成时,按产品行BOM展开+补充零件合并生成一张出库单,
-     *   库存不足则整单拦截;全部步骤完成自动进入检验阶段
+     * - 备料BOM步骤仅标记完成(零件出库统一在订单包装完成后手动执行);
+     *   全部步骤完成自动进入检验阶段
      */
     async completeStep(dto: StepIdDto): Promise<ProductionOpResult> {
         try {
@@ -823,14 +824,6 @@ export class ProductionOrderService {
                 .getCount();
             if (prevUncompleted > 0) {
                 return { result: 1, msg: '前序步骤未全部完成,不可完成当前步骤' };
-            }
-
-            // 备料BOM步骤:合并出库(事务外校验+出库,出库自身原子)
-            if (step.step_type === StepType.Bom) {
-                const stockMsg = await this.stockOutForStep(step, production);
-                if (stockMsg) {
-                    return { result: 1, msg: stockMsg };
-                }
             }
 
             // 事务内完成步骤并推进订单状态
@@ -1557,8 +1550,8 @@ export class ProductionOrderService {
 
     /**
      * 完成包装(POST /production/package/complete)
-     * - 仅 admin 可操作;材料清单非空时合并生成一张出库单(库存不足整单拦截)
-     * - 完成后进入待发货,等待销售订单侧发货
+     * - 仅 admin 可操作;仅标记包装完成(包装材料与 BOM 零件随订单出库统一手动执行)
+     * - 完成后进入待出库,由订单侧手动执行出库后变为已出库
      */
     async completePackage(dto: CompletePackageDto): Promise<ProductionOpResult> {
         try {
@@ -1574,28 +1567,6 @@ export class ProductionOrderService {
                 return { result: 1, msg: '仅包装中状态可完成包装' };
             }
 
-            // 材料清单非空时出库
-            const materials = await this.packageMaterialRepository.find({
-                where: { production_id: production.production_id, status: CommonStatus.Normal },
-            });
-            if (materials.length) {
-                const stockItems = this.mergeStockItems(
-                    materials.map((m) => ({
-                        item_id: m.item_id,
-                        spec_id: m.spec_id,
-                        quantity: m.quantity,
-                    }))
-                );
-                const outResult = await stockService.stockOutBatch({
-                    items: stockItems,
-                    date: dto.date ?? dayjs().format('YYYY-MM-DD'),
-                    remark: `生产包装 ${production.production_no}`,
-                });
-                if (outResult.result !== 0) {
-                    return { result: 1, msg: outResult.msg || '包装材料出库失败' };
-                }
-            }
-
             const now = new Date();
             await this.productionRepository.update(
                 { production_id: production.production_id },
@@ -1609,7 +1580,7 @@ export class ProductionOrderService {
             await recordOperation({
                 operationType: 'PRODUCTION',
                 operationCode: 'complete_package',
-                operationDesc: `生产订单「${production.production_no}」完成包装(${materials.length}种材料)`,
+                operationDesc: `生产订单「${production.production_no}」完成包装`,
                 operatorId: dto.user_id,
                 targetType: 'production_order',
                 targetId: production.production_id,
@@ -1634,13 +1605,92 @@ export class ProductionOrderService {
         }
     }
 
+    // ============ 订单出库 ============
+
+    /**
+     * 生产订单出库(POST /production/stockOut)
+     * - 仅 admin 可操作;仅 5-待出库 状态可出库
+     * - items 为「零件+规格+仓库(可空=未分配)」明细,前端按各仓库存分配后提交,
+     *   与批量出库一致:同规格合并校验、库存不足整单拦截
+     * - 出库成功后生产订单 5-待出库 变为 6-已出库
+     */
+    async stockOutOrder(dto: ProductionStockOutDto): Promise<ProductionOpResult> {
+        try {
+            const denyMsg = await checkAdmin(dto.user_id, '仅管理员可执行订单出库');
+            if (denyMsg) {
+                return { result: 1, msg: denyMsg };
+            }
+
+            const production = await this.productionRepository.findOne({
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
+            });
+            if (!production) {
+                return { result: 1, msg: '生产订单不存在或已停用' };
+            }
+            if (production.production_status !== ProductionStatus.AwaitShip) {
+                return { result: 1, msg: '仅待出库状态可执行订单出库' };
+            }
+
+            // 按明细出库(stockOutBatch 校验零件/规格/库存,自身事务原子)
+            const outResult = await stockService.stockOutBatch({
+                items: dto.items.map((item) => ({
+                    item_id: item.item_id,
+                    spec_id: item.spec_id,
+                    quantity: item.quantity,
+                    warehouse_id: item.warehouse_id,
+                })),
+                date: dto.date ?? dayjs().format('YYYY-MM-DD'),
+                remark: `生产订单出库 ${production.production_no}`,
+            });
+            if (outResult.result !== 0) {
+                return { result: 1, msg: outResult.msg || '订单出库失败' };
+            }
+
+            const now = new Date();
+            await this.productionRepository.update(
+                { production_id: production.production_id },
+                { production_status: ProductionStatus.Shipped, update_time: now }
+            );
+            this.logger.info('生产订单出库完成:', {
+                production_id: production.production_id,
+                items: dto.items.length,
+            });
+            await recordOperation({
+                operationType: 'PRODUCTION',
+                operationCode: 'stock_out_production',
+                operationDesc: `生产订单「${production.production_no}」出库(${dto.items.length} 条明细)`,
+                operatorId: dto.user_id,
+                targetType: 'production_order',
+                targetId: production.production_id,
+                targetName: production.production_no,
+                newValue: JSON.stringify({ production_status: ProductionStatus.Shipped }),
+            });
+            return { result: 0, msg: '出库成功' };
+        } catch (error) {
+            this.logger.error('生产订单出库失败:', error);
+            await recordOperation({
+                operationType: 'PRODUCTION',
+                operationCode: 'stock_out_production',
+                operationDesc: '生产订单出库失败',
+                operationResult: 2,
+                errorMsg: (error as Error).message,
+                operatorId: dto.user_id,
+                targetId: dto.production_id,
+            });
+            if (error instanceof BusinessError) {
+                return { result: 1, msg: error.message };
+            }
+            return { result: 1, msg: '出库失败' };
+        }
+    }
+
     // ============ 发货 ============
 
     /**
      * 销售订单发货(POST /production/ship)
      * - 仅 admin 可操作;操作在销售订单侧,发货单号+图片存销售订单
-     * - 校验:订单待交货;关联的全部生产订单为 5-待发货(无生产订单可直接发货)
-     * - 事务内:销售订单置 2-已交货并落发货字段;生产订单 5→6-已发货
+     * - 校验:订单待交货;关联的全部生产订单为 6-已出库(无生产订单可直接发货)
+     * - 事务内:销售订单置 2-已交货并落发货字段(生产订单状态由出库操作推进)
      */
     async ship(dto: ShipOrderDto): Promise<ProductionOpResult> {
         try {
@@ -1659,7 +1709,7 @@ export class ProductionOrderService {
                 return { result: 1, msg: '仅待交货状态的销售订单可发货' };
             }
 
-            // 校验关联生产订单全部待发货
+            // 校验关联生产订单全部已出库
             const productions = await this.productionRepository.find({
                 where: { sales_order_id: order.order_id, status: CommonStatus.Normal },
             });
@@ -1667,14 +1717,14 @@ export class ProductionOrderService {
                 (p) => p.production_status !== ProductionStatus.Cancelled
             );
             const notReady = activeProductions.filter(
-                (p) => p.production_status !== ProductionStatus.AwaitShip
+                (p) => p.production_status !== ProductionStatus.Shipped
             );
             if (notReady.length) {
                 const noList = notReady.map((p) => p.production_no).join('、');
-                return { result: 1, msg: `生产订单「${noList}」尚未完成包装,不可发货` };
+                return { result: 1, msg: `生产订单「${noList}」尚未完成出库,不可发货` };
             }
 
-            // 事务内回写订单与生产订单状态
+            // 事务内回写订单发货信息
             await AppDataSource.transaction(async (manager) => {
                 const now = new Date();
                 await manager.update(
@@ -1688,17 +1738,6 @@ export class ProductionOrderService {
                         update_time: now,
                     }
                 );
-                if (activeProductions.length) {
-                    await manager.update(
-                        ProductionOrder,
-                        {
-                            sales_order_id: order.order_id,
-                            production_status: ProductionStatus.AwaitShip,
-                            status: CommonStatus.Normal,
-                        },
-                        { production_status: ProductionStatus.Shipped, update_time: now }
-                    );
-                }
             });
 
             this.logger.info('销售订单发货完成:', {
@@ -1777,80 +1816,6 @@ export class ProductionOrderService {
             return `未找到默认${label},请指定${label}`;
         }
         return defaultTemplate;
-    }
-
-    /**
-     * 备料BOM步骤完成出库:产品行BOM展开+补充零件合并为一张出库单
-     * 返回 null 表示出库成功,否则返回错误文案
-     */
-    private async stockOutForStep(
-        step: ProductionStep,
-        production: ProductionOrder
-    ): Promise<string | null> {
-        // 1. 产品行BOM展开:数量 = 单台数量 × 生产数量
-        const items = await this.itemRepository.find({
-            where: { production_id: production.production_id, status: CommonStatus.Normal },
-        });
-        const bomParts: { item_id: string; spec_id: string; quantity: number }[] = [];
-        for (const item of items) {
-            const bomRows = await this.productItemRepository.find({
-                where: { product_id: item.product_id, status: CommonStatus.Normal },
-            });
-            for (const row of bomRows) {
-                bomParts.push({
-                    item_id: row.item_id,
-                    spec_id: row.spec_id,
-                    quantity: row.quantity_per_product * item.quantity,
-                });
-            }
-        }
-
-        // 2. 补充零件
-        const extras = await this.stepMaterialRepository.find({
-            where: { step_id: step.step_id, status: CommonStatus.Normal },
-        });
-        for (const extra of extras) {
-            bomParts.push({
-                item_id: extra.item_id,
-                spec_id: extra.spec_id,
-                quantity: extra.quantity,
-            });
-        }
-
-        if (bomParts.length === 0) {
-            return '产品未配置BOM零件且未添加补充零件,无法完成备料';
-        }
-
-        // 3. 同规格合并后出库(校验不通过时 stockOutBatch 返回明细错误)
-        const stockItems = this.mergeStockItems(bomParts);
-        const outResult = await stockService.stockOutBatch({
-            items: stockItems,
-            date: dayjs().format('YYYY-MM-DD'),
-            remark: `生产备料 ${production.production_no}`,
-        });
-        if (outResult.result !== 0) {
-            return outResult.msg || '备料出库失败';
-        }
-        return null;
-    }
-
-    /**
-     * 合并同(零件+规格)出库数量,避免校验层的重复拦截
-     */
-    private mergeStockItems(
-        items: { item_id: string; spec_id: string; quantity: number }[]
-    ): { item_id: string; spec_id: string; quantity: number }[] {
-        const merged = new Map<string, { item_id: string; spec_id: string; quantity: number }>();
-        for (const item of items) {
-            const key = `${item.item_id}||${item.spec_id}`;
-            const prev = merged.get(key);
-            if (prev) {
-                prev.quantity += item.quantity;
-            } else {
-                merged.set(key, { ...item });
-            }
-        }
-        return [...merged.values()];
     }
 
     /**
@@ -2030,7 +1995,9 @@ export class ProductionOrderService {
             item_id: string;
             spec_id: string;
             item_name: string;
+            item_code: string;
             spec: string;
+            unit: string | null;
             quantity_per_product: number;
             quantity_total: number;
         }[]
@@ -2049,6 +2016,8 @@ export class ProductionOrderService {
                 'pi.spec_id AS spec_id',
                 'pi.quantity_per_product AS quantity_per_product',
                 'item.name AS item_name',
+                'item.code AS item_code',
+                'item.unit AS unit',
                 'spec.spec AS spec',
                 'product.name AS product_name',
             ])
@@ -2062,6 +2031,8 @@ export class ProductionOrderService {
                 spec_id: string;
                 quantity_per_product: number;
                 item_name: string;
+                item_code: string;
+                unit: string | null;
                 spec: string;
                 product_name: string;
             }>();
@@ -2079,7 +2050,9 @@ export class ProductionOrderService {
             item_id: string;
             spec_id: string;
             item_name: string;
+            item_code: string;
             spec: string;
+            unit: string | null;
             quantity_per_product: number;
             quantity_total: number;
         }[] = [];
@@ -2091,7 +2064,9 @@ export class ProductionOrderService {
                 item_id: row.item_id,
                 spec_id: row.spec_id,
                 item_name: row.item_name,
+                item_code: row.item_code,
                 spec: row.spec,
+                unit: row.unit,
                 quantity_per_product: Number(row.quantity_per_product),
                 quantity_total: Number(row.quantity_per_product) * total,
             });

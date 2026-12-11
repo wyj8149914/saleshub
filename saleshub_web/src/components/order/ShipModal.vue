@@ -13,7 +13,7 @@
     <a-alert
       v-if="order"
       :message="`订单 ${order.order_no} · ${order.order_title}`"
-      description="发货前校验:该订单关联的全部生产订单须已完成包装(待发货);发货后订单状态变为已交货"
+      description="发货前校验:该订单关联的全部生产订单须已完成出库(已出库);发货后订单状态变为已交货"
       type="info"
       show-icon
       class="ship-alert"
@@ -49,7 +49,7 @@
 /**
  * 销售订单发货弹窗
  * 填写发货单号+上传发货图片(复用 MinIO 上传通道),提交 /production/ship:
- * 后端校验关联生产订单全部待发货后,回写订单已交货并将生产订单置已发货
+ * 后端校验关联生产订单全部已出库后,回写订单已交货(生产订单状态由出库操作推进)
  */
 import { ref, watch } from 'vue';
 import { message } from 'ant-design-vue';

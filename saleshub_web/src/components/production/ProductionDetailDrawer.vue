@@ -235,6 +235,15 @@
                 <a-button type="link" size="small">完成包装</a-button>
               </a-popconfirm>
             </template>
+            <!-- 待出库:手动执行订单零件出库(仅 admin) -->
+            <a-button
+              v-if="isAdmin && detail.production_status === ProductionStatus.AWAIT_SHIP"
+              type="primary"
+              size="small"
+              @click="stockOutOpen = true"
+            >
+              出库
+            </a-button>
           </div>
           <a-table
             :columns="materialColumns"
@@ -276,6 +285,9 @@
       :user-options="userOptions"
       @success="loadDetail"
     />
+
+    <!-- 订单出库弹窗(待出库状态;出库成功后刷新详情) -->
+    <ProductionStockOutModal v-model:open="stockOutOpen" :production-id="productionId" @success="loadDetail" />
 
     <!-- 添加步骤弹窗 -->
     <a-modal
@@ -376,6 +388,7 @@ import type {
 import { useAuthStore } from '@/stores/auth';
 import MaterialAddRow from './MaterialAddRow.vue';
 import StepEditModal from './StepEditModal.vue';
+import ProductionStockOutModal from './ProductionStockOutModal.vue';
 
 interface UserOption {
   label: string;
@@ -470,6 +483,9 @@ watch(
 // ============ 步骤操作 ============
 
 const stepEditOpen = ref(false);
+
+// ============ 订单出库(待出库状态) ============
+const stockOutOpen = ref(false);
 const stepEditTarget = ref<ProductionStep | null>(null);
 
 const openStepEdit = (step: ProductionStep) => {
@@ -764,7 +780,7 @@ const handleCompletePackage = async () => {
       production_id: detail.value.production_id,
     });
     if (res.result === 0) {
-      message.success('包装完成,进入待发货');
+      message.success('包装完成,进入待出库');
       loadDetail();
     } else {
       message.error(res.msg || '操作失败');

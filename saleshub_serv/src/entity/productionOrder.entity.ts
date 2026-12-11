@@ -3,12 +3,12 @@ import { Entity, Column, PrimaryColumn } from 'typeorm';
 /**
  * 生产订单实体
  *
- * 销售订单完成后进入生产的单据,流程:生产步骤串行 -> 检验 -> 包装 -> 待发货 -> 已发货:
+ * 销售订单完成后进入生产的单据,流程:生产步骤串行 -> 检验 -> 包装 -> 待出库 -> 已出库:
  * - 必须关联销售订单,一单可含多个产品行(production_order_item),创建时勾选,创建后不可修改
  * - 生产步骤(production_step)由所选模板(production_step_template)生成,订单内可增删改
  * - 检验项(production_inspection)由检验模板(inspection_template)生成,全部合格才能进入包装
  * - 包装材料(production_package_material)完成包装时合并生成一张出库单
- * - 发货操作在销售订单侧完成,发货后本单状态由 5-待发货 变为 6-已发货
+ * - 出库操作在包装完成后由订单侧手动执行(按零件各仓分配明细出库),出库后本单状态由 5-待出库 变为 6-已出库
  */
 @Entity({ schema: 'inventory', name: 'production_order' })
 export class ProductionOrder {
@@ -43,7 +43,7 @@ export class ProductionOrder {
     @Column({
         type: 'int',
         default: 1,
-        comment: '生产订单状态:1-待生产,2-生产中,3-检验中,4-包装中,5-待发货,6-已发货,9-已取消',
+        comment: '生产订单状态:1-待生产,2-生产中,3-检验中,4-包装中,5-待出库,6-已出库,9-已取消',
     })
     production_status: number;
 
