@@ -227,7 +227,7 @@ export class InventoryItemService {
             const start = (dto.pageIndex - 1) * dto.pageSize;
             const total = await queryBuilder.getCount();
             const items = await queryBuilder
-                .orderBy('item.create_time', 'DESC')
+                .orderBy('item.name', 'ASC')
                 .limit(dto.pageSize)
                 .offset(start)
                 .getRawMany<ItemListRawRow>();

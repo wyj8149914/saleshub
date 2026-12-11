@@ -366,8 +366,8 @@ watch(
 }
 
 .row-meta {
-  font-size: 13px;
-  color: #52525b;
+  font-size: 14px;
+  color: #000000;
   flex-shrink: 0;
 }
 

@@ -65,6 +65,15 @@
               >
                 编辑
               </a-button>
+              <!-- 出库:仅 admin 且待出库状态(与详情抽屉一致) -->
+              <a-button
+                v-if="isAdmin && record.production_status === ProductionStatus.AWAIT_SHIP"
+                type="link"
+                size="small"
+                @click="openStockOut(record as ProductionOrder)"
+              >
+                出库
+              </a-button>
               <a-popconfirm
                 v-if="isAdmin && canCancel(record as ProductionOrder)"
                 title="确认取消该生产订单?"
@@ -92,6 +101,9 @@
     <!-- 编辑生产订单弹窗(仅待生产状态) -->
     <ProductionEditModal v-model:open="editOpen" :production-id="editId" @success="loadList" />
 
+    <!-- 订单出库弹窗(待出库状态;出库成功后刷新列表) -->
+    <ProductionStockOutModal v-model:open="stockOutOpen" :production-id="stockOutId" @success="loadList" />
+
     <!-- 生产订单详情抽屉 -->
     <ProductionDetailDrawer v-model:open="detailOpen" :production-id="detailId" :user-options="userOptions" />
   </div>
@@ -103,7 +115,8 @@
  * - 生成制作:全部状态页签 + 创建入口;检验:固定检验中;包装:固定包装中/待出库
  * - 列表筛选 + 详情抽屉(步骤/检验/包装操作);取消仅 admin 且非终态
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
 import { productionApi } from '@/api/production';
@@ -114,6 +127,7 @@ import { useAuthStore } from '@/stores/auth';
 import ProductionCreateModal from '@/components/production/ProductionCreateModal.vue';
 import ProductionEditModal from '@/components/production/ProductionEditModal.vue';
 import ProductionDetailDrawer from '@/components/production/ProductionDetailDrawer.vue';
+import ProductionStockOutModal from '@/components/production/ProductionStockOutModal.vue';
 
 interface UserOption {
   label: string;
@@ -128,6 +142,7 @@ interface Props {
 const props = defineProps<Props>();
 const authStore = useAuthStore();
 const isAdmin = computed(() => authStore.isAdmin);
+const route = useRoute();
 
 const columns = [
   { title: '生产单号', dataIndex: 'production_no', key: 'production_no', width: 130, fixed: 'left' as const },
@@ -136,7 +151,7 @@ const columns = [
   { title: '生产状态', key: 'production_status', width: 100 },
   { title: '备注', dataIndex: 'remark', key: 'remark', width: 180, ellipsis: true },
   { title: '创建时间', dataIndex: 'create_time', key: 'create_time', width: 170 },
-  { title: '操作', key: 'action', width: 150, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 170, fixed: 'right' as const },
 ];
 
 /** 页签状态(排除取消,取消单在"全部"中可见) */
@@ -270,6 +285,15 @@ const openEdit = (record: ProductionOrder) => {
   editOpen.value = true;
 };
 
+// ============ 出库弹窗(待出库状态) ============
+const stockOutOpen = ref(false);
+const stockOutId = ref('');
+
+const openStockOut = (record: ProductionOrder) => {
+  stockOutId.value = record.production_id;
+  stockOutOpen.value = true;
+};
+
 // ============ 详情抽屉 ============
 const detailOpen = ref(false);
 const detailId = ref('');
@@ -301,6 +325,18 @@ onMounted(() => {
   loadList();
   loadUserOptions();
 });
+
+// 生成制作/检验/包装三个菜单复用本组件,路由切换时组件实例被复用(不会重新 mounted),
+// 监听路由变化重置筛选并重新加载,保证菜单切换后数据实时生效
+watch(
+  () => route.path,
+  () => {
+    filterKeyword.value = '';
+    filterStatus.value = undefined;
+    pageIndex.value = 1;
+    loadList();
+  },
+);
 </script>
 
 <style scoped lang="scss">
