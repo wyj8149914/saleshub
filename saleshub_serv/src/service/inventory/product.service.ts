@@ -151,7 +151,8 @@ export class ProductService {
             const start = (dto.pageIndex - 1) * dto.pageSize;
             const total = await queryBuilder.getCount();
             const products = await queryBuilder
-                .orderBy('product.create_time', 'DESC')
+                // 按汉字拼音升序:GBK 编码顺序即常用汉字拼音顺序(混合英文名时英文在前)
+                .orderBy("convert_to(product.name, 'GBK')", 'ASC')
                 .limit(dto.pageSize)
                 .offset(start)
                 .getRawMany();
