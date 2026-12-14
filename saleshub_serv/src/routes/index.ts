@@ -5,6 +5,7 @@ import salesOrderRouter from './salesOrder.route';
 import productionRouter from './production.route';
 import customerRouter from './customer.route';
 import quotationRouter from './quotation.route';
+import contractRouter from './contract.route';
 import todoRouter from './todo.route';
 import todoTypeRouter from './todoType.route';
 import processRouter from './process.route';
@@ -53,6 +54,7 @@ export function initializeRoutes(app: Application): void {
     app.use(`${apiPrefix}/production`, productionRouter);
     app.use(`${apiPrefix}/customer`, customerRouter);
     app.use(`${apiPrefix}/quote`, quotationRouter);
+    app.use(`${apiPrefix}/contract`, contractRouter);
     app.use(`${apiPrefix}/todo`, todoRouter);
     app.use(`${apiPrefix}/todo`, todoTypeRouter);
     app.use(`${apiPrefix}/process`, processCategoryRouter);

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
+import { ContractCategory } from '@/types/contract';
 
 // 功能开发中占位页:未实现的菜单项统一复用,页面标题取路由 meta.title
 const UnderConstruction = () => import('@/views/placeholder/UnderConstruction.vue');
@@ -251,7 +252,7 @@ const routes: RouteRecordRaw[] = [
     ],
   },
   {
-    // 合同管理:全部为占位页
+    // 合同管理:五个分类页面共用 ContractList 组件,按分类参数化
     path: '/contract',
     component: () => import('@/layouts/DefaultLayout.vue'),
     redirect: '/contract/income',
@@ -260,31 +261,36 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'income',
         name: 'IncomeContractList',
-        component: UnderConstruction,
+        component: () => import('@/views/contract/ContractList.vue'),
+        props: { category: ContractCategory.INCOME },
         meta: { title: '收入合同' },
       },
       {
         path: 'expense',
         name: 'ExpenseContractList',
-        component: UnderConstruction,
+        component: () => import('@/views/contract/ContractList.vue'),
+        props: { category: ContractCategory.EXPENSE },
         meta: { title: '支出合同' },
       },
       {
         path: 'labor',
         name: 'LaborContractList',
-        component: UnderConstruction,
+        component: () => import('@/views/contract/ContractList.vue'),
+        props: { category: ContractCategory.LABOR },
         meta: { title: '人力合同' },
       },
       {
         path: 'asset',
         name: 'AssetContractList',
-        component: UnderConstruction,
+        component: () => import('@/views/contract/ContractList.vue'),
+        props: { category: ContractCategory.ASSET },
         meta: { title: '资产合同' },
       },
       {
         path: 'other',
         name: 'OtherContractList',
-        component: UnderConstruction,
+        component: () => import('@/views/contract/ContractList.vue'),
+        props: { category: ContractCategory.OTHER },
         meta: { title: '其他合同' },
       },
     ],
