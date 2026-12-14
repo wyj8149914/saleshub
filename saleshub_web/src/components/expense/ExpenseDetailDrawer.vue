@@ -123,6 +123,7 @@
  * 支出费用单详情抽屉
  * 展示费用单全部业务字段、采购明细行(零件/规格名称由库存数据映射)与关联发票摘要(含原文件预览)
  */
+import dayjs from 'dayjs';
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { expenseApi } from '@/api/expense';
@@ -209,13 +210,7 @@ const formatDatePart = (date: string | null): string => (date ? date.slice(0, 10
 /** 时间格式化为本地日期时间 */
 const formatDateTime = (date: string | null): string => {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 /** 加载费用单详情与零件引用数据 */

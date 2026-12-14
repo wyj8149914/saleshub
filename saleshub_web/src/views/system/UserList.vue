@@ -143,6 +143,7 @@
  * 功能:分页查询 + 筛选(用户名/姓名/手机号/角色/状态)、新建/修改用户、修改密码、启用/停用
  * 自我保护:当前登录 admin 自己的行隐藏「修改密码」与「停用」,避免锁死自己
  */
+import dayjs from 'dayjs';
 import { onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
@@ -291,13 +292,7 @@ const handleToggleStatus = async (record: UserListItem) => {
 /** 时间格式化为本地日期时间 */
 const formatDateTime = (date: string | null): string => {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 onMounted(() => {

@@ -101,6 +101,7 @@
 </template>
 
 <script setup lang="ts">
+import dayjs from 'dayjs';
 import { ref, computed, onMounted } from 'vue';
 import { message } from 'ant-design-vue';
 import type { SelectValue, DefaultOptionType } from 'ant-design-vue/es/select';
@@ -243,14 +244,7 @@ const getQuantityClass = (record: StockHistoryRecord): string => {
 
 const formatDate = (date: Date | string): string => {
   if (!date) return '-';
-  const d = new Date(date);
-  return d.toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 // 加载类型

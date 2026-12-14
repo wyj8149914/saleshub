@@ -94,9 +94,7 @@
                       :precision="0"
                       size="small"
                       style="width: 80px"
-                      @change="
-                        (v: string | number | null) => handleAllocationChange(idx, aIdx, (v ?? 0) as number)
-                      "
+                      @change="(v: string | number | null) => handleAllocationChange(idx, aIdx, (v ?? 0) as number)"
                     />
                   </td>
                 </tr>
@@ -437,7 +435,7 @@ const validateBatch = (): string | null => {
     if (needsSpec(row) && !row.spec_id) return `第 ${i + 1} 行未选择规格`;
     if (row.allocations.length === 0) return `第 ${i + 1} 行该规格暂无库存分布,无法盘点`;
     for (const alloc of row.allocations) {
-      if (alloc.afterStock == null || alloc.afterStock < 0) {
+      if (alloc.afterStock === null || alloc.afterStock === undefined || alloc.afterStock < 0) {
         return `第 ${i + 1} 行 ${alloc.warehouse_name} 实际库存无效`;
       }
     }

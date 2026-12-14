@@ -73,6 +73,7 @@
  * 待办类型列表页:查询全部正常状态的类型(不分页),支持名称关键字模糊筛选
  * 入口:新建(弹窗)、删除(popconfirm 软删除)
  */
+import dayjs from 'dayjs';
 import { onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
@@ -158,13 +159,7 @@ const handleDelete = async (record: TodoType) => {
 /** 时间格式化为本地日期时间 */
 const formatDateTime = (date: string | null): string => {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 onMounted(() => {

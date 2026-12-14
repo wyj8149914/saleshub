@@ -94,6 +94,7 @@
  * - 打开时自动加载;流程不存在等错误由全局拦截器提示并自动关闭
  * - 管理员可在弹窗内维护节点(新增/编辑/上下移/删除)
  */
+import dayjs from 'dayjs';
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
@@ -174,13 +175,7 @@ const handleDeleteNode = async (node: ProcessNodeItem) => {
 /** 时间格式化为本地日期时间 */
 function formatDateTime(date: string | null): string {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 }
 
 /** 加载流程详情;流程不存在等错误时自动关闭弹窗避免停留空白 */

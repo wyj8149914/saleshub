@@ -108,6 +108,7 @@
  * - 筛选:经验分类 tab/描述关键字;记录人、记录时间由后端自动记录
  * - 所有人可新增/编辑/删除经验记录;分类维护仅管理员
  */
+import dayjs from 'dayjs';
 import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined, AppstoreOutlined } from '@ant-design/icons-vue';
@@ -254,13 +255,7 @@ const categoryModalOpen = ref(false);
 /** 时间格式化为本地日期时间 */
 const formatDateTime = (date: string | null): string => {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 onMounted(() => {

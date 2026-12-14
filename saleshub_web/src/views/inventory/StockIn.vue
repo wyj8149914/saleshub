@@ -167,7 +167,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted, computed } from 'vue';
-import type { Dayjs } from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import { message } from 'ant-design-vue';
 import type { ChangeEvent } from 'ant-design-vue/es/_util/EventInterface';
@@ -318,13 +318,7 @@ const pagination = reactive({
 
 const formatDate = (date: string): string => {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 // 下拉框搜索过滤（option 参数签名对齐 antd 的 FilterFunc 类型）

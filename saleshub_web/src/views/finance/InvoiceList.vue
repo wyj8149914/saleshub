@@ -231,6 +231,7 @@
  * 入口:单个识别、批量识别(弹窗),发票详情(抽屉),多选批量报税/取消报税、批量报销/取消报销
  * (销项发票在独立的销项发票页维护,仅识别记录,不支持报税/报销)
  */
+import dayjs from 'dayjs';
 import { computed, onMounted, ref } from 'vue';
 import { message, Modal } from 'ant-design-vue';
 import {
@@ -628,13 +629,7 @@ const formatDatePart = (date: string | null): string => {
 /** 时间格式化为本地日期时间 */
 const formatDateTime = (date: string | null): string => {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 onMounted(() => {

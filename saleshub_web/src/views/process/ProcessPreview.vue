@@ -114,6 +114,7 @@
  * - 筛选:分类 tab/名称关键字;管理员可维护分类与流程
  * - 操作:预览(所有人,流程图只读)、详情(仅管理员,抽屉内含节点维护)、编辑、停用/恢复(仅管理员)
  */
+import dayjs from 'dayjs';
 import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined, AppstoreOutlined } from '@ant-design/icons-vue';
@@ -294,13 +295,7 @@ const categoryModalOpen = ref(false);
 /** 时间格式化为本地日期时间 */
 const formatDateTime = (date: string | null): string => {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 onMounted(() => {

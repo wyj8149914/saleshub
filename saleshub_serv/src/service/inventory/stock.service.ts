@@ -1324,7 +1324,8 @@ export class StockService {
 
                 // 累计该规格总库存变化量
                 const delta =
-                    (stockDelta.get(checkItem.spec_id) ?? 0) + (checkItem.after_stock - beforeStock);
+                    (stockDelta.get(checkItem.spec_id) ?? 0) +
+                    (checkItem.after_stock - beforeStock);
                 stockDelta.set(checkItem.spec_id, delta);
 
                 const checkRecord = new InventoryCheck();

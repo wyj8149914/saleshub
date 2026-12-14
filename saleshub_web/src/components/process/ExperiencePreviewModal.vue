@@ -26,6 +26,7 @@
  * 直接渲染列表行数据(列表已含描述全文/图片URL/记录人),不发额外请求;
  * 记录维护请使用「编辑」(所有人可用)
  */
+import dayjs from 'dayjs';
 import type { ExperienceRecordItem } from '@/types/experience';
 
 interface Props {
@@ -49,13 +50,7 @@ function handleClose() {
 /** 时间格式化为本地日期时间 */
 function formatDateTime(date: string | null): string {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 }
 </script>
 

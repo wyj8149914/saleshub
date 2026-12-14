@@ -131,6 +131,7 @@
  * - 打开时自动加载;发票不存在等错误由全局拦截器提示并自动关闭
  * - 明细列字段随发票类型不同,常见腾讯云字段名翻译为中文
  */
+import dayjs from 'dayjs';
 import { computed, ref, watch } from 'vue';
 import { EyeOutlined } from '@ant-design/icons-vue';
 import { invoiceApi } from '@/api/invoice';
@@ -211,13 +212,7 @@ function formatInvoiceDate(date: string | null): string {
 /** 时间格式化为本地日期时间 */
 function formatDateTime(date: string | null): string {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 }
 
 /** 加载发票详情 */

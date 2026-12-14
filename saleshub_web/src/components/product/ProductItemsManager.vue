@@ -248,6 +248,7 @@
  *
  * 模式互斥：产品只能选择一种方式，选定后不可更改（除非清空所有数据）
  */
+import dayjs from 'dayjs';
 import { ref, reactive, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
@@ -620,8 +621,8 @@ const handleModuleSubmit = async () => {
         sort_order: moduleForm.sort_order,
         remark: moduleForm.remark || null,
         status: 1,
-        create_time: new Date().toISOString(),
-        update_time: new Date().toISOString(),
+        create_time: dayjs().format('YYYY-MM-DD HH:mm:ss'),
+        update_time: dayjs().format('YYYY-MM-DD HH:mm:ss'),
         items: [],
       });
       message.success('模块已创建');

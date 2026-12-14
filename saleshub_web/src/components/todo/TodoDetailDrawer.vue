@@ -101,6 +101,7 @@
  * 展示待办全部业务字段、执行人(姓名由父级传入的用户映射翻译)、附件与延期记录时间线
  * 支持标记完成/取消完成、延期与编辑入口(延期/编辑由父级打开对应弹窗)
  */
+import dayjs from 'dayjs';
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { todoApi } from '@/api/todo';
@@ -185,13 +186,7 @@ const handleComplete = async () => {
 /** 时间格式化为本地日期时间 */
 const formatDateTime = (date: string | null): string => {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 /** 加载待办详情 */

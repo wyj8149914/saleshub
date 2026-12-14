@@ -127,6 +127,7 @@
  * - 筛选:开票日期区间/关键字/标签;操作:详情、删除
  * - 可供销售订单关联销项发票(在销售订单页选择)
  */
+import dayjs from 'dayjs';
 import { onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
 import { DownloadOutlined, FileAddOutlined, FileZipOutlined, FolderAddOutlined } from '@ant-design/icons-vue';
@@ -332,13 +333,7 @@ const formatDatePart = (date: string | null): string => {
 /** 时间格式化为本地日期时间 */
 const formatDateTime = (date: string | null): string => {
   if (!date) return '-';
-  return new Date(date).toLocaleString('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return dayjs(date).format('YYYY/MM/DD HH:mm');
 };
 
 onMounted(() => {
