@@ -137,6 +137,8 @@ export interface ProductionStep {
   add_todo: number;
   /** 关联待办 ID,自动生成 */
   todo_id: string | null;
+  /** 待办备注(add_todo=2生成待办时写入待办备注,选填) */
+  todo_remark: string | null;
   /** 是否完成:1-否,2-是 */
   is_completed: number;
   completed_time: string | null;
@@ -286,6 +288,8 @@ export interface StepUpdatePayload {
   owner_user_id?: string;
   /** 是否添加待办:1-否,2-是 */
   add_todo?: number;
+  /** 待办备注(add_todo=2时写入生成的待办备注,传空串表示清空) */
+  todo_remark?: string;
   make_type?: MakeType;
   supplier_note?: string;
 }

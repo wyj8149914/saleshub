@@ -512,6 +512,12 @@ export class UpdateStepDto {
     @IsOptional()
     add_todo?: number;
 
+    /** 待办备注(可选,add_todo=2联动生成待办时写入待办备注,传空串表示清空) */
+    @IsString()
+    @MaxLength(200, { message: '待办备注长度不能超过200' })
+    @IsOptional()
+    todo_remark?: string;
+
     /** 制备方式:1-自制,2-外包(可选) */
     @Type(() => Number)
     @IsInt()

@@ -171,6 +171,14 @@ export class ProductionStep {
     })
     todo_id: string | null;
 
+    @Column({
+        type: 'varchar',
+        length: 200,
+        nullable: true,
+        comment: '待办备注(add_todo=2生成待办时写入待办备注,选填)',
+    })
+    todo_remark: string | null;
+
     @Column({ type: 'int', default: 1, comment: '是否完成:1-否,2-是(完成即进入下一步)' })
     is_completed: number;
 

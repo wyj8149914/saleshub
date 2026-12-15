@@ -516,6 +516,7 @@ export class ProductionOrderService {
                         : null,
                     make_type: step.make_type,
                     supplier_note: step.supplier_note,
+                    todo_remark: step.todo_remark,
                 })),
                 step_materials: stepMaterials.map((material) => ({
                     material_id: material.material_id,
@@ -985,6 +986,10 @@ export class ProductionOrderService {
             }
             step.owner_user_id = dto.owner_user_id ?? step.owner_user_id;
             step.add_todo = dto.add_todo ?? step.add_todo;
+            // 待办备注:传空字符串表示清空(存null)
+            if (dto.todo_remark !== undefined) {
+                step.todo_remark = dto.todo_remark || null;
+            }
             if (step.step_type === StepType.Make) {
                 step.make_type = dto.make_type ?? step.make_type;
                 step.supplier_note = dto.supplier_note ?? step.supplier_note;
@@ -2071,7 +2076,28 @@ export class ProductionOrderService {
     }
 
     /**
+     * 组装步骤待办标题:产品名称-生产工单编号-步骤名称
+     * 产品名称取订单首个产品行;待办标题上限100字符,超长时截断产品名称部分,保证工单编号与步骤名称完整
+     */
+    private async buildStepTodoTitle(
+        production: ProductionOrder,
+        stepName: string
+    ): Promise<string> {
+        const firstItem = await this.itemRepository.findOne({
+            where: { production_id: production.production_id, status: CommonStatus.Normal },
+            order: { create_time: 'ASC' },
+        });
+        const productName = firstItem?.product_name ?? '产品';
+        const suffix = `-${production.production_no}-${stepName}`;
+        if (productName.length + suffix.length <= 100) {
+            return `${productName}${suffix}`;
+        }
+        return `${productName.slice(0, Math.max(0, 100 - suffix.length))}${suffix}`.slice(0, 100);
+    }
+
+    /**
      * 待办联动:add_todo=2 且负责人+截止日期齐全时创建/更新待办,关闭时删除未完成待办
+     * 待办标题格式:产品名称-生产工单编号-步骤名称;备注取步骤todo_remark(未填时用默认文案)
      * 联动失败仅记录日志,不影响步骤主流程
      */
     private async syncStepTodo(
@@ -2081,11 +2107,12 @@ export class ProductionOrderService {
     ): Promise<void> {
         try {
             const wantTodo = step.add_todo === YesNo.Yes && !!step.owner_user_id && !!step.deadline;
-            const title = `${production.production_no}-${step.step_name}`;
+            const title = await this.buildStepTodoTitle(production, step.step_name);
+            const remark = step.todo_remark || '生产订单自动生成';
 
             if (wantTodo) {
                 const deadline = step.deadline as Date;
-                // 已关联待办:更新标题/截止日期并重置执行人
+                // 已关联待办:更新标题/备注/截止日期并重置执行人
                 if (step.todo_id) {
                     const todo = await this.todoRepository.findOne({
                         where: { todo_id: step.todo_id, status: CommonStatus.Normal },
@@ -2095,6 +2122,7 @@ export class ProductionOrderService {
                         await this.todoRepository.update(todo.todo_id, {
                             title,
                             deadline,
+                            remark,
                             update_time: now,
                         });
                         await this.todoExecutorRepository.delete({ todo_id: todo.todo_id });
@@ -2124,7 +2152,7 @@ export class ProductionOrderService {
                         is_completed: YesNo.No,
                         completed_time: null,
                         attachments: null,
-                        remark: '生产订单自动生成',
+                        remark,
                         user_id: operatorId,
                         status: CommonStatus.Normal,
                         create_time: now,
