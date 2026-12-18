@@ -198,7 +198,14 @@ export class InvoiceOcrService {
                 datas: { invoices, failed, existed },
             };
         } catch (error) {
-            this.logger.error('发票识别失败:', error, { file_id: dto.file_id });
+            // OCR 服务返回错误响应(如 500)时,错误信息在响应体 data 中,只记录 data 避免堆栈噪音;其余异常记录完整堆栈
+            if (axios.isAxiosError(error) && error.response) {
+                this.logger.error('OCR请求失败:', JSON.stringify(error.response.data), {
+                    file_id: dto.file_id,
+                });
+            } else {
+                this.logger.error('发票识别失败:', error, { file_id: dto.file_id });
+            }
             return { result: 1, msg: '识别失败' };
         }
     }
