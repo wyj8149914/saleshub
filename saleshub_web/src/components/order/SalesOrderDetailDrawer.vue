@@ -49,7 +49,7 @@
                 size="small"
                 @click="bindInvoiceOpen = true"
               >
-                关联发票
+                关联销项发票
               </a-button>
               <!-- 发货:仅 admin,未完成状态可发货(校验关联生产订单全部已出库) -->
               <a-button
