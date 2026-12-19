@@ -60,6 +60,9 @@
           <a-descriptions-item label="发票用途">
             {{ purposeLabel }}
           </a-descriptions-item>
+          <a-descriptions-item label="转账方式">
+            {{ corporateLabel }}
+          </a-descriptions-item>
           <a-descriptions-item label="报税状态">
             <a-tag v-if="detail.is_tax_filed === InvoiceTaxStatus.FILED" color="success">已报税</a-tag>
             <a-tag v-else>未报税</a-tag>
@@ -136,6 +139,7 @@ import { computed, ref, watch } from 'vue';
 import { EyeOutlined } from '@ant-design/icons-vue';
 import { invoiceApi } from '@/api/invoice';
 import {
+  INVOICE_CORPORATE_LABELS,
   INVOICE_NATURE_LABELS,
   INVOICE_PURPOSE_LABELS,
   InvoiceReimburseStatus,
@@ -177,6 +181,11 @@ const natureLabel = computed(() => {
 const purposeLabel = computed(() => {
   const p = detail.value?.invoice_purpose;
   return p !== undefined && p !== null ? INVOICE_PURPOSE_LABELS[p] || '-' : '-';
+});
+
+const corporateLabel = computed(() => {
+  const c = detail.value?.is_corporate;
+  return c !== undefined && c !== null ? INVOICE_CORPORATE_LABELS[c] || '-' : '-';
 });
 
 /**

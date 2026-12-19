@@ -94,7 +94,7 @@ export class InvoiceOcrService {
      * - 发票号码唯一,重复识别时返回已有记录(is_duplicate=true),不重复入库
      *
      * @param buffer 文件内容(图片或 PDF)
-     * @param dto 识别参数(用户ID、文件ID、发票性质/用途可选)
+     * @param dto 识别参数(用户ID、文件ID、发票性质/用途/对公转账标识可选)
      */
     async recognizeBuffer(buffer: Buffer, dto: InvoiceOcrDto): Promise<OcrRecognizeResult> {
         try {
@@ -168,6 +168,10 @@ export class InvoiceOcrService {
                 }
                 // 报税状态:识别导入默认未报税,由用户在列表手动报税(仅进项发票支持报税)
                 invoice.is_tax_filed = 1;
+                // 对公转账标识:进项发票按上传方指定入库(对公发票无需报销);
+                // 销项发票不收集(对公概念仅适用于进项付款),即使误传也固定非对公
+                invoice.is_corporate =
+                    direction === InvoiceDirection.Input ? (dto.is_corporate ?? 1) : 1;
                 invoice.ocr_request_id = ocrResponse.datas.RequestId;
                 invoice.ocr_code = item.Code;
                 invoice.status = CommonStatus.Normal;
@@ -213,21 +217,24 @@ export class InvoiceOcrService {
     /**
      * 上传单文件并识别入库
      * 流程:进项参数校验 → 文件存 MinIO 并登记 → 直接使用接收到的 Buffer 识别入库(不再从 MinIO 读回)
-     * - 进项发票必须指定发票性质与用途(表单必填项),缺失时直接拒绝,不产生 MinIO 文件
+     * - 进项发票必须指定发票性质、用途与对公转账标识(表单必填项),缺失时直接拒绝,不产生 MinIO 文件
      * - 识别失败时保留 MinIO 文件,前端可凭 relation_id 调 /invoice/ocr 重试
      *
      * @param file 上传的文件内容
-     * @param dto 上传参数(用户ID、进销项方向、发票性质、发票用途)
+     * @param dto 上传参数(用户ID、进销项方向、发票性质、发票用途、对公转账标识)
      * @returns 识别结果(datas 中附加 relation_id 供前端关联原始文件)
      */
     async uploadAndRecognize(
         file: UploadFileItem,
         dto: InvoiceUploadDto
     ): Promise<UploadOcrResult> {
-        // 0. 进项发票须提供发票性质与用途(销项发票不收集,跳过校验)
+        // 0. 进项发票须提供发票性质、用途与对公转账标识(销项发票不收集,跳过校验)
         const direction = dto.invoice_direction ?? InvoiceDirection.Input;
-        if (direction === InvoiceDirection.Input && (!dto.invoice_nature || !dto.invoice_purpose)) {
-            return { result: 1, msg: '进项发票须选择发票性质与发票用途' };
+        if (
+            direction === InvoiceDirection.Input &&
+            (!dto.invoice_nature || !dto.invoice_purpose || !dto.is_corporate)
+        ) {
+            return { result: 1, msg: '进项发票须选择发票性质、发票用途与对公转账标识' };
         }
 
         // 1. 存 MinIO + 登记文件表(hash 去重)
@@ -249,6 +256,7 @@ export class InvoiceOcrService {
             invoice_direction: dto.invoice_direction,
             invoice_nature: dto.invoice_nature,
             invoice_purpose: dto.invoice_purpose,
+            is_corporate: dto.is_corporate,
             tag: dto.tag,
         });
 

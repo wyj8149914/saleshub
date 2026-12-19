@@ -2,7 +2,7 @@
  * 发票模块工具函数:文件校验、批量报税选择校验、明细字段名翻译
  * 校验函数均为纯函数,不弹提示,便于单元测试与调用方自行处理提示
  */
-import { INVOICE_ITEM_FIELD_LABELS } from '@/types/invoice';
+import { INVOICE_ITEM_FIELD_LABELS, InvoiceCorporate, InvoiceReimburseStatus } from '@/types/invoice';
 import type { Invoice } from '@/types/invoice';
 
 /** 发票识别支持的文件类型:图片或 PDF(用于 upload 组件 accept 属性) */
@@ -142,12 +142,27 @@ export function validateTaxSelection(records: Invoice[], targetStatus: number): 
 
 /**
  * 校验多选发票是否满足批量报销/取消报销的前置条件
+ * 报销动作额外校验转账方式:对公转账发票无需报销,选中含对公发票时整批拒绝
  * @param records 选中行记录(按选中 key 过滤后的完整行数据)
  * @param targetStatus 目标报销状态:1-未报销(取消报销),2-已报销
  * @returns 校验结果,未通过时带提示文案
  */
 export function validateReimburseSelection(records: Invoice[], targetStatus: number): TaxSelectionCheck {
-  return validateStatusSelection(records, targetStatus, 'is_reimbursed');
+  const check = validateStatusSelection(records, targetStatus, 'is_reimbursed');
+  if (!check.valid) {
+    return check;
+  }
+  // 报销动作(非取消)时拦截对公转账发票,与服务端整批校验规则一致
+  if (targetStatus === InvoiceReimburseStatus.REIMBURSED) {
+    const corporateCount = records.filter((record) => record.is_corporate === InvoiceCorporate.CORPORATE).length;
+    if (corporateCount > 0) {
+      return {
+        valid: false,
+        msg: `选中发票中包含 ${corporateCount} 张对公转账发票,对公转账发票无需报销,请重新选择`,
+      };
+    }
+  }
+  return check;
 }
 
 /**

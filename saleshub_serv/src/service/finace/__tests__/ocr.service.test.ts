@@ -111,25 +111,28 @@ beforeEach(() => {
 // ==================== 进销项方向入库 ====================
 
 describe('InvoiceOcrService(进销项方向)', () => {
-    test('上传接口:进项发票缺少性质或用途时拒绝识别,且不产生 MinIO 文件', async () => {
+    test('上传接口:进项发票缺少性质、用途或对公标识时拒绝识别,且不产生 MinIO 文件', async () => {
         const dto = new InvoiceUploadDto();
         dto.user_id = 'u1';
         dto.invoice_direction = 1;
-        // invoice_nature / invoice_purpose 缺失
+        dto.invoice_nature = 1;
+        dto.invoice_purpose = 3;
+        // is_corporate 缺失
 
         const result = await new InvoiceOcrService().uploadAndRecognize(makeFile(), dto);
 
         expect(result.result).toBe(1);
-        expect(result.msg).toContain('发票性质');
+        expect(result.msg).toContain('对公转账');
         expect(mockUpload).not.toHaveBeenCalled();
         expect(repo('Invoice').save).not.toHaveBeenCalled();
     });
 
-    test('上传接口:销项发票不收集性质用途,入库强制留空且方向为销项', async () => {
+    test('上传接口:销项发票不收集性质用途与对公标识,入库强制留空且方向为销项', async () => {
         const dto = new InvoiceUploadDto();
         dto.user_id = 'u1';
         dto.invoice_direction = 2;
-        // 销项不传 invoice_nature / invoice_purpose
+        dto.is_corporate = 2;
+        // 销项不传 invoice_nature / invoice_purpose,is_corporate 误传也强制非对公
 
         const result = await new InvoiceOcrService().uploadAndRecognize(makeFile(), dto);
 
@@ -139,16 +142,18 @@ describe('InvoiceOcrService(进销项方向)', () => {
                 invoice_direction: 2,
                 invoice_nature: null,
                 invoice_purpose: null,
+                is_corporate: 1,
             })
         );
     });
 
-    test('上传接口:进项发票按传入性质用途入库,方向为进项', async () => {
+    test('上传接口:进项发票按传入性质用途与对公标识入库,方向为进项', async () => {
         const dto = new InvoiceUploadDto();
         dto.user_id = 'u1';
         dto.invoice_direction = 1;
         dto.invoice_nature = 1;
         dto.invoice_purpose = 3;
+        dto.is_corporate = 2;
 
         const result = await new InvoiceOcrService().uploadAndRecognize(makeFile(), dto);
 
@@ -158,31 +163,33 @@ describe('InvoiceOcrService(进销项方向)', () => {
                 invoice_direction: 1,
                 invoice_nature: 1,
                 invoice_purpose: 3,
+                is_corporate: 2,
             })
         );
     });
 
-    test('识别重试接口:未传方向时默认按进项入库(兼容历史调用)', async () => {
+    test('识别重试接口:未传方向时默认按进项入库,对公标识未传默认非对公(兼容历史调用)', async () => {
         const dto = new InvoiceOcrDto();
         dto.file_id = 'file-1';
         dto.user_id = 'u1';
-        // invoice_direction 未传
+        // invoice_direction / is_corporate 未传
 
         const result = await new InvoiceOcrService().recognizeBuffer(Buffer.from('x'), dto);
 
         expect(result.result).toBe(0);
         expect(repo('Invoice').save).toHaveBeenCalledWith(
-            expect.objectContaining({ invoice_direction: 1 })
+            expect.objectContaining({ invoice_direction: 1, is_corporate: 1 })
         );
     });
 
-    test('识别重试接口:销项发票即使误传性质用途,入库也强制留空', async () => {
+    test('识别重试接口:销项发票即使误传性质用途与对公标识,入库也强制留空/非对公', async () => {
         const dto = new InvoiceOcrDto();
         dto.file_id = 'file-1';
         dto.user_id = 'u1';
         dto.invoice_direction = 2;
         dto.invoice_nature = 1;
         dto.invoice_purpose = 2;
+        dto.is_corporate = 2;
 
         const result = await new InvoiceOcrService().recognizeBuffer(Buffer.from('x'), dto);
 
@@ -192,6 +199,7 @@ describe('InvoiceOcrService(进销项方向)', () => {
                 invoice_direction: 2,
                 invoice_nature: null,
                 invoice_purpose: null,
+                is_corporate: 1,
             })
         );
     });

@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import ExcelJS from 'exceljs';
 import JSZip from 'jszip';
 import pLimit from 'p-limit';
-import { In, SelectQueryBuilder } from 'typeorm';
+import { In, QueryDeepPartialEntity, SelectQueryBuilder } from 'typeorm';
 import { AppDataSource } from '../../config/database.config';
 import { Expense } from '../../entity/expense.entity';
 import { Invoice } from '../../entity/invoice.entity';
@@ -16,6 +16,7 @@ import {
     InvoiceIdDto,
     TaxFileInvoiceDto,
     ReimburseInvoiceDto,
+    UpdateInvoiceDto,
 } from '../../dto/invoice.dto';
 import { getLogger } from '../../utils/logger.util';
 import { generateFileUrl, getFileBuffer, minioConfig } from '../../config/minio.config';
@@ -44,6 +45,8 @@ interface InvoiceListItem {
     buyer_name: string | null;
     invoice_nature: number | null;
     invoice_purpose: number | null;
+    /** 是否对公转账:1-非对公,2-对公转账 */
+    is_corporate: number;
     is_tax_filed: number;
     tax_filed_time: string | null;
     tax_filed_by: string | null;
@@ -93,6 +96,7 @@ const INVOICE_BASE_SELECT = [
     'invoice.buyer_name AS buyer_name',
     'invoice.invoice_nature AS invoice_nature',
     'invoice.invoice_purpose AS invoice_purpose',
+    'invoice.is_corporate AS is_corporate',
     'invoice.is_tax_filed AS is_tax_filed',
     "to_char(invoice.tax_filed_time, 'YYYY-MM-DD HH24:MI:SS') AS tax_filed_time",
     'invoice.tax_filed_by AS tax_filed_by',
@@ -195,6 +199,9 @@ const INVOICE_PURPOSE_TEXT: Record<number, string> = {
     5: '快递费',
 };
 
+/** 对公转账文案(is_corporate → Excel 展示) */
+const INVOICE_CORPORATE_TEXT: Record<number, string> = { 1: '非对公', 2: '对公转账' };
+
 /**
  * 取明细条目字段值:不同票种 OCR 返回的字段名不同(如数电票 Total/专票 AmountWithoutTax),
  * 按候选键依次取第一个非空值
@@ -251,6 +258,7 @@ const EXPORT_COLUMNS: { header: string; width: number }[] = [
     { header: '价税合计', width: 12 },
     { header: '报税状态', width: 10 },
     { header: '报销状态', width: 10 },
+    { header: '转账方式', width: 12 },
     { header: '上传人', width: 10 },
     { header: '上传时间', width: 20 },
     { header: '开票人', width: 10 },
@@ -265,8 +273,8 @@ const EXPORT_COLUMNS: { header: string; width: number }[] = [
     { header: '明细税额', width: 10 },
 ];
 
-/** 票面字段列数(第1~19列),发票有多条明细时这些列纵向合并为一个单元格 */
-const INVOICE_COLUMN_COUNT = 19;
+/** 票面字段列数(第1~20列),发票有多条明细时这些列纵向合并为一个单元格 */
+const INVOICE_COLUMN_COUNT = 20;
 
 /** 发票原始文件导出查询行(重命名所需字段 + 关联原始文件的 bucket/对象键/MIME类型) */
 interface InvoiceFileExportRow {
@@ -342,7 +350,7 @@ export class InvoiceService {
      * - 只查正常状态(status=1),作废发票不展示
      * - 不按用户过滤,查询全部发票
      * - 支持筛选:进销项方向(进项/销项独立页面各自固定传入)、发票性质、发票用途、
-     *   报税状态、报销状态、开票日期区间(含起止当天)、关键字
+     *   对公转账标识、报税状态、报销状态、开票日期区间(含起止当天)、关键字
      *   (对发票号码/销售方名称/购买方名称模糊匹配)
      * - 按创建时间降序,返回轻量字段(不含 items 等大字段)
      *
@@ -376,8 +384,8 @@ export class InvoiceService {
 
     /**
      * 应用列表/导出共用的可选筛选条件(在 status=1 基础查询上追加)
-     * - 进销项方向、价税合计、发票性质、发票用途、报税状态、报销状态、
-     *   开票日期区间(含起止当天)、关键字、标签
+     * - 进销项方向、价税合计、发票性质、发票用途、对公转账标识、报税状态、
+     *   报销状态、开票日期区间(含起止当天)、关键字、标签
      *
      * @param queryBuilder 已带基础查询的查询构建器
      * @param dto 列表或导出查询参数,筛选字段均可选
@@ -405,6 +413,11 @@ export class InvoiceService {
         if (dto.invoice_purpose) {
             queryBuilder.andWhere('invoice.invoice_purpose = :invoicePurpose', {
                 invoicePurpose: dto.invoice_purpose,
+            });
+        }
+        if (dto.is_corporate) {
+            queryBuilder.andWhere('invoice.is_corporate = :isCorporate', {
+                isCorporate: dto.is_corporate,
             });
         }
         if (dto.is_tax_filed) {
@@ -502,6 +515,9 @@ export class InvoiceService {
                     toCellValue(row.total_amount),
                     row.is_tax_filed === 2 ? '已报税' : '未报税',
                     row.is_reimbursed === 2 ? '已报销' : '未报销',
+                    row.is_corporate != null
+                        ? (INVOICE_CORPORATE_TEXT[row.is_corporate] ?? null)
+                        : null,
                     row.user_name,
                     row.create_time,
                     row.issuer,
@@ -765,6 +781,7 @@ export class InvoiceService {
                     'invoice.issuer AS issuer',
                     'invoice.invoice_nature AS invoice_nature',
                     'invoice.invoice_purpose AS invoice_purpose',
+                    'invoice.is_corporate AS is_corporate',
                     'invoice.invoice_direction AS invoice_direction',
                     'invoice.is_tax_filed AS is_tax_filed',
                     "to_char(invoice.tax_filed_time, 'YYYY-MM-DD HH24:MI:SS') AS tax_filed_time",
@@ -801,6 +818,100 @@ export class InvoiceService {
         } catch (error) {
             this.logger.error('查询发票详情失败:', error);
             return { result: 1, msg: '查询失败' };
+        }
+    }
+
+    /**
+     * 编辑发票业务属性(POST /invoice/update)
+     * - 可编辑字段仅限:对公转账标识、发票性质、发票用途、标签;
+     *   OCR 识别出的票面字段(发票号码/金额/买卖方等)不可编辑
+     * - 未提供的字段不修改;标签传空字符串清空,其余字段不可清空
+     * - 发票性质与用途仅进项发票可设置(同上传规则,销项发票强制留空)
+     * - 记录操作日志,含修改前后的字段值对比
+     *
+     * @param dto 发票ID、可编辑字段与操作人用户ID
+     */
+    async update(dto: UpdateInvoiceDto): Promise<InvoiceOpResult> {
+        try {
+            const invoice = await this.invoiceRepository.findOne({
+                where: { invoice_id: dto.invoice_id, status: CommonStatus.Normal },
+            });
+            if (!invoice) {
+                return { result: 1, msg: '发票不存在或已作废' };
+            }
+
+            // 组装更新内容:仅收集请求中明确提供的字段(数值字段传 null 视为未提供)
+            const patch: QueryDeepPartialEntity<Invoice> = {};
+            const oldValue: Record<string, unknown> = {};
+            const newValue: Record<string, unknown> = {};
+
+            if (dto.is_corporate != null) {
+                patch.is_corporate = dto.is_corporate;
+                oldValue.is_corporate = invoice.is_corporate;
+                newValue.is_corporate = dto.is_corporate;
+            }
+
+            // 发票性质与用途仅进项发票可设置(销项发票不收集,同上传规则)
+            if (dto.invoice_nature != null || dto.invoice_purpose != null) {
+                if (invoice.invoice_direction === InvoiceDirection.Output) {
+                    return { result: 1, msg: '销项发票不支持设置发票性质与用途' };
+                }
+                if (dto.invoice_nature != null) {
+                    patch.invoice_nature = dto.invoice_nature;
+                    oldValue.invoice_nature = invoice.invoice_nature;
+                    newValue.invoice_nature = dto.invoice_nature;
+                }
+                if (dto.invoice_purpose != null) {
+                    patch.invoice_purpose = dto.invoice_purpose;
+                    oldValue.invoice_purpose = invoice.invoice_purpose;
+                    newValue.invoice_purpose = dto.invoice_purpose;
+                }
+            }
+
+            if (dto.tag !== undefined) {
+                // 标签:去空格后为空字符串时清空
+                const tag = (dto.tag ?? '').trim();
+                patch.tag = tag === '' ? null : tag;
+                oldValue.tag = invoice.tag;
+                newValue.tag = patch.tag;
+            }
+
+            if (Object.keys(patch).length === 0) {
+                return { result: 1, msg: '未指定任何要修改的字段' };
+            }
+
+            patch.update_time = new Date();
+            await this.invoiceRepository.update({ invoice_id: dto.invoice_id }, patch);
+            this.logger.info('发票编辑完成:', {
+                invoice_id: dto.invoice_id,
+                operator: dto.user_id,
+                fields: Object.keys(newValue),
+            });
+
+            await recordOperation({
+                operationType: 'INVOICE',
+                operationCode: 'update_invoice',
+                operationDesc: `编辑发票「${invoice.invoice_number}」业务属性(${Object.keys(newValue).join(',')})`,
+                operatorId: dto.user_id,
+                targetType: 'invoice',
+                targetId: invoice.invoice_id,
+                targetName: invoice.invoice_number,
+                oldValue: JSON.stringify(oldValue),
+                newValue: JSON.stringify(newValue),
+            });
+            return { result: 0, msg: 'success' };
+        } catch (error) {
+            this.logger.error('发票编辑失败:', error);
+            await recordOperation({
+                operationType: 'INVOICE',
+                operationCode: 'update_invoice',
+                operationDesc: '编辑发票业务属性失败',
+                operationResult: 2,
+                errorMsg: (error as Error).message,
+                operatorId: dto.user_id,
+                targetId: dto.invoice_id,
+            });
+            return { result: 1, msg: '编辑失败' };
         }
     }
 
@@ -907,6 +1018,7 @@ export class InvoiceService {
      * - 先校验后更新:查询符合更新条件的发票,存在不符合条件的ID时整体拒绝,不做任何更新
      *   (不符合条件:发票不存在/已作废,或已处于目标报销状态)
      * - 报销只允许操作未报销(1)的发票;取消报销只允许操作已报销(2)的发票
+     * - 对公转账发票(is_corporate=2)无需报销:报销动作整批拒绝,取消报销不受限
      * - 报销:写入报销时间与操作人;取消报销:同时清空报销时间与操作人
      * - 校验与更新之间状态被并发修改时,更新条件兜底过滤,updated_count 为实际变更条数
      *
@@ -915,6 +1027,33 @@ export class InvoiceService {
     async reimburse(dto: ReimburseInvoiceDto): Promise<ReimburseInvoiceResult> {
         try {
             const isReimbursed = dto.is_reimbursed === 2;
+
+            // 0. 对公转账发票无需报销:报销动作勾选含对公发票时整批拒绝(取消报销不受限)
+            if (isReimbursed) {
+                const corporateInvoices = await this.invoiceRepository.find({
+                    where: {
+                        invoice_id: In(dto.invoice_ids),
+                        status: CommonStatus.Normal,
+                        is_corporate: 2,
+                    },
+                    select: ['invoice_number'],
+                });
+                if (corporateInvoices.length > 0) {
+                    const corporateNumbers = corporateInvoices
+                        .map((inv) => inv.invoice_number)
+                        .join(',');
+                    const suffix =
+                        corporateInvoices.length > 5 ? ` 等${corporateInvoices.length}条` : '';
+                    this.logger.warn('发票报销操作被拒绝,包含对公转账发票:', {
+                        operator: dto.user_id,
+                        invoice_numbers: corporateNumbers,
+                    });
+                    return {
+                        result: 1,
+                        msg: `对公转账发票无需报销:${corporateNumbers}${suffix}`,
+                    };
+                }
+            }
 
             // 1. 先查询符合更新条件的发票(存在、未作废、进项发票、当前状态与目标相反)
             //    报销仅适用于进项发票,勾选含销项发票时整批拒绝
@@ -948,13 +1087,15 @@ export class InvoiceService {
 
             // 3. 全部符合条件后执行批量更新
             const now = new Date();
-            // 更新条件限定进项方向与当前状态为目标状态的相反值,兜底过滤校验后并发变更的数据
+            // 更新条件限定进项方向与当前状态为目标状态的相反值,兜底过滤校验后并发变更的数据;
+            // 报销动作额外限定非对公发票,兜底过滤校验后被并发标记为对公的数据
             const updateResult = await this.invoiceRepository.update(
                 {
                     invoice_id: In(dto.invoice_ids),
                     status: CommonStatus.Normal,
                     invoice_direction: InvoiceDirection.Input,
                     is_reimbursed: isReimbursed ? 1 : 2,
+                    ...(isReimbursed ? { is_corporate: 1 } : {}),
                 },
                 {
                     is_reimbursed: dto.is_reimbursed,

@@ -38,6 +38,15 @@
           @change="handleSearch"
         />
 
+        <a-select
+          v-model:value="filterCorporate"
+          placeholder="转账方式"
+          allow-clear
+          style="width: 120px"
+          :options="corporateOptions"
+          @change="handleSearch"
+        />
+
         <a-range-picker v-model:value="filterDateRange" format="YYYY-MM-DD" value-format="YYYY-MM-DD" />
 
         <a-input
@@ -186,6 +195,11 @@
             <a-tag v-else>未报销</a-tag>
           </template>
 
+          <template v-else-if="column.key === 'is_corporate'">
+            <a-tag v-if="record.is_corporate === InvoiceCorporate.CORPORATE" color="orange">对公转账</a-tag>
+            <a-tag v-else>非对公</a-tag>
+          </template>
+
           <template v-else-if="column.key === 'reimbursed_time'">
             {{ formatDateTime(record.reimbursed_time) }}
           </template>
@@ -195,6 +209,7 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
+            <a-button type="link" size="small" @click="openEdit(record as Invoice)">编辑</a-button>
             <a-button type="link" size="small" @click="openDetail(record as Invoice)">详情</a-button>
             <!-- 删除:行内二次确认;已被费用单关联的发票由服务端拒绝并提示 -->
             <a-popconfirm
@@ -219,6 +234,9 @@
       @success="loadList"
     />
 
+    <!-- 发票编辑弹窗 -->
+    <InvoiceEditModal v-model:open="editOpen" :invoice="editInvoice" @success="loadList" />
+
     <!-- 发票详情抽屉 -->
     <InvoiceDetailDrawer v-model:open="detailOpen" :invoice-id="detailId" />
   </div>
@@ -227,8 +245,8 @@
 <script setup lang="ts">
 /**
  * 进项发票列表页:进销项方向固定为进项,功能与原发票管理完全一致
- * 分页查询 + 性质 tab 切换 + 筛选(用途/报税状态/报销状态/开票日期区间/关键字)
- * 入口:单个识别、批量识别(弹窗),发票详情(抽屉),多选批量报税/取消报税、批量报销/取消报销
+ * 分页查询 + 性质 tab 切换 + 筛选(用途/报税状态/报销状态/转账方式/开票日期区间/关键字)
+ * 入口:单个识别、批量识别(弹窗),发票编辑、发票详情(抽屉),多选批量报税/取消报税、批量报销/取消报销
  * (销项发票在独立的销项发票页维护,仅识别记录,不支持报税/报销)
  */
 import dayjs from 'dayjs';
@@ -247,10 +265,12 @@ import { invoiceApi } from '@/api/invoice';
 import { downloadBlob, parseDispositionFilename } from '@/utils/download';
 import { useAuthStore } from '@/stores/auth';
 import {
+  INVOICE_CORPORATE_LABELS,
   INVOICE_NATURE_LABELS,
   INVOICE_PURPOSE_LABELS,
   INVOICE_REIMBURSE_STATUS_LABELS,
   INVOICE_TAX_STATUS_LABELS,
+  InvoiceCorporate,
   InvoiceDirection,
   InvoiceNature,
   InvoiceReimburseStatus,
@@ -259,6 +279,7 @@ import {
 import type { Invoice, InvoiceExportQuery, InvoiceListQuery } from '@/types/invoice';
 import { sumInvoiceTotalAmount, validateReimburseSelection, validateTaxSelection } from '@/utils/invoice';
 import InvoiceUploadModal from '@/components/invoice/InvoiceUploadModal.vue';
+import InvoiceEditModal from '@/components/invoice/InvoiceEditModal.vue';
 import InvoiceDetailDrawer from '@/components/invoice/InvoiceDetailDrawer.vue';
 
 const columns = [
@@ -268,6 +289,7 @@ const columns = [
   { title: '价税合计', dataIndex: 'total_amount', key: 'total_amount', align: 'right' as const },
   { title: '报税状态', dataIndex: 'is_tax_filed', key: 'is_tax_filed' },
   { title: '报销状态', dataIndex: 'is_reimbursed', key: 'is_reimbursed' },
+  { title: '转账方式', dataIndex: 'is_corporate', key: 'is_corporate' },
   { title: '性质', dataIndex: 'invoice_nature', key: 'invoice_nature' },
   { title: '用途', dataIndex: 'invoice_purpose', key: 'invoice_purpose' },
   { title: '开票日期', dataIndex: 'invoice_date', key: 'invoice_date' },
@@ -335,6 +357,8 @@ const filterAmount = ref<number | undefined>(undefined);
 const filterTaxStatus = ref<number | undefined>(undefined);
 /** 报销状态筛选:1-未报销,2-已报销 */
 const filterReimburseStatus = ref<number | undefined>(undefined);
+/** 转账方式筛选:1-非对公,2-对公转账 */
+const filterCorporate = ref<number | undefined>(undefined);
 const filterKeyword = ref('');
 /** 开票日期区间,[start_date, end_date],YYYY-MM-DD */
 const filterDateRange = ref<[string, string]>();
@@ -354,6 +378,10 @@ const taxStatusOptions = Object.entries(INVOICE_TAX_STATUS_LABELS).map(([value, 
   value: Number(value),
 }));
 const reimburseStatusOptions = Object.entries(INVOICE_REIMBURSE_STATUS_LABELS).map(([value, label]) => ({
+  label,
+  value: Number(value),
+}));
+const corporateOptions = Object.entries(INVOICE_CORPORATE_LABELS).map(([value, label]) => ({
   label,
   value: Number(value),
 }));
@@ -378,6 +406,9 @@ const buildFilterQuery = (): InvoiceExportQuery => {
   }
   if (filterReimburseStatus.value !== undefined) {
     query.is_reimbursed = filterReimburseStatus.value;
+  }
+  if (filterCorporate.value !== undefined) {
+    query.is_corporate = filterCorporate.value;
   }
   if (filterDateRange.value?.[0]) {
     query.start_date = filterDateRange.value[0];
@@ -485,6 +516,7 @@ const handleReset = () => {
   filterAmount.value = undefined;
   filterTaxStatus.value = undefined;
   filterReimburseStatus.value = undefined;
+  filterCorporate.value = undefined;
   filterKeyword.value = '';
   filterDateRange.value = undefined;
   pageIndex.value = 1;
@@ -504,6 +536,16 @@ const uploadMode = ref<'single' | 'batch'>('single');
 const openUpload = (mode: 'single' | 'batch') => {
   uploadMode.value = mode;
   uploadOpen.value = true;
+};
+
+// ============ 编辑弹窗 ============
+const editOpen = ref(false);
+/** 待编辑的发票行数据(打开弹窗时回填表单) */
+const editInvoice = ref<Invoice | null>(null);
+
+const openEdit = (record: Invoice) => {
+  editInvoice.value = record;
+  editOpen.value = true;
 };
 
 // ============ 详情抽屉 ============

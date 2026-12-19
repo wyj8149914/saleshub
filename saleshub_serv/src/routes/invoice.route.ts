@@ -11,6 +11,7 @@ import {
     InvoiceIdDto,
     TaxFileInvoiceDto,
     ReimburseInvoiceDto,
+    UpdateInvoiceDto,
 } from '../dto/invoice.dto';
 import { ocrService, UploadFileItem, invoiceService } from '../service/finace';
 
@@ -111,7 +112,8 @@ function toUploadFileItem(file: Express.Multer.File): UploadFileItem {
 /**
  * POST /upload
  * 单文件上传识别:接收图片或 PDF,存 MinIO 后直接用接收到的文件识别入库
- * form-data: file-文件(必填), user_id-用户ID, invoice_nature-发票性质(1-实开/2-进项抵扣), invoice_purpose-发票用途(1~5)
+ * form-data: file-文件(必填), user_id-用户ID, invoice_nature-发票性质(1-实开/2-进项抵扣), invoice_purpose-发票用途(1~5),
+ *            is_corporate-对公转账标识(1-非对公/2-对公转账,进项必填)
  */
 router.post(
     '/upload',
@@ -134,7 +136,7 @@ router.post(
 /**
  * POST /uploadBatch
  * 批量上传识别:前端选择文件夹后逐个提交文件(最多 100 个),有限并发识别入库
- * form-data: files-文件列表, 其余字段同 /upload(所有文件共用同一进销项方向/性质/用途)
+ * form-data: files-文件列表, 其余字段同 /upload(所有文件共用同一进销项方向/性质/用途/对公标识)
  */
 router.post(
     '/uploadBatch',
@@ -182,6 +184,7 @@ router.post(
  * GET /list
  * 分页查询发票列表:不按用户过滤,只查正常状态发票
  * Query: pageIndex/pageSize-分页(必填), invoice_nature-发票性质, invoice_purpose-发票用途,
+ *       is_corporate-对公转账标识(1-非对公/2-对公转账),
  *       is_tax_filed-报税状态(1-未报税/2-已报税), is_reimbursed-报销状态(1-未报销/2-已报销),
  *       start_date/end_date-开票日期区间(含当天,YYYY-MM-DD),
  *       keyword-关键字(发票号码/销售方/购买方模糊)
@@ -343,6 +346,26 @@ router.post(
         // validationMiddleware 已将校验通过的 DTO 回写到 req.body
         const dto = req.body as ReimburseInvoiceDto;
         const result = await invoiceService.reimburse(dto);
+        res.locals.datas = result;
+        next();
+    })
+);
+
+/**
+ * POST /update
+ * 编辑发票业务属性:仅允许修改对公转账标识、发票性质、发票用途、标签,
+ * OCR 识别出的票面字段(发票号码/金额/买卖方等)不可编辑
+ * Body: invoice_id-发票ID(必填), is_corporate-对公转账标识(1-非对公/2-对公转账,可选),
+ *       invoice_nature-发票性质(可选,仅进项发票), invoice_purpose-发票用途(可选,仅进项发票),
+ *       tag-标签(可选,空字符串清空), user_id-操作人用户ID(必填)
+ */
+router.post(
+    '/update',
+    validationMiddleware(UpdateInvoiceDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        // validationMiddleware 已将校验通过的 DTO 回写到 req.body
+        const dto = req.body as UpdateInvoiceDto;
+        const result = await invoiceService.update(dto);
         res.locals.datas = result;
         next();
     })

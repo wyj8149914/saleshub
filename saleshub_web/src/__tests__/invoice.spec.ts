@@ -1,11 +1,13 @@
 import { describe, it, expect } from 'vitest';
 
 import {
+  INVOICE_CORPORATE_LABELS,
   INVOICE_ITEM_FIELD_LABELS,
   INVOICE_NATURE_LABELS,
   INVOICE_PURPOSE_LABELS,
   INVOICE_REIMBURSE_STATUS_LABELS,
   INVOICE_TAX_STATUS_LABELS,
+  InvoiceCorporate,
   InvoiceNature,
   InvoicePurpose,
   InvoiceReimburseStatus,
@@ -51,6 +53,7 @@ function makeInvoice(isTaxFiled: number, isReimbursed = 1): Invoice {
     invoice_direction: 1,
     invoice_nature: null,
     invoice_purpose: null,
+    is_corporate: 1,
     is_tax_filed: isTaxFiled,
     tax_filed_time: null,
     tax_filed_by: null,
@@ -60,6 +63,7 @@ function makeInvoice(isTaxFiled: number, isReimbursed = 1): Invoice {
     status: 1,
     create_time: '2026-01-01 00:00:00',
     item_names: null,
+    tag: null,
   };
 }
 
@@ -85,6 +89,14 @@ describe('发票标签映射', () => {
     });
     expect(INVOICE_PURPOSE_LABELS[InvoicePurpose.OFFICE]).toBe('办公资产费');
     expect(INVOICE_PURPOSE_LABELS[InvoicePurpose.EXPRESS]).toBe('快递费');
+  });
+
+  it('转账方式标签覆盖全部枚举值', () => {
+    [InvoiceCorporate.NON_CORPORATE, InvoiceCorporate.CORPORATE].forEach((v) => {
+      expect(INVOICE_CORPORATE_LABELS[v]).toBeTruthy();
+    });
+    expect(INVOICE_CORPORATE_LABELS[InvoiceCorporate.NON_CORPORATE]).toBe('非对公');
+    expect(INVOICE_CORPORATE_LABELS[InvoiceCorporate.CORPORATE]).toBe('对公转账');
   });
 });
 
@@ -290,5 +302,28 @@ describe('发票报销', () => {
       makeInvoice(InvoiceTaxStatus.FILED, InvoiceReimburseStatus.REIMBURSED),
     ];
     expect(validateReimburseSelection(reimbursed, InvoiceReimburseStatus.NOT_REIMBURSED).valid).toBe(true);
+  });
+
+  it('报销时选中含对公转账发票拒绝,并提示对公张数', () => {
+    const records = [
+      makeInvoice(InvoiceTaxStatus.NOT_FILED, InvoiceReimburseStatus.NOT_REIMBURSED),
+      { ...makeInvoice(InvoiceTaxStatus.NOT_FILED, InvoiceReimburseStatus.NOT_REIMBURSED), is_corporate: 2 },
+    ];
+    const { valid, msg } = validateReimburseSelection(records, InvoiceReimburseStatus.REIMBURSED);
+    expect(valid).toBe(false);
+    expect(msg).toContain('对公转账');
+    expect(msg).toContain('1');
+  });
+
+  it('非对公发票报销通过,取消报销不受对公转账限制', () => {
+    // 非对公发票正常报销
+    const notCorporate = [makeInvoice(InvoiceTaxStatus.NOT_FILED, InvoiceReimburseStatus.NOT_REIMBURSED)];
+    expect(validateReimburseSelection(notCorporate, InvoiceReimburseStatus.REIMBURSED).valid).toBe(true);
+
+    // 已报销的对公发票允许取消报销
+    const corporate = [
+      { ...makeInvoice(InvoiceTaxStatus.NOT_FILED, InvoiceReimburseStatus.REIMBURSED), is_corporate: 2 },
+    ];
+    expect(validateReimburseSelection(corporate, InvoiceReimburseStatus.NOT_REIMBURSED).valid).toBe(true);
   });
 });

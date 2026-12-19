@@ -4,6 +4,7 @@ import type {
   InvoiceListQuery,
   InvoiceExportQuery,
   InvoiceDetail,
+  InvoiceUpdateParams,
   InvoiceUploadResult,
   InvoiceUploadBatchResult,
   InvoiceTaxFileParams,
@@ -81,6 +82,7 @@ export const invoiceApi = {
    * @param invoiceDirection 进销项方向:1-进项发票,2-销项发票
    * @param invoiceNature 发票性质:1-实开,2-进项抵扣(仅进项发票必传,销项不传)
    * @param invoicePurpose 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(仅进项发票必传,销项不传)
+   * @param isCorporate 转账方式:1-非对公,2-对公转账(仅进项发票必传,销项不传)
    */
   upload(
     file: File,
@@ -88,6 +90,7 @@ export const invoiceApi = {
     invoiceDirection: number,
     invoiceNature?: number,
     invoicePurpose?: number,
+    isCorporate?: number,
     tag?: string,
   ) {
     const formData = new FormData();
@@ -99,6 +102,9 @@ export const invoiceApi = {
     }
     if (invoicePurpose) {
       formData.append('invoice_purpose', String(invoicePurpose));
+    }
+    if (isCorporate) {
+      formData.append('is_corporate', String(isCorporate));
     }
     if (tag) {
       formData.append('tag', tag);
@@ -116,6 +122,7 @@ export const invoiceApi = {
    * @param invoiceDirection 进销项方向:1-进项发票,2-销项发票
    * @param invoiceNature 发票性质:1-实开,2-进项抵扣(仅进项发票必传,销项不传)
    * @param invoicePurpose 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(仅进项发票必传,销项不传)
+   * @param isCorporate 转账方式:1-非对公,2-对公转账(仅进项发票必传,销项不传)
    */
   uploadBatch(
     files: File[],
@@ -123,6 +130,7 @@ export const invoiceApi = {
     invoiceDirection: number,
     invoiceNature?: number,
     invoicePurpose?: number,
+    isCorporate?: number,
     tag?: string,
   ) {
     const formData = new FormData();
@@ -135,6 +143,9 @@ export const invoiceApi = {
     }
     if (invoicePurpose) {
       formData.append('invoice_purpose', String(invoicePurpose));
+    }
+    if (isCorporate) {
+      formData.append('is_corporate', String(isCorporate));
     }
     if (tag) {
       formData.append('tag', tag);
@@ -161,6 +172,16 @@ export const invoiceApi = {
    */
   reimburse(params: InvoiceReimburseParams) {
     return http.post<InvoiceReimburseResult>('/saleshub/invoice/reimburse', params);
+  },
+
+  /**
+   * 编辑发票业务属性(OCR 识别的票面字段不可编辑)
+   * 可编辑字段仅限:转账方式、发票性质、发票用途、标签;
+   * 发票性质与用途仅进项发票可修改(销项发票服务端拒绝),未提供的字段不修改
+   * @param params 发票 ID + 可编辑字段 + 操作人用户 ID
+   */
+  update(params: InvoiceUpdateParams) {
+    return http.post('/saleshub/invoice/update', params);
   },
 
   /**
