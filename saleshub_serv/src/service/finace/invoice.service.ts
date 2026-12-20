@@ -88,7 +88,7 @@ const INVOICE_BASE_SELECT = [
     'invoice.title AS title',
     'invoice.invoice_code AS invoice_code',
     'invoice.invoice_number AS invoice_number',
-    'invoice.invoice_date AS invoice_date',
+    "to_char(invoice.invoice_date, 'YYYY-MM-DD') AS invoice_date",
     'invoice.pretax_amount AS pretax_amount',
     'invoice.tax_amount AS tax_amount',
     'invoice.total_amount AS total_amount',
@@ -431,13 +431,13 @@ export class InvoiceService {
             });
         }
         if (dto.start_date) {
-            queryBuilder.andWhere('invoice.invoice_date >= :startDate', {
+            queryBuilder.andWhere("invoice.invoice_date >= to_date(:startDate, 'YYYY-MM-DD')", {
                 startDate: dto.start_date,
             });
         }
         if (dto.end_date) {
             // 结束日期含当天:与「止日期次日零点」比较
-            queryBuilder.andWhere('invoice.invoice_date < :endDate', {
+            queryBuilder.andWhere("invoice.invoice_date < to_date(:endDate, 'YYYY-MM-DD')", {
                 endDate: dayjs(dto.end_date).add(1, 'day').format('YYYY-MM-DD'),
             });
         }
