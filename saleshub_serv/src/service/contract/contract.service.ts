@@ -13,6 +13,7 @@ import {
     ListContractDto,
     ContractIdDto,
     ContractItemDto,
+    ListUnboundContractInvoiceDto,
     UnbindContractInvoiceDto,
     UpdateContractDto,
     UpdateContractStatusDto,
@@ -182,6 +183,24 @@ const CATEGORY_INVOICE_DIRECTION: Partial<Record<ContractCategory, number>> = {
     [ContractCategory.Expense]: 1,
 };
 
+/** 可绑定候选发票(未被任何正常合同绑定的发票摘要) */
+interface ContractUnboundInvoiceRow {
+    invoice_id: string;
+    invoice_number: string;
+    sub_type_desc: string | null;
+    total_amount: string | null;
+    invoice_date: string | null;
+    seller_name: string | null;
+    buyer_name: string | null;
+}
+
+/** 未绑定发票列表响应(分页) */
+interface ContractUnboundInvoiceListResult {
+    result: number;
+    msg: string;
+    datas?: { total: number; items: ContractUnboundInvoiceRow[] };
+}
+
 export class ContractService {
     private contractRepository = AppDataSource.getRepository(Contract);
     private contractItemRepository = AppDataSource.getRepository(ContractItem);
@@ -211,14 +230,6 @@ export class ContractService {
                 return { result: 1, msg: invalidMsg };
             }
 
-            // 2. 创建时携带发票的,先做存在性与方向校验
-            if (dto.invoice_ids?.length) {
-                const invoiceMsg = await this.validateInvoiceBinding(dto.category, dto.invoice_ids);
-                if (invoiceMsg) {
-                    return { result: 1, msg: invoiceMsg };
-                }
-            }
-
             const saved = await AppDataSource.transaction(async (manager) => {
                 const contractNo = await this.generateContractNo(manager, dto.category);
                 const now = new Date();
@@ -239,7 +250,8 @@ export class ContractService {
                         dto.final_amount !== undefined ? dto.final_amount.toFixed(2) : null,
                     total_amount:
                         dto.total_amount !== undefined ? dto.total_amount.toFixed(2) : null,
-                    invoice_ids: dto.invoice_ids?.length ? dto.invoice_ids : null,
+                    // 发票不在创建时绑定,统一经详情抽屉 bindInvoice 接口建立关联
+                    invoice_ids: null,
                     invoice_requirement: dto.invoice_requirement ?? null,
                     end_date: dto.end_date ? new Date(`${dto.end_date}T00:00:00`) : null,
                     planned_end_date: dto.planned_end_date
@@ -757,6 +769,15 @@ export class ContractService {
                 return { result: 1, msg: '该分类合同不支持关联发票' };
             }
 
+            // 同一发票至多被一个合同绑定,已被其他正常合同绑定的拦截
+            const conflictMsg = await this.checkInvoiceBoundElsewhere(
+                contract.contract_id,
+                dto.invoice_ids
+            );
+            if (conflictMsg) {
+                return { result: 1, msg: conflictMsg };
+            }
+
             const invalidMsg = await this.validateInvoiceBinding(
                 contract.category as ContractCategory,
                 dto.invoice_ids
@@ -874,6 +895,70 @@ export class ContractService {
     }
 
     /**
+     * 分页查询未绑定合同的可关联发票列表(GET /contract/unboundInvoiceList)
+     * - 收入类查销项、支出类查进项;排除已被任何正常合同绑定的发票(含本合同,解绑后重新出现)
+     * - 支持关键字(发票号码/销售方/购买方模糊);人力/资产/其他分类不支持关联发票,返回错误
+     *
+     * @param dto 分页参数与合同分类(决定进销项方向)、可选关键字
+     */
+    async listUnboundInvoices(
+        dto: ListUnboundContractInvoiceDto
+    ): Promise<ContractUnboundInvoiceListResult> {
+        try {
+            const direction = CATEGORY_INVOICE_DIRECTION[dto.category as ContractCategory];
+            if (!direction) {
+                return { result: 1, msg: '该分类合同不支持关联发票' };
+            }
+
+            const queryBuilder = this.invoiceRepository
+                .createQueryBuilder('inv')
+                .select([
+                    'inv.invoice_id AS invoice_id',
+                    'inv.invoice_number AS invoice_number',
+                    'inv.sub_type_desc AS sub_type_desc',
+                    'inv.total_amount AS total_amount',
+                    "to_char(inv.invoice_date, 'YYYY-MM-DD') AS invoice_date",
+                    'inv.seller_name AS seller_name',
+                    'inv.buyer_name AS buyer_name',
+                ])
+                .where('inv.status = :status AND inv.invoice_direction = :direction', {
+                    status: CommonStatus.Normal,
+                    direction,
+                })
+                .andWhere(
+                    `inv.invoice_id NOT IN (
+                        SELECT unnest(c.invoice_ids)
+                        FROM inventory.contract c
+                        WHERE c.status = :contractStatus AND c.invoice_ids IS NOT NULL
+                    )`,
+                    { contractStatus: CommonStatus.Normal }
+                );
+
+            if (dto.keyword) {
+                queryBuilder.andWhere(
+                    '(inv.invoice_number LIKE :keyword OR inv.seller_name LIKE :keyword OR inv.buyer_name LIKE :keyword)',
+                    {
+                        keyword: `%${dto.keyword}%`,
+                    }
+                );
+            }
+
+            const start = (dto.pageIndex - 1) * dto.pageSize;
+            const total = await queryBuilder.getCount();
+            const items = await queryBuilder
+                .orderBy('inv.create_time', 'DESC')
+                .limit(dto.pageSize)
+                .offset(start)
+                .getRawMany<ContractUnboundInvoiceRow>();
+
+            return { result: 0, msg: 'success', datas: { total, items } };
+        } catch (error) {
+            this.logger.error('查询未绑定发票列表失败:', error);
+            return { result: 1, msg: '查询失败' };
+        }
+    }
+
+    /**
      * 分类规则校验:专属字段归属、子类型固定枚举、收入/支出对方单位必填、明细归属
      *
      * @param dto DTO 平铺为键值对(仅检查传入的字段)
@@ -916,6 +1001,34 @@ export class ContractService {
             return '仅收入类合同可填写合同明细';
         }
 
+        return null;
+    }
+
+    /**
+     * 校验发票是否已被其他正常合同绑定(同一发票至多被一个合同绑定)
+     * 合同表量级小,直接取全量绑定关系在内存中比对
+     *
+     * @param contractId 本合同ID(排除自身,重新绑定/追加绑定不受影响)
+     * @param invoiceIds 待绑定的发票ID数组
+     * @returns 有冲突返回错误消息,通过返回 null
+     */
+    private async checkInvoiceBoundElsewhere(
+        contractId: string,
+        invoiceIds: string[]
+    ): Promise<string | null> {
+        const contracts = await this.contractRepository.find({
+            where: { status: CommonStatus.Normal },
+            select: ['contract_id', 'invoice_ids'],
+        });
+        const boundElsewhere = new Set(
+            contracts
+                .filter((c) => c.contract_id !== contractId)
+                .flatMap((c) => c.invoice_ids ?? [])
+        );
+        const conflictCount = invoiceIds.filter((id) => boundElsewhere.has(id)).length;
+        if (conflictCount > 0) {
+            return '部分发票已被其他合同绑定';
+        }
         return null;
     }
 

@@ -75,7 +75,7 @@ COMMENT ON COLUMN inventory.contract.contact_phone IS '联系方式(收入/支�
 COMMENT ON COLUMN inventory.contract.prepay_amount IS '预付金额(收入/支出类,与终付/总额独立不校验加总)';
 COMMENT ON COLUMN inventory.contract.final_amount IS '终付金额(收入/支出类)';
 COMMENT ON COLUMN inventory.contract.total_amount IS '合同总额含税(收入/支出类)';
-COMMENT ON COLUMN inventory.contract.invoice_ids IS '关联发票ID数组(invoice.invoice_id,收入绑销项/支出绑进项,纯引用不改发票状态)';
+COMMENT ON COLUMN inventory.contract.invoice_ids IS '关联发票ID数组(invoice.invoice_id,收入绑销项/支出绑进项,纯引用不改发票状态;同一发票至多被一个合同绑定,应用层约束)';
 COMMENT ON COLUMN inventory.contract.invoice_requirement IS '发票要求(收入类,自由文本,如:1%专票)';
 COMMENT ON COLUMN inventory.contract.end_date IS '终止日期(收入/支出类,实际终止日)';
 COMMENT ON COLUMN inventory.contract.planned_end_date IS '预结束日(收入类,预计履行结束日,与终止日期独立)';

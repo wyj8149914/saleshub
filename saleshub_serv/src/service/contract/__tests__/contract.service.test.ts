@@ -509,6 +509,35 @@ describe('ContractService.bindInvoices', () => {
         expect(result).toEqual({ result: 1, msg: '收入类合同只能关联销项发票' });
     });
 
+    test('已被其他合同绑定的发票被拦截(同一发票至多归属一个合同)', async () => {
+        repo('Contract').findOne.mockResolvedValue(incomeContract);
+        repo('Contract').find.mockResolvedValue([{ contract_id: 'c2', invoice_ids: ['inv2'] }]);
+        repo('Invoice').find.mockResolvedValue([{ invoice_id: 'inv2', invoice_direction: 2 }]);
+
+        const result = await contractService.bindInvoices({
+            user_id: 'u1',
+            contract_id: 'c1',
+            invoice_ids: ['inv2'],
+        });
+
+        expect(result).toEqual({ result: 1, msg: '部分发票已被其他合同绑定' });
+        expect(repo('Contract').update).not.toHaveBeenCalled();
+    });
+
+    test('本合同自身已绑定的发票不触发占用冲突(幂等追加)', async () => {
+        repo('Contract').findOne.mockResolvedValue(incomeContract);
+        repo('Contract').find.mockResolvedValue([{ contract_id: 'c1', invoice_ids: ['inv1'] }]);
+        repo('Invoice').find.mockResolvedValue([{ invoice_id: 'inv1', invoice_direction: 2 }]);
+
+        const result = await contractService.bindInvoices({
+            user_id: 'u1',
+            contract_id: 'c1',
+            invoice_ids: ['inv1'],
+        });
+
+        expect(result).toEqual({ result: 0, msg: '所选发票均已绑定' });
+    });
+
     test('发票不存在或已停用返回错误', async () => {
         repo('Contract').findOne.mockResolvedValue(incomeContract);
         repo('Invoice').find.mockResolvedValue([]);
@@ -603,5 +632,67 @@ describe('ContractService.unbindInvoices', () => {
 
         expect(result).toEqual({ result: 0, msg: '所选发票均未绑定' });
         expect(repo('Contract').update).not.toHaveBeenCalled();
+    });
+});
+
+// ==================== listUnboundInvoices(未绑定发票列表) ====================
+
+describe('ContractService.listUnboundInvoices', () => {
+    test('人力/资产/其他分类不支持关联发票', async () => {
+        const result = await contractService.listUnboundInvoices({
+            pageIndex: 1,
+            pageSize: 10,
+            category: 3,
+        });
+
+        expect(result).toEqual({ result: 1, msg: '该分类合同不支持关联发票' });
+    });
+
+    test('收入分类查销项方向且排除已被合同绑定的发票,按页返回', async () => {
+        const result = await contractService.listUnboundInvoices({
+            pageIndex: 2,
+            pageSize: 10,
+            category: 1,
+        });
+
+        expect(result.result).toBe(0);
+        expect(mockQueryBuilder.where).toHaveBeenCalledWith(
+            'inv.status = :status AND inv.invoice_direction = :direction',
+            { status: 1, direction: 2 }
+        );
+        expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(expect.stringContaining('NOT IN'), {
+            contractStatus: 1,
+        });
+        expect(mockQueryBuilder.getCount).toHaveBeenCalled();
+        expect(mockQueryBuilder.limit).toHaveBeenCalledWith(10);
+        expect(mockQueryBuilder.offset).toHaveBeenCalledWith(10);
+        expect(mockQueryBuilder.orderBy).toHaveBeenCalledWith('inv.create_time', 'DESC');
+    });
+
+    test('支出分类查进项方向', async () => {
+        await contractService.listUnboundInvoices({
+            pageIndex: 1,
+            pageSize: 10,
+            category: 2,
+        });
+
+        expect(mockQueryBuilder.where).toHaveBeenCalledWith(
+            'inv.status = :status AND inv.invoice_direction = :direction',
+            { status: 1, direction: 1 }
+        );
+    });
+
+    test('关键字对发票号码/销售方/购买方模糊匹配', async () => {
+        await contractService.listUnboundInvoices({
+            pageIndex: 1,
+            pageSize: 10,
+            category: 1,
+            keyword: '明阳',
+        });
+
+        expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
+            expect.stringContaining('inv.invoice_number LIKE'),
+            { keyword: '%明阳%' }
+        );
     });
 });

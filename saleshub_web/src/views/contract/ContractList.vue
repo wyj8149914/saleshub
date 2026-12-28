@@ -44,23 +44,21 @@
         }"
         bordered
         :row-key="(record: ContractListItem) => record.contract_id"
-        :scroll="{ x: 'max-content' }"
+        :scroll="{ x: scrollX }"
       >
         <template #bodyCell="{ column, record }">
-          <template v-if="column.key === 'contract_no'">
-            {{ record.contract_no }}
+          <template v-if="column.key === 'sub_type'">
+            {{ record.sub_type || '-' }}
           </template>
 
-          <template v-else-if="column.key === 'sub_type'">
-            {{ record.sub_type || '-' }}
+          <template v-else-if="column.key === 'description'">
+            <a-tooltip :title="record.description" placement="topLeft">
+              <span>{{ record.description || '-' }}</span>
+            </a-tooltip>
           </template>
 
           <template v-else-if="column.key === 'counterparty'">
             {{ record.counterparty || '-' }}
-          </template>
-
-          <template v-else-if="column.key === 'sign_date'">
-            {{ record.sign_date }}
           </template>
 
           <template v-else-if="column.key === 'end_date'">
@@ -129,7 +127,8 @@
  * - 默认按签订日期降序;预催款日期列带催款提醒两态感叹号(收入类)
  * - 操作列仅保留 详情/编辑/删除;业务操作收纳至详情抽屉操作行
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import { message } from 'ant-design-vue';
 import { ExclamationCircleFilled, PlusOutlined, WarningOutlined } from '@ant-design/icons-vue';
 import { useAuthStore } from '@/stores/auth';
@@ -152,6 +151,7 @@ interface Props {
 
 const props = defineProps<Props>();
 
+const route = useRoute();
 const authStore = useAuthStore();
 
 /** 分类中文名 */
@@ -180,25 +180,23 @@ const columns = computed<ColumnDef[]>(() => {
   const base: ColumnDef[] = [
     { title: '合同编号', dataIndex: 'contract_no', key: 'contract_no', width: 120, fixed: 'left' },
     { title: '子类型', dataIndex: 'sub_type', key: 'sub_type', width: 110 },
-    { title: '描述', dataIndex: 'description', key: 'description', width: 200, ellipsis: true },
+    { title: '描述', dataIndex: 'description', key: 'description', width: 250, ellipsis: true },
   ];
   if (isBiz.value) {
     base.push(
-      { title: '对方单位', dataIndex: 'counterparty', key: 'counterparty', width: 170, ellipsis: true },
-      { title: '签订日期', dataIndex: 'sign_date', key: 'sign_date', width: 105 },
-      { title: '终止日期', dataIndex: 'end_date', key: 'end_date', width: 105 },
+      { title: '对方单位', dataIndex: 'counterparty', key: 'counterparty', width: 220, ellipsis: true },
+      { title: '签订日期', dataIndex: 'sign_date', key: 'sign_date', width: 100 },
+      { title: '合同总额', dataIndex: 'total_amount', key: 'total_amount', width: 110, align: 'right' },
+      { title: '终止日期', dataIndex: 'end_date', key: 'end_date', width: 100 },
     );
   } else {
-    base.push({ title: '签订日期', dataIndex: 'sign_date', key: 'sign_date', width: 105 });
+    base.push({ title: '签订日期', dataIndex: 'sign_date', key: 'sign_date', width: 100 });
   }
   if (isIncome.value) {
     base.push(
-      { title: '预结束日', dataIndex: 'planned_end_date', key: 'planned_end_date', width: 105 },
+      { title: '预结束日', dataIndex: 'planned_end_date', key: 'planned_end_date', width: 100 },
       { title: '预催款日期', dataIndex: 'remind_date', key: 'remind_date', width: 130 },
     );
-  }
-  if (isBiz.value) {
-    base.push({ title: '合同总额', dataIndex: 'total_amount', key: 'total_amount', width: 120, align: 'right' });
   }
   base.push(
     { title: '状态', key: 'contract_status', width: 90 },
@@ -313,9 +311,23 @@ const handleDelete = async (record: ContractListItem) => {
   }
 };
 
+const scrollX = computed(() => columns.value.reduce((sum, col) => sum + (col.width || 0), 0) + 200);
+
 onMounted(() => {
   loadList();
 });
+
+// 五个分类菜单复用本组件,路由切换时组件实例被复用(不会重新 mounted),
+// 监听路由变化重置筛选并重新加载,保证菜单切换后按新分类加载数据(同生产管理三页面的处理)
+watch(
+  () => route.path,
+  () => {
+    filterStatus.value = undefined;
+    filterKeyword.value = '';
+    pageIndex.value = 1;
+    loadList();
+  },
+);
 </script>
 
 <style scoped lang="scss">

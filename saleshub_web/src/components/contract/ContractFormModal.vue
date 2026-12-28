@@ -40,13 +40,10 @@
             />
           </a-form-item>
         </a-col>
-        <a-col :span="8" v-if="isBiz">
+        <a-col v-if="isBiz" :span="8">
           <a-form-item label="对方单位" name="counterparty" :rules="[{ required: true, message: '请输入对方单位' }]">
             <a-input v-model:value="form.counterparty" placeholder="请输入对方单位" :maxlength="100" />
           </a-form-item>
-        </a-col>
-        <a-col :span="8" v-else>
-          <span></span>
         </a-col>
       </a-row>
 
@@ -172,10 +169,10 @@
         </a-col>
       </a-row>
 
-      <!-- 单据形态与收入开票标记 -->
+      <!-- 单据形态与收入开票/支出收票标记(v-if 置于 a-col,避免空列占位) -->
       <a-row :gutter="12">
-        <a-col :span="8">
-          <a-form-item label="是否开票" name="is_invoiced" v-if="isIncome">
+        <a-col v-if="isIncome" :span="8">
+          <a-form-item label="是否开票" name="is_invoiced">
             <a-checkbox
               :checked="form.is_invoiced === YesNo.YES"
               @change="(e: CheckboxChangeEvent) => (form.is_invoiced = e.target.checked ? YesNo.YES : YesNo.NO)"
@@ -184,8 +181,8 @@
             </a-checkbox>
           </a-form-item>
         </a-col>
-        <a-col :span="8">
-          <a-form-item label="是否收票" name="is_invoice_received" v-if="isExpense">
+        <a-col v-if="isExpense" :span="8">
+          <a-form-item label="是否收票" name="is_invoice_received">
             <a-checkbox
               :checked="form.is_invoice_received === YesNo.YES"
               @change="(e: CheckboxChangeEvent) => (form.is_invoice_received = e.target.checked ? YesNo.YES : YesNo.NO)"

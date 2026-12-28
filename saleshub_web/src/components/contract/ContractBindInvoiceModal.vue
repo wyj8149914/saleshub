@@ -12,17 +12,30 @@
   >
     <a-alert type="info" show-icon class="bind-tip" :message="bindTip" />
 
-    <a-input-search v-model:value="keyword" placeholder="搜索发票号码/销售方/购买方" class="list-search" allow-clear />
+    <a-input-search
+      v-model:value="keyword"
+      placeholder="搜索发票号码/销售方/购买方,回车查询"
+      class="list-search"
+      allow-clear
+      @search="handleSearch"
+    />
 
     <a-table
       :columns="columns"
-      :data-source="filteredInvoices"
+      :data-source="invoices"
       :loading="loadingList"
       :row-selection="rowSelection"
-      :pagination="false"
+      :pagination="{
+        current: pageIndex,
+        pageSize,
+        total,
+        showSizeChanger: true,
+        showTotal: (t: number) => `共 ${t} 条`,
+        onChange: handlePageChange,
+      }"
       size="small"
       bordered
-      :row-key="(record: Invoice) => record.invoice_id"
+      :row-key="(record: ContractCandidateInvoice) => record.invoice_id"
       :scroll="{ x: 'max-content', y: 320 }"
     >
       <template #bodyCell="{ column, record }">
@@ -55,16 +68,16 @@
 <script setup lang="ts">
 /**
  * 合同绑定发票弹窗(多选)
- * - 收入合同只列销项发票、支出合同只列进项发票(进销项方向固定传入 /invoice/list)
- * - 已绑定到本合同的发票在前端过滤不展示;纯引用绑定,不改发票任何状态
+ * - 候选列表走 /contract/unboundInvoiceList:收入合同只列销项、支出合同只列进项,
+ *   服务端已排除被任何正常合同绑定的发票(同一发票至多归属一个合同)
+ * - 纯引用绑定,不改发票任何状态
  */
 import { computed, ref, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { useAuthStore } from '@/stores/auth';
 import { contractApi } from '@/api/contract';
-import { invoiceApi } from '@/api/invoice';
 import { ContractCategory } from '@/types/contract';
-import type { Invoice } from '@/types/invoice';
+import type { ContractCandidateInvoice, ContractUnboundInvoiceQuery } from '@/types/contract';
 
 interface Props {
   /** 弹窗可见性(v-model:open) */
@@ -73,8 +86,6 @@ interface Props {
   contractId: string;
   /** 合同分类(决定可选发票方向) */
   category: number;
-  /** 已绑定的发票 ID 列表(在候选列表中过滤) */
-  boundIds: string[];
 }
 
 interface Emits {
@@ -89,11 +100,14 @@ const authStore = useAuthStore();
 
 const loading = ref(false);
 const loadingList = ref(false);
-/** 候选发票列表(已按方向过滤) */
-const invoices = ref<Invoice[]>([]);
-/** 本地关键字过滤(发票号码/销售方/购买方) */
+/** 候选发票列表(服务端分页,已排除被绑定发票) */
+const invoices = ref<ContractCandidateInvoice[]>([]);
+const pageIndex = ref(1);
+const pageSize = ref(10);
+const total = ref(0);
+/** 关键字(服务端对发票号码/销售方/购买方模糊匹配) */
 const keyword = ref('');
-/** 已选发票 ID(表格多选) */
+/** 已选发票 ID(表格多选,跨页保留) */
 const selectedIds = ref<string[]>([]);
 
 /** 候选列表标题与提示文案 */
@@ -113,22 +127,7 @@ const columns = [
   { title: '购买方', dataIndex: 'buyer_name', key: 'buyer_name', ellipsis: true },
 ];
 
-/** 过滤掉已绑定发票并按关键字模糊匹配后的候选列表 */
-const filteredInvoices = computed(() => {
-  const bound = new Set(props.boundIds);
-  const kw = keyword.value.trim().toLowerCase();
-  return invoices.value.filter((inv) => {
-    if (bound.has(inv.invoice_id)) return false;
-    if (!kw) return true;
-    return (
-      inv.invoice_number.toLowerCase().includes(kw) ||
-      (inv.seller_name ?? '').toLowerCase().includes(kw) ||
-      (inv.buyer_name ?? '').toLowerCase().includes(kw)
-    );
-  });
-});
-
-/** 表格多选配置 */
+/** 表格多选配置(跨页保留已选) */
 const rowSelection = computed(() => ({
   type: 'checkbox' as const,
   selectedRowKeys: selectedIds.value,
@@ -137,22 +136,41 @@ const rowSelection = computed(() => ({
   },
 }));
 
-/** 加载候选发票列表(按分类固定方向) */
+/** 加载候选发票列表(服务端分页+关键字,按分类方向过滤并排除已被合同绑定的发票) */
 const loadInvoices = async () => {
   loadingList.value = true;
   try {
-    const direction = props.category === ContractCategory.INCOME ? 2 : 1;
-    const res = await invoiceApi.list({
-      pageIndex: 1,
-      pageSize: 200,
-      invoice_direction: direction,
-    });
+    const query: ContractUnboundInvoiceQuery = {
+      pageIndex: pageIndex.value,
+      pageSize: pageSize.value,
+      category: props.category,
+    };
+    const kw = keyword.value.trim();
+    if (kw) {
+      query.keyword = kw;
+    }
+    const res = await contractApi.listUnboundInvoices(query);
     invoices.value = res.datas.items || [];
+    total.value = res.datas.total || 0;
   } catch {
     invoices.value = [];
+    total.value = 0;
   } finally {
     loadingList.value = false;
   }
+};
+
+/** 搜索(回车/点击搜索按钮,重置页码) */
+const handleSearch = () => {
+  pageIndex.value = 1;
+  loadInvoices();
+};
+
+/** 翻页/改页大小 */
+const handlePageChange = (page: number, size: number) => {
+  pageIndex.value = page;
+  pageSize.value = size;
+  loadInvoices();
 };
 
 /** 确认绑定:多选发票 ID 提交,服务端合并去重 */
@@ -201,6 +219,7 @@ watch(
     if (val) {
       keyword.value = '';
       selectedIds.value = [];
+      pageIndex.value = 1;
       loadInvoices();
     }
   },

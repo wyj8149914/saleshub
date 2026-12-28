@@ -6,6 +6,8 @@ import type {
   ContractDetail,
   ContractListQuery,
   ContractPageData,
+  ContractUnboundInvoiceListData,
+  ContractUnboundInvoiceQuery,
   ContractUpdatePayload,
   ContractUpdateStatusPayload,
 } from '@/types/contract';
@@ -45,7 +47,14 @@ export const contractApi = {
     return http.post('/saleshub/contract/updateStatus', payload);
   },
 
-  /** 绑定发票(收入绑销项/支出绑进项;纯引用不改发票状态;已绑定的幂等跳过) */
+  /** 分页查询未绑定合同的可关联发票列表(收入查销项/支出查进项,已排除被任何正常合同绑定的发票) */
+  listUnboundInvoices(query: ContractUnboundInvoiceQuery) {
+    return http.get<ContractUnboundInvoiceListData>('/saleshub/contract/unboundInvoiceList', {
+      params: query,
+    });
+  },
+
+  /** 绑定发票(收入绑销项/支出绑进项;纯引用不改发票状态;已被其他合同绑定的发票服务端拦截) */
   bindInvoice(payload: ContractBindInvoicePayload) {
     return http.post('/saleshub/contract/bindInvoice', payload);
   },

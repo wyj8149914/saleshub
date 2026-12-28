@@ -171,6 +171,40 @@ export interface ContractInvoiceBrief {
   buyer_name: string | null;
 }
 
+/** 可绑定候选发票(未被任何正常合同绑定的发票摘要) */
+export interface ContractCandidateInvoice {
+  /** 发票主键 ID */
+  invoice_id: string;
+  /** 发票号码 */
+  invoice_number: string;
+  /** 发票详细类型描述,可能为 null */
+  sub_type_desc: string | null;
+  /** 价税合计,数字字符串,可能为 null */
+  total_amount: string | null;
+  /** 开票日期,YYYY-MM-DD,可能为 null */
+  invoice_date: string | null;
+  /** 销售方名称,可能为 null */
+  seller_name: string | null;
+  /** 购买方名称,可能为 null */
+  buyer_name: string | null;
+}
+
+/** 未绑定发票列表查询参数 */
+export interface ContractUnboundInvoiceQuery {
+  pageIndex: number;
+  pageSize: number;
+  /** 合同分类:1-收入(查销项),2-支出(查进项) */
+  category: number;
+  /** 关键字,对发票号码/销售方/购买方模糊匹配(可选) */
+  keyword?: string;
+}
+
+/** 未绑定发票列表 datas(服务端分页) */
+export interface ContractUnboundInvoiceListData {
+  total: number;
+  items: ContractCandidateInvoice[];
+}
+
 /** 合同详情(全部业务字段 + 明细/附件/已绑发票摘要) */
 export interface ContractDetail extends ContractListItem {
   /** 合同分类:1-收入,2-支出,3-人力,4-资产,5-其他 */
@@ -253,8 +287,6 @@ export interface ContractCreatePayload {
   final_amount?: number;
   /** 合同总额含税(收入/支出类) */
   total_amount?: number;
-  /** 关联发票 ID 数组(收入/支出类,创建时可直接携带) */
-  invoice_ids?: string[];
   /** 发票要求(收入类,自由文本) */
   invoice_requirement?: string;
   /** 终止日期(收入/支出类) */

@@ -96,7 +96,8 @@ export class Contract {
         type: 'varchar',
         array: true,
         nullable: true,
-        comment: '关联发票ID数组(invoice.invoice_id,收入绑销项/支出绑进项,纯引用不改发票状态)',
+        comment:
+            '关联发票ID数组(invoice.invoice_id,收入绑销项/支出绑进项,纯引用不改发票状态;同一发票至多被一个合同绑定,应用层约束)',
     })
     invoice_ids: string[] | null;
 

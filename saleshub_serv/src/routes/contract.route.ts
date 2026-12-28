@@ -8,6 +8,7 @@ import {
     CreateContractDto,
     DeleteContractDto,
     ListContractDto,
+    ListUnboundContractInvoiceDto,
     UnbindContractInvoiceDto,
     UpdateContractDto,
     UpdateContractStatusDto,
@@ -119,9 +120,28 @@ router.post(
 );
 
 /**
+ * GET /unboundInvoiceList
+ * 分页查询未绑定合同的可关联发票列表:收入查销项、支出查进项,
+ * 排除已被任何正常合同绑定的发票(解绑后重新出现);人力/资产/其他返回错误
+ * Query: pageIndex/pageSize-分页(必填), category-合同分类1收入/2支出(必填),
+ *       keyword-关键字(发票号码/销售方/购买方模糊,可选)
+ */
+router.get(
+    '/unboundInvoiceList',
+    validationMiddleware(ListUnboundContractInvoiceDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = plainToInstance(ListUnboundContractInvoiceDto, req.query);
+        const result = await contractService.listUnboundInvoices(dto);
+        res.locals.datas = result;
+        next();
+    })
+);
+
+/**
  * POST /bindInvoice
  * 绑定发票:收入只可绑销项、支出只可绑进项,人力/资产/其他不支持;
- * 纯引用不改发票状态;已绑定的幂等跳过
+ * 已被其他合同绑定的发票拦截(同一发票至多归属一个合同);
+ * 纯引用不改发票状态;本合同已绑定的幂等跳过
  * Body: user_id-操作人(必填), contract_id-合同ID(必填), invoice_ids-发票ID数组(必填)
  */
 router.post(

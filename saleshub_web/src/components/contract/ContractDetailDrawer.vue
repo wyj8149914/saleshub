@@ -1,7 +1,7 @@
 <template>
   <a-drawer
     :open="open"
-    :title="detail ? `${detail.contract_no} ${detail.description}` : '合同详情'"
+    :title="detail ? `${detail.contract_no}-合同详情` : '合同详情'"
     width="760"
     @close="handleClose"
   >
@@ -168,13 +168,12 @@
     </a-spin>
   </a-drawer>
 
-  <!-- 绑定发票弹窗(收入选销项/支出选进项,多选) -->
+  <!-- 绑定发票弹窗(收入选销项/支出选进项,多选;候选列表服务端排除已被合同绑定的发票) -->
   <ContractBindInvoiceModal
     v-if="detail"
     v-model:open="bindOpen"
     :contract-id="detail.contract_id"
     :category="detail.category"
-    :bound-ids="detail.invoice_ids ?? []"
     @success="handleBindSuccess"
   />
 </template>

@@ -131,13 +131,6 @@ export class CreateContractDto {
     @IsOptional()
     total_amount?: number;
 
-    /** 关联发票ID数组(收入/支出类;绑定方向由服务层校验,创建时也可直接携带) */
-    @IsArray({ message: '关联发票格式不正确' })
-    @IsString({ each: true, message: '关联发票ID必须为字符串' })
-    @MaxLength(32, { each: true, message: '关联发票ID长度不正确' })
-    @IsOptional()
-    invoice_ids?: string[];
-
     /** 发票要求(收入类,自由文本) */
     @IsString()
     @MaxLength(200, { message: '发票要求长度不能超过200' })
@@ -472,6 +465,25 @@ export class BindContractInvoiceDto {
     @IsString({ each: true, message: '发票ID必须为字符串' })
     @MaxLength(32, { each: true, message: '发票ID长度不正确' })
     invoice_ids: string[];
+}
+
+/**
+ * 未绑定发票列表查询DTO(GET /contract/unboundInvoiceList,Query 参数)
+ *
+ * 分页查询指定分类方向下未被任何正常合同绑定的发票,供绑定弹窗选择
+ */
+export class ListUnboundContractInvoiceDto extends PageDto {
+    /** 合同分类:1-收入,2-支出(决定查询的进销项方向);人力/资产/其他不支持关联发票 */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn(CONTRACT_CATEGORY_VALUES, { message: '合同分类只能为1-收入,2-支出,3-人力,4-资产,5-其他' })
+    category: number;
+
+    /** 关键字,对发票号码/销售方/购买方模糊匹配(可选) */
+    @IsString()
+    @MaxLength(100, { message: '关键字长度不能超过100' })
+    @IsOptional()
+    keyword?: string;
 }
 
 /**
