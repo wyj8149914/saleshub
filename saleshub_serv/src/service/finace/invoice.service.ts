@@ -197,6 +197,7 @@ const INVOICE_PURPOSE_TEXT: Record<number, string> = {
     3: '成本费',
     4: '接待费',
     5: '快递费',
+    99: '其他',
 };
 
 /** 对公转账文案(is_corporate → Excel 展示) */

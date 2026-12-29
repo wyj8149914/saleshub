@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS inventory.invoice (
     CONSTRAINT pk_invoice PRIMARY KEY (invoice_id),
     CONSTRAINT uk_invoice_number UNIQUE (invoice_number),
     CONSTRAINT chk_invoice_nature CHECK (invoice_nature IN (1, 2)),
-    CONSTRAINT chk_invoice_purpose CHECK (invoice_purpose IN (1, 2, 3, 4, 5)),
+    CONSTRAINT chk_invoice_purpose CHECK (invoice_purpose IN (1, 2, 3, 4, 5, 99)),
     CONSTRAINT chk_invoice_status CHECK (status IN (1, 2))
 );
 
@@ -75,7 +75,7 @@ COMMENT ON COLUMN inventory.invoice.buyer_tax_id IS '购买方纳税人识别号
 COMMENT ON COLUMN inventory.invoice.remark IS '备注';
 COMMENT ON COLUMN inventory.invoice.issuer IS '开票人';
 COMMENT ON COLUMN inventory.invoice.invoice_nature IS '发票性质:1-实开,2-进项抵扣';
-COMMENT ON COLUMN inventory.invoice.invoice_purpose IS '发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费';
+COMMENT ON COLUMN inventory.invoice.invoice_purpose IS '发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他';
 COMMENT ON COLUMN inventory.invoice.items IS '明细条目数组(VatElectronicItems/VatInvoiceItemInfos)';
 COMMENT ON COLUMN inventory.invoice.detail IS '类型特有字段完整对象(SingleInvoiceInfos中对应类型的值,含铁路车次/机票航段等)';
 COMMENT ON COLUMN inventory.invoice.raw_response IS '完整识别结果(MixedInvoiceItem,含坐标/印章信息)';

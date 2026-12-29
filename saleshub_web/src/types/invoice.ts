@@ -16,7 +16,7 @@ export enum InvoiceNature {
   DEDUCTION = 2,
 }
 
-/** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费 */
+/** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他 */
 export enum InvoicePurpose {
   /** 办公资产费 */
   OFFICE = 1,
@@ -28,6 +28,8 @@ export enum InvoicePurpose {
   RECEPTION = 4,
   /** 快递费 */
   EXPRESS = 5,
+  /** 其他(兜底分类) */
+  OTHER = 99,
 }
 
 /** 发票报税状态:1-未报税,2-已报税 */
@@ -75,6 +77,7 @@ export const INVOICE_PURPOSE_LABELS: Record<number, string> = {
   [InvoicePurpose.COST]: '成本费',
   [InvoicePurpose.RECEPTION]: '接待费',
   [InvoicePurpose.EXPRESS]: '快递费',
+  [InvoicePurpose.OTHER]: '其他',
 };
 
 /** 发票明细常见字段中文映射(未命中时展示原始字段名) */
@@ -123,7 +126,7 @@ export interface InvoiceListQuery {
   total_amount?: number;
   /** 发票性质:1-实开,2-进项抵扣(可选) */
   invoice_nature?: number;
-  /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选) */
+  /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他(可选) */
   invoice_purpose?: number;
   /** 转账方式:1-非对公,2-对公转账(可选) */
   is_corporate?: number;
@@ -360,7 +363,7 @@ export interface InvoiceUpdateParams {
   is_corporate?: number;
   /** 发票性质:1-实开,2-进项抵扣(可选,不传则不修改;仅进项发票可修改) */
   invoice_nature?: number;
-  /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则不修改;仅进项发票可修改) */
+  /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他(可选,不传则不修改;仅进项发票可修改) */
   invoice_purpose?: number;
   /** 标签(可选,不传则不修改,传空字符串清空) */
   tag?: string;

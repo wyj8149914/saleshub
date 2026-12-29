@@ -192,12 +192,12 @@ describe('InvoiceService', () => {
                 { invoicePurpose: 2 }
             );
             expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
-                'invoice.invoice_date >= :startDate',
+                "invoice.invoice_date >= to_date(:startDate, 'YYYY-MM-DD')",
                 { startDate: '2026-01-01' }
             );
             // 结束日期含当天:与次日零点比较
             expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(
-                'invoice.invoice_date < :endDate',
+                "invoice.invoice_date < to_date(:endDate, 'YYYY-MM-DD')",
                 { endDate: dayjs('2026-01-31').add(1, 'day').format('YYYY-MM-DD') }
             );
             expect(mockQueryBuilder.andWhere).toHaveBeenCalledWith(

@@ -58,11 +58,11 @@ export class InvoiceOcrDto {
     @IsOptional()
     invoice_nature?: number;
 
-    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则入库留空;销项发票强制留空) */
+    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他(可选,不传则入库留空;销项发票强制留空) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4, 5], {
-        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费',
+    @IsIn([1, 2, 3, 4, 5, 99], {
+        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他',
     })
     @IsOptional()
     invoice_purpose?: number;
@@ -114,11 +114,11 @@ export class InvoiceUploadDto {
     @IsOptional()
     invoice_nature: number;
 
-    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(仅进项发票必填,销项不传) */
+    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他(仅进项发票必填,销项不传) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4, 5], {
-        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费',
+    @IsIn([1, 2, 3, 4, 5, 99], {
+        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他',
     })
     @IsOptional()
     invoice_purpose: number;
@@ -160,11 +160,11 @@ export class ListInvoiceDto extends PageDto {
     @IsOptional()
     invoice_nature: number;
 
-    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则不过滤) */
+    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4, 5], {
-        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费',
+    @IsIn([1, 2, 3, 4, 5, 99], {
+        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他',
     })
     @IsOptional()
     invoice_purpose: number;
@@ -244,11 +244,11 @@ export class ExportInvoiceDto {
     @IsOptional()
     invoice_nature: number;
 
-    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则不过滤) */
+    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他(可选,不传则不过滤) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4, 5], {
-        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费',
+    @IsIn([1, 2, 3, 4, 5, 99], {
+        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他',
     })
     @IsOptional()
     invoice_purpose: number;
@@ -378,11 +378,11 @@ export class UpdateInvoiceDto {
     @IsOptional()
     invoice_nature: number;
 
-    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则不修改;仅进项发票可设置) */
+    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他(可选,不传则不修改;仅进项发票可设置) */
     @Type(() => Number)
     @IsInt()
-    @IsIn([1, 2, 3, 4, 5], {
-        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费',
+    @IsIn([1, 2, 3, 4, 5, 99], {
+        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,99-其他',
     })
     @IsOptional()
     invoice_purpose: number;

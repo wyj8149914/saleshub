@@ -112,7 +112,7 @@ function toUploadFileItem(file: Express.Multer.File): UploadFileItem {
 /**
  * POST /upload
  * 单文件上传识别:接收图片或 PDF,存 MinIO 后直接用接收到的文件识别入库
- * form-data: file-文件(必填), user_id-用户ID, invoice_nature-发票性质(1-实开/2-进项抵扣), invoice_purpose-发票用途(1~5),
+ * form-data: file-文件(必填), user_id-用户ID, invoice_nature-发票性质(1-实开/2-进项抵扣), invoice_purpose-发票用途(1~5/99-其他),
  *            is_corporate-对公转账标识(1-非对公/2-对公转账,进项必填)
  */
 router.post(
