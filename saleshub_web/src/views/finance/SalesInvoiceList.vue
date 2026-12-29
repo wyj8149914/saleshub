@@ -133,6 +133,7 @@
  */
 import dayjs from 'dayjs';
 import { onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { message } from 'ant-design-vue';
 import { DownloadOutlined, FileAddOutlined, FileZipOutlined, FolderAddOutlined } from '@ant-design/icons-vue';
 import { invoiceApi } from '@/api/invoice';
@@ -170,6 +171,19 @@ const filterAmount = ref<number | undefined>(undefined);
 /** 开票日期区间,[start_date, end_date],YYYY-MM-DD */
 const filterDateRange = ref<[string, string]>();
 const filterTag = ref('');
+
+// 看板下钻:URL 携带日期区间参数时初始化筛选(无参数时保持默认行为)
+const route = useRoute();
+const drillStartDate = route.query.start_date;
+const drillEndDate = route.query.end_date;
+if (
+  typeof drillStartDate === 'string' &&
+  typeof drillEndDate === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(drillStartDate) &&
+  /^\d{4}-\d{2}-\d{2}$/.test(drillEndDate)
+) {
+  filterDateRange.value = [drillStartDate, drillEndDate];
+}
 
 /** 组装当前筛选条件(列表查询与 Excel 导出共用,不含分页参数) */
 const buildFilterQuery = (): InvoiceExportQuery => {

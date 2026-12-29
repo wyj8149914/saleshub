@@ -362,6 +362,17 @@ export class SalesOrderService {
                     endDate: dayjs(dto.end_date).add(1, 'day').format('YYYY-MM-DD'),
                 });
             }
+            if (dto.create_start_date) {
+                queryBuilder.andWhere('order.create_time >= :createStartDate', {
+                    createStartDate: dto.create_start_date,
+                });
+            }
+            if (dto.create_end_date) {
+                // 创建时间止含当天:与「止日期次日零点」比较(看板下钻按创建时间口径筛选,与预交货日期独立)
+                queryBuilder.andWhere('order.create_time < :createEndDate', {
+                    createEndDate: dayjs(dto.create_end_date).add(1, 'day').format('YYYY-MM-DD'),
+                });
+            }
             if (dto.keyword) {
                 queryBuilder.andWhere(
                     '(order.order_no LIKE :keyword OR order.customer_name LIKE :keyword)',

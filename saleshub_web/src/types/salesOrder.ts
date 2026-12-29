@@ -51,6 +51,10 @@ export interface SalesOrderListQuery {
   start_date?: string;
   /** 预交货日期止(含当天),YYYY-MM-DD(可选) */
   end_date?: string;
+  /** 创建时间起(含当天),YYYY-MM-DD(可选,看板下钻按创建时间口径筛选,与预交货日期独立) */
+  create_start_date?: string;
+  /** 创建时间止(含当天),YYYY-MM-DD(可选,看板下钻按创建时间口径筛选,与预交货日期独立) */
+  create_end_date?: string;
   /** 关键字,对订单编号/客户名称模糊匹配(可选) */
   keyword?: string;
 }

@@ -14,6 +14,17 @@
 
         <a-range-picker v-model:value="filterDateRange" format="YYYY-MM-DD" value-format="YYYY-MM-DD" />
 
+        <!-- 看板下钻带入的创建时间区间(独立于预交货日期筛选) -->
+        <a-tag
+          v-if="createTimeRange"
+          closable
+          color="blue"
+          class="create-time-tag"
+          @close="clearCreateTimeRange"
+        >
+          创建时间:{{ createTimeRange[0] }} ~ {{ createTimeRange[1] }}
+        </a-tag>
+
         <a-input
           v-model:value="filterKeyword"
           placeholder="订单编号/客户名称"
@@ -153,6 +164,7 @@
  * 业务规则:已取消订单为终态(不可收款/变更状态/关联发票);已收款订单隐藏收款入口
  */
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { message } from 'ant-design-vue';
 import { PlusOutlined } from '@ant-design/icons-vue';
 import { salesOrderApi } from '@/api/salesOrder';
@@ -216,6 +228,26 @@ const filterKeyword = ref('');
 /** 预交货日期区间,[start_date, end_date],YYYY-MM-DD */
 const filterDateRange = ref<[string, string]>();
 
+// 看板下钻:URL 携带创建时间区间参数时初始化(订单看板按创建时间口径,与预交货日期筛选独立;无参数保持默认行为)
+const route = useRoute();
+const createTimeRange = ref<[string, string]>();
+const drillStartDate = route.query.create_start_date;
+const drillEndDate = route.query.create_end_date;
+if (
+  typeof drillStartDate === 'string' &&
+  typeof drillEndDate === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(drillStartDate) &&
+  /^\d{4}-\d{2}-\d{2}$/.test(drillEndDate)
+) {
+  createTimeRange.value = [drillStartDate, drillEndDate];
+}
+
+/** 清除看板下钻带入的创建时间区间并刷新 */
+const clearCreateTimeRange = () => {
+  createTimeRange.value = undefined;
+  handleSearch();
+};
+
 // 订单状态 tab 选项与其余筛选下拉选项
 const orderStatusOptions = Object.entries(ORDER_STATUS_LABELS).map(([value, label]) => ({
   label,
@@ -246,6 +278,12 @@ const loadList = async () => {
     if (filterDateRange.value?.[1]) {
       query.end_date = filterDateRange.value[1];
     }
+    if (createTimeRange.value?.[0]) {
+      query.create_start_date = createTimeRange.value[0];
+    }
+    if (createTimeRange.value?.[1]) {
+      query.create_end_date = createTimeRange.value[1];
+    }
     const keyword = filterKeyword.value.trim();
     if (keyword) {
       query.keyword = keyword;
@@ -273,6 +311,7 @@ const handleReset = () => {
   filterPayStatus.value = undefined;
   filterKeyword.value = '';
   filterDateRange.value = undefined;
+  createTimeRange.value = undefined;
   pageIndex.value = 1;
   loadList();
 };

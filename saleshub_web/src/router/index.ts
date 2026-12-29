@@ -18,6 +18,20 @@ const routes: RouteRecordRaw[] = [
     redirect: '/login',
   },
   {
+    // 数据看板:发票/支出/收入经营汇总(登录后默认落地页)
+    path: '/dashboard',
+    component: () => import('@/layouts/DefaultLayout.vue'),
+    meta: { requiresAuth: true, title: '数据看板' },
+    children: [
+      {
+        path: '',
+        name: 'DashboardStats',
+        component: () => import('@/views/dashboard/DashboardStats.vue'),
+        meta: { title: '数据看板' },
+      },
+    ],
+  },
+  {
     path: '/inventory',
     component: () => import('@/layouts/DefaultLayout.vue'),
     redirect: '/inventory/products',

@@ -20,6 +20,7 @@ import itemTypeRouter from './itemType.route';
 import warehouseRouter from './warehouse.route';
 import loginLogRouter from './loginLog.route';
 import operationLogRouter from './operationLog.route';
+import statsRouter from './stats.route';
 import { getLogger } from '../utils/logger.util';
 import { appConfig } from '../config/env.config';
 const logger = getLogger('SALESHUB_SERV');
@@ -62,6 +63,7 @@ export function initializeRoutes(app: Application): void {
     app.use(`${apiPrefix}/experience`, experienceRouter);
     app.use(`${apiPrefix}/log`, loginLogRouter);
     app.use(`${apiPrefix}/log`, operationLogRouter);
+    app.use(`${apiPrefix}/stats`, statsRouter);
 
     logger.info('✅ 路由初始化完成');
 }

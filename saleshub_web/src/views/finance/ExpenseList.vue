@@ -204,6 +204,7 @@
  * 有零件明细的费用单整单入库(弹窗)
  */
 import { computed, onMounted, ref } from 'vue';
+import { useRoute } from 'vue-router';
 import { message } from 'ant-design-vue';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons-vue';
 import type { ColumnsType } from 'ant-design-vue/es/table';
@@ -263,6 +264,19 @@ const filterPaymentMethod = ref<number | undefined>(undefined);
 const filterKeyword = ref('');
 /** 支出日期区间,[start_date, end_date],YYYY-MM-DD */
 const filterDateRange = ref<[string, string]>();
+
+// 看板下钻:URL 携带日期区间参数时初始化筛选(无参数时保持默认行为)
+const route = useRoute();
+const drillStartDate = route.query.start_date;
+const drillEndDate = route.query.end_date;
+if (
+  typeof drillStartDate === 'string' &&
+  typeof drillEndDate === 'string' &&
+  /^\d{4}-\d{2}-\d{2}$/.test(drillStartDate) &&
+  /^\d{4}-\d{2}-\d{2}$/.test(drillEndDate)
+) {
+  filterDateRange.value = [drillStartDate, drillEndDate];
+}
 
 // 费用类型 tab 选项与其余筛选下拉选项(由枚举 label map 生成)
 const expenseTypeOptions = Object.entries(EXPENSE_TYPE_LABELS).map(([value, label]) => ({

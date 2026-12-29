@@ -149,6 +149,18 @@ export class ListOrderDto extends PageDto {
     @IsOptional()
     end_date: string;
 
+    /** 创建时间起(含),格式 YYYY-MM-DD(可选,看板下钻按创建时间口径筛选,与预交货日期筛选独立) */
+    @IsString()
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '创建时间起格式必须为YYYY-MM-DD' })
+    @IsOptional()
+    create_start_date: string;
+
+    /** 创建时间止(含),格式 YYYY-MM-DD(可选,看板下钻按创建时间口径筛选,与预交货日期筛选独立) */
+    @IsString()
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '创建时间止格式必须为YYYY-MM-DD' })
+    @IsOptional()
+    create_end_date: string;
+
     /** 关键字,对订单编号/客户名称模糊匹配(可选) */
     @IsString()
     @MaxLength(100, { message: '关键字长度不能超过100' })

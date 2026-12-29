@@ -139,6 +139,7 @@ import { Modal, message } from 'ant-design-vue';
 import {
   AppstoreOutlined,
   DatabaseOutlined,
+  DashboardOutlined,
   DownOutlined,
   LogoutOutlined,
   BlockOutlined,
@@ -225,6 +226,7 @@ function openChangelog() {
  * 「库存预警」路由保留（直接访问 URL 仍可用），但菜单不展示
  */
 const menuItems: MenuItem[] = [
+  { path: '/dashboard', label: '数据看板', icon: DashboardOutlined },
   {
     label: '流程管理',
     icon: ApartmentOutlined,
