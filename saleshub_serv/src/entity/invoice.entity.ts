@@ -120,6 +120,13 @@ export class Invoice {
     })
     invoice_purpose: number | null;
 
+    @Column({
+        type: 'int',
+        default: 1,
+        comment: '是否对公转账:1-非对公,2-对公转账(对公转账发票无需报销)',
+    })
+    is_corporate: number;
+
     // ============ 报税状态 ============
 
     @Column({ type: 'int', default: 1, comment: '是否报税:1-未报税,2-已报税' })

@@ -248,6 +248,7 @@ describe('InvoiceService', () => {
                     total_amount: '49.00',
                     is_tax_filed: 1,
                     is_reimbursed: 2,
+                    is_corporate: 2,
                     user_name: '张三',
                     create_time: '2026-07-27 10:00:00',
                     items: [
@@ -283,6 +284,7 @@ describe('InvoiceService', () => {
                     total_amount: '106.00',
                     is_tax_filed: 2,
                     is_reimbursed: 1,
+                    is_corporate: 1,
                     user_name: null,
                     create_time: '2026-08-02 09:00:00',
                     items: null,
@@ -302,11 +304,11 @@ describe('InvoiceService', () => {
             expect(sheet?.getCell('A1').value).toBe('发票号码');
             expect(sheet?.actualRowCount).toBe(4);
 
-            // inv1 两条明细:票面前19列(A~S)纵向合并,共19个合并区域
+            // inv1 两条明细:票面前20列(A~T)纵向合并,共20个合并区域
             const merges = sheet?.model.merges ?? [];
             expect(merges).toContain('A2:A3');
-            expect(merges).toContain('S2:S3');
-            expect(merges).toHaveLength(19);
+            expect(merges).toContain('T2:T3');
+            expect(merges).toHaveLength(20);
 
             // 票面字段取首行值,明细列逐行填写;数值型字符串转数字,税率保持文本
             expect(sheet?.getCell('A2').value).toBe('N1');
@@ -317,21 +319,23 @@ describe('InvoiceService', () => {
             expect(sheet?.getCell('J2').value).toBe('91440300MAERTR8N8K');
             expect(sheet?.getCell('K2').value).toBe(48.51);
             expect(sheet?.getCell('O2').value).toBe('已报销');
-            expect(sheet?.getCell('R2').value).toBe('刘兴童');
-            expect(sheet?.getCell('S2').value).toBe('第一批采购');
-            expect(sheet?.getCell('T2').value).toBe('*印刷品*贴纸');
-            expect(sheet?.getCell('T3').value).toBe('纸箱');
-            expect(sheet?.getCell('W2').value).toBe(1);
-            expect(sheet?.getCell('Y2').value).toBe(48.51);
-            expect(sheet?.getCell('Z2').value).toBe('1%');
-            expect(sheet?.getCell('AA2').value).toBe(0.49);
+            expect(sheet?.getCell('P2').value).toBe('对公转账');
+            expect(sheet?.getCell('S2').value).toBe('刘兴童');
+            expect(sheet?.getCell('T2').value).toBe('第一批采购');
+            expect(sheet?.getCell('U2').value).toBe('*印刷品*贴纸');
+            expect(sheet?.getCell('U3').value).toBe('纸箱');
+            expect(sheet?.getCell('X2').value).toBe(1);
+            expect(sheet?.getCell('Z2').value).toBe(48.51);
+            expect(sheet?.getCell('AA2').value).toBe('1%');
+            expect(sheet?.getCell('AB2').value).toBe(0.49);
 
             // inv2 无明细:占单行不合并,明细列为空,票面字段直接展示
             expect(sheet?.getCell('A4').value).toBe('N2');
             expect(sheet?.getCell('D4').value).toBe('销项');
             expect(sheet?.getCell('C4').value).toBe('VatSpecialInvoice');
             expect(sheet?.getCell('O4').value).toBe('未报销');
-            expect(sheet?.getCell('T4').value).toBeNull();
+            expect(sheet?.getCell('P4').value).toBe('非对公');
+            expect(sheet?.getCell('U4').value).toBeNull();
         });
 
         test('筛选条件与列表一致且不分页,排序与列表一致', async () => {
@@ -526,26 +530,46 @@ describe('InvoiceService', () => {
         };
 
         test('校验与更新条件均限定进项发票,正常报销写入操作人与时间', async () => {
-            repo('Invoice').find.mockResolvedValue([{ invoice_id: 'inv1', invoice_number: 'N1' }]);
+            // 第一次 find 为对公转账预检(无对公发票放行),第二次为报销条件校验
+            repo('Invoice')
+                .find.mockResolvedValueOnce([])
+                .mockResolvedValue([{ invoice_id: 'inv1', invoice_number: 'N1' }]);
             repo('Invoice').update.mockResolvedValue({ affected: 1 });
 
             const result = await invoiceService.reimburse(dto);
 
-            const expectedWhere = {
+            // 对公预检:只查对公转账发票,查到即整批拒绝
+            expect(repo('Invoice').find).toHaveBeenCalledWith({
+                where: { invoice_id: expect.anything(), status: 1, is_corporate: 2 },
+                select: ['invoice_number'],
+            });
+            const expectedFindWhere = {
                 invoice_id: expect.anything(),
                 status: 1,
                 invoice_direction: 1,
                 is_reimbursed: 1,
             };
             expect(repo('Invoice').find).toHaveBeenCalledWith({
-                where: expectedWhere,
+                where: expectedFindWhere,
                 select: ['invoice_id', 'invoice_number'],
             });
+            // 更新条件额外限定非对公,兜底过滤校验后被并发标记为对公的数据
             expect(repo('Invoice').update).toHaveBeenCalledWith(
-                expectedWhere,
+                { ...expectedFindWhere, is_corporate: 1 },
                 expect.objectContaining({ is_reimbursed: 2 })
             );
             expect(result.result).toBe(0);
+        });
+
+        test('勾选含对公转账发票:报销整批拒绝且不做任何更新', async () => {
+            // 对公预检查到对公发票,直接拒绝
+            repo('Invoice').find.mockResolvedValue([{ invoice_id: 'inv1', invoice_number: 'N1' }]);
+
+            const result = await invoiceService.reimburse(dto);
+
+            expect(result.result).toBe(1);
+            expect(result.msg).toContain('对公转账发票无需报销');
+            expect(repo('Invoice').update).not.toHaveBeenCalled();
         });
     });
 

@@ -91,6 +91,7 @@
           </template>
 
           <template v-else-if="column.key === 'action'">
+            <a-button type="link" size="small" @click="openEdit(record as Invoice)">编辑</a-button>
             <a-button type="link" size="small" @click="openDetail(record as Invoice)">详情</a-button>
             <!-- 删除:行内二次确认;已被销售订单关联的发票由服务端拒绝并提示 -->
             <a-popconfirm
@@ -115,6 +116,9 @@
       @success="loadList"
     />
 
+    <!-- 发票编辑弹窗(销项仅标签可编辑) -->
+    <InvoiceEditModal v-model:open="editOpen" :invoice="editInvoice" @success="loadList" />
+
     <!-- 发票详情抽屉 -->
     <InvoiceDetailDrawer v-model:open="detailOpen" :invoice-id="detailId" />
   </div>
@@ -124,7 +128,7 @@
 /**
  * 销项发票列表页:进销项方向固定为销项,仅识别记录留档
  * - 无发票性质、发票用途,不支持报税与报销(报税/报销仅进项发票适用)
- * - 筛选:开票日期区间/关键字/标签;操作:详情、删除
+ * - 筛选:开票日期区间/关键字/标签;操作:编辑(仅标签)、详情、删除
  * - 可供销售订单关联销项发票(在销售订单页选择)
  */
 import dayjs from 'dayjs';
@@ -136,6 +140,7 @@ import { downloadBlob, parseDispositionFilename } from '@/utils/download';
 import { InvoiceDirection } from '@/types/invoice';
 import type { Invoice, InvoiceExportQuery, InvoiceListQuery } from '@/types/invoice';
 import InvoiceUploadModal from '@/components/invoice/InvoiceUploadModal.vue';
+import InvoiceEditModal from '@/components/invoice/InvoiceEditModal.vue';
 import InvoiceDetailDrawer from '@/components/invoice/InvoiceDetailDrawer.vue';
 
 const columns = [
@@ -148,7 +153,7 @@ const columns = [
   { title: '购买方', dataIndex: 'buyer_name', key: 'buyer_name', ellipsis: true },
   { title: '上传人', dataIndex: 'user_name', key: 'user_name' },
   { title: '入库时间', dataIndex: 'create_time', key: 'create_time' },
-  { title: '操作', key: 'action', width: 140, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 170, fixed: 'right' as const },
 ];
 
 // ============ 列表状态 ============
@@ -296,6 +301,16 @@ const uploadMode = ref<'single' | 'batch'>('single');
 const openUpload = (mode: 'single' | 'batch') => {
   uploadMode.value = mode;
   uploadOpen.value = true;
+};
+
+// ============ 编辑弹窗(销项仅标签可编辑) ============
+const editOpen = ref(false);
+/** 待编辑的发票行数据(打开弹窗时回填表单) */
+const editInvoice = ref<Invoice | null>(null);
+
+const openEdit = (record: Invoice) => {
+  editInvoice.value = record;
+  editOpen.value = true;
 };
 
 // ============ 详情抽屉 ============

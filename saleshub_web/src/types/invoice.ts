@@ -46,6 +46,14 @@ export enum InvoiceReimburseStatus {
   REIMBURSED = 2,
 }
 
+/** 发票转账方式:1-非对公,2-对公转账(对公转账发票无需报销) */
+export enum InvoiceCorporate {
+  /** 非对公 */
+  NON_CORPORATE = 1,
+  /** 对公转账 */
+  CORPORATE = 2,
+}
+
 // ============ 标签映射 ============
 
 /** 进销项方向中文标签映射 */
@@ -97,6 +105,12 @@ export const INVOICE_REIMBURSE_STATUS_LABELS: Record<number, string> = {
   [InvoiceReimburseStatus.REIMBURSED]: '已报销',
 };
 
+/** 转账方式中文标签映射 */
+export const INVOICE_CORPORATE_LABELS: Record<number, string> = {
+  [InvoiceCorporate.NON_CORPORATE]: '非对公',
+  [InvoiceCorporate.CORPORATE]: '对公转账',
+};
+
 // ============ 列表与详情 ============
 
 /** 发票列表查询参数 */
@@ -111,6 +125,8 @@ export interface InvoiceListQuery {
   invoice_nature?: number;
   /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选) */
   invoice_purpose?: number;
+  /** 转账方式:1-非对公,2-对公转账(可选) */
+  is_corporate?: number;
   /** 报税状态:1-未报税,2-已报税(可选) */
   is_tax_filed?: number;
   /** 报销状态:1-未报销,2-已报销(可选) */
@@ -168,6 +184,8 @@ export interface Invoice {
   invoice_nature: number | null;
   /** 发票用途,可能为 null */
   invoice_purpose: number | null;
+  /** 转账方式:1-非对公,2-对公转账(对公转账发票无需报销) */
+  is_corporate: number;
   /** 是否报税:1-未报税,2-已报税 */
   is_tax_filed: number;
   /** 报税时间,未报税或已取消报税时为 null */
@@ -186,6 +204,8 @@ export interface Invoice {
   create_time: string;
   /** 购买的产品名称(明细条目名称合并,多个以英文逗号分隔),可能为 null */
   item_names: string | null;
+  /** 标签,可能为 null */
+  tag: string | null;
 }
 
 /** 未绑定支出费用单的实开发票列表 datas(不分页,无 total) */
@@ -328,4 +348,22 @@ export interface InvoiceReimburseParams {
 export interface InvoiceReimburseResult {
   /** 实际发生状态变更的发票条数 */
   updated_count: number;
+}
+
+// ============ 编辑发票 ============
+
+/** 编辑发票业务属性请求参数(OCR 识别的票面字段不可编辑) */
+export interface InvoiceUpdateParams {
+  /** 发票主键 UUID(无连字符,32 位) */
+  invoice_id: string;
+  /** 转账方式:1-非对公,2-对公转账(可选,不传则不修改;仅进项发票有意义) */
+  is_corporate?: number;
+  /** 发票性质:1-实开,2-进项抵扣(可选,不传则不修改;仅进项发票可修改) */
+  invoice_nature?: number;
+  /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则不修改;仅进项发票可修改) */
+  invoice_purpose?: number;
+  /** 标签(可选,不传则不修改,传空字符串清空) */
+  tag?: string;
+  /** 操作人用户 ID */
+  user_id: string;
 }

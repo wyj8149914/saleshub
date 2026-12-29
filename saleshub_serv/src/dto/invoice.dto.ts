@@ -66,13 +66,21 @@ export class InvoiceOcrDto {
     })
     @IsOptional()
     invoice_purpose?: number;
+
+    /** 是否对公转账:1-非对公,2-对公转账(可选,不传默认非对公,兼容识别重试;销项发票强制非对公) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2], { message: '对公转账标识只能为1-非对公或2-对公转账' })
+    @IsOptional()
+    is_corporate?: number;
 }
 
 /**
  * 发票上传识别请求DTO(单文件/批量上传共用,multipart 表单文本字段)
  *
  * 进销项方向必填(两个独立页面的上传入口各自固定方向);
- * 进项发票须提供发票性质与用途(服务端校验),销项发票不收集、入库强制留空
+ * 进项发票须提供发票性质、用途与对公转账标识(服务端校验);
+ * 销项发票不收集这些字段,入库性质/用途强制留空、对公标识固定非对公
  */
 export class InvoiceUploadDto {
     @IsString()
@@ -114,6 +122,13 @@ export class InvoiceUploadDto {
     })
     @IsOptional()
     invoice_purpose: number;
+
+    /** 是否对公转账:1-非对公,2-对公转账(仅进项发票必填;销项不传,即使误传入库也固定非对公) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2], { message: '对公转账标识只能为1-非对公或2-对公转账' })
+    @IsOptional()
+    is_corporate: number;
 }
 
 /**
@@ -153,6 +168,13 @@ export class ListInvoiceDto extends PageDto {
     })
     @IsOptional()
     invoice_purpose: number;
+
+    /** 是否对公转账:1-非对公,2-对公转账(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2], { message: '对公转账标识只能为1-非对公或2-对公转账' })
+    @IsOptional()
+    is_corporate: number;
 
     /** 开票日期起(含),格式 YYYY-MM-DD(可选) */
     @IsString()
@@ -230,6 +252,13 @@ export class ExportInvoiceDto {
     })
     @IsOptional()
     invoice_purpose: number;
+
+    /** 是否对公转账:1-非对公,2-对公转账(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2], { message: '对公转账标识只能为1-非对公或2-对公转账' })
+    @IsOptional()
+    is_corporate: number;
 
     /** 开票日期起(含),格式 YYYY-MM-DD(可选) */
     @IsString()
@@ -315,6 +344,54 @@ export class ReimburseInvoiceDto {
     @IsInt()
     @IsIn([1, 2], { message: '报销状态只能为1-未报销或2-已报销' })
     is_reimbursed: number;
+
+    /** 操作人用户ID */
+    @IsString()
+    @IsNotEmpty({ message: '操作人用户ID不能为空' })
+    user_id: string;
+}
+
+/**
+ * 发票编辑请求DTO(POST /invoice/update)
+ *
+ * 可编辑字段仅限业务属性:对公转账标识、发票性质、发票用途、标签;
+ * OCR 识别出的票面字段(发票号码/金额/买卖方等)不可编辑。
+ * 所有可编辑字段均可选,未提供的字段不修改(标签传空字符串表示清空);
+ * 发票性质与用途仅进项发票可设置(同上传规则,销项发票强制留空)
+ */
+export class UpdateInvoiceDto {
+    @IsString()
+    @IsNotEmpty({ message: '发票ID不能为空' })
+    invoice_id: string;
+
+    /** 是否对公转账:1-非对公,2-对公转账(可选,不传则不修改;对公转账发票无需报销) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2], { message: '对公转账标识只能为1-非对公或2-对公转账' })
+    @IsOptional()
+    is_corporate: number;
+
+    /** 发票性质:1-实开,2-进项抵扣(可选,不传则不修改;仅进项发票可设置) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2], { message: '发票性质只能为1-实开或2-进项抵扣' })
+    @IsOptional()
+    invoice_nature: number;
+
+    /** 发票用途:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费(可选,不传则不修改;仅进项发票可设置) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2, 3, 4, 5], {
+        message: '发票用途只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费',
+    })
+    @IsOptional()
+    invoice_purpose: number;
+
+    /** 标签(可选,不传则不修改,传空字符串清空) */
+    @IsString()
+    @MaxLength(50, { message: '标签长度不能超过50' })
+    @IsOptional()
+    tag: string;
 
     /** 操作人用户ID */
     @IsString()
