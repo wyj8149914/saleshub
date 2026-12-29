@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { createApp } from './app';
 import { initializeDatabase } from './config/database.config';
 import { appConfig } from './config/env.config';
+import { initializeSchedules } from './schedule/recurringTodo.schedule';
 import { getLogger } from './utils/logger.util';
 
 const logger = getLogger('SALESHUB_SERV');
@@ -21,6 +22,9 @@ async function startServer(): Promise<void> {
 
         // 创建Express应用
         const app = createApp();
+
+        // 注册定时任务(周期待办每天 00:05 扫描生成 + 启动补扫)
+        initializeSchedules();
 
         // 启动HTTP服务器
         app.listen(appConfig.port, () => {

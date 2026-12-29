@@ -158,6 +158,7 @@ import {
   TeamOutlined,
   CheckSquareOutlined,
   TagsOutlined,
+  ClockCircleOutlined,
   ApartmentOutlined,
   BookOutlined,
   EyeOutlined,
@@ -192,7 +193,7 @@ interface MenuItem {
   label: string;
   icon?: Component;
   children?: MenuItem[];
-  /** 仅管理员可见(如系统管理) */
+  /** 仅管理员可见(如系统管理;子级同样支持) */
   adminOnly?: boolean;
 }
 
@@ -246,6 +247,8 @@ const menuItems: MenuItem[] = [
     children: [
       { path: '/todo/list', label: '待办事项', icon: CheckSquareOutlined },
       { path: '/todo/type', label: '待办类型', icon: TagsOutlined },
+      // 周期模板仅管理员维护,生成的实例在待办事项列表处理
+      { path: '/todo/recurring', label: '周期待办', icon: ClockCircleOutlined, adminOnly: true },
     ],
   },
   {
@@ -313,8 +316,19 @@ const menuItems: MenuItem[] = [
   },
 ];
 
-/** 按角色过滤后的菜单:adminOnly 项仅管理员可见 */
-const visibleMenuItems = computed(() => menuItems.filter((item) => !item.adminOnly || authStore.isAdmin));
+/** 按角色过滤后的菜单:adminOnly 项(一级及二级)仅管理员可见 */
+const visibleMenuItems = computed(() =>
+  menuItems
+    .filter((item) => !item.adminOnly || authStore.isAdmin)
+    .map((item) =>
+      item.children
+        ? {
+            ...item,
+            children: item.children.filter((child) => !child.adminOnly || authStore.isAdmin),
+          }
+        : item,
+    ),
+);
 
 // 顶栏标题兜底：部分路由未配置 meta.title，按路由 name 匹配中文名
 const routeTitleMap: Record<string, string> = {

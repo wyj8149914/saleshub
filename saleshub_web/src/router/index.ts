@@ -263,6 +263,13 @@ const routes: RouteRecordRaw[] = [
         component: () => import('@/views/todo/TodoTypeList.vue'),
         meta: { title: '待办类型' },
       },
+      {
+        // 周期待办:周期模板管理(仅管理员),生成的实例在待办事项列表处理
+        path: 'recurring',
+        name: 'RecurringTodoList',
+        component: () => import('@/views/todo/RecurringTodoList.vue'),
+        meta: { title: '周期待办', requiresAdmin: true },
+      },
     ],
   },
   {

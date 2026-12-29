@@ -3,6 +3,7 @@ import { EntityManager, In } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
 import { Todo, TodoExecutor, TodoPostpone } from '../../entity/todo.entity';
+import { RecurringTodo } from '../../entity/recurringTodo.entity';
 import { TodoType } from '../../entity/todoType.entity';
 import { ProductionStep } from '../../entity/productionOrder.entity';
 import {
@@ -38,6 +39,8 @@ interface TodoListItem {
     completed_time: string | null;
     attachments: string[] | null;
     remark: string | null;
+    /** 来源周期模板ID(仅周期自动生成的实例有值,列表用于"周期"标识) */
+    source_recurring_id: string | null;
     user_id: string;
     executors: ExecutorItem[];
     /** 延期次数 */
@@ -58,6 +61,8 @@ interface TodoListResult {
 /** 详情数据(在列表条目基础上增加延期记录列表) */
 interface TodoDetailData extends Omit<TodoListItem, 'postpone_count' | 'total_delay_days'> {
     update_time: string;
+    /** 来源周期模板名称(source_recurring_id 非空时用于详情来源展示) */
+    source_recurring_title: string | null;
     postpone_records: {
         postpone_id: string;
         old_deadline: string;
@@ -100,6 +105,7 @@ export class TodoService {
     private executorRepository = AppDataSource.getRepository(TodoExecutor);
     private postponeRepository = AppDataSource.getRepository(TodoPostpone);
     private typeRepository = AppDataSource.getRepository(TodoType);
+    private recurringRepository = AppDataSource.getRepository(RecurringTodo);
     private stepRepository = AppDataSource.getRepository(ProductionStep);
     private logger = getLogger('TODO_SERV');
 
@@ -306,6 +312,7 @@ export class TodoService {
                     "to_char(todo.completed_time, 'YYYY-MM-DD HH24:MI:SS') AS completed_time",
                     'todo.attachments AS attachments',
                     'todo.remark AS remark',
+                    'todo.source_recurring_id AS source_recurring_id',
                     'todo.user_id AS user_id',
                     'todo.status AS status',
                     "to_char(todo.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
@@ -409,8 +416,8 @@ export class TodoService {
                 return { result: 1, msg: '待办事项不存在或已删除' };
             }
 
-            // 并行查询执行人、延期记录、类型名
-            const [executors, postponeRecords, typeName] = await Promise.all([
+            // 并行查询执行人、延期记录、类型名、来源周期模板名
+            const [executors, postponeRecords, typeName, sourceTemplate] = await Promise.all([
                 this.executorRepository.find({
                     where: { todo_id: dto.todo_id },
                     order: { create_time: 'ASC' },
@@ -420,6 +427,12 @@ export class TodoService {
                     order: { create_time: 'DESC' },
                 }),
                 todo.type_id ? this.loadTypeNames([todo.type_id]) : Promise.resolve(new Map()),
+                todo.source_recurring_id
+                    ? this.recurringRepository.findOne({
+                          where: { recurring_id: todo.source_recurring_id },
+                          select: ['title'],
+                      })
+                    : Promise.resolve(null),
             ]);
 
             const datas: TodoDetailData = {
@@ -438,6 +451,8 @@ export class TodoService {
                     : null,
                 attachments: todo.attachments,
                 remark: todo.remark,
+                source_recurring_id: todo.source_recurring_id,
+                source_recurring_title: sourceTemplate?.title ?? null,
                 user_id: todo.user_id,
                 executors: executors.map((item) => ({ user_id: item.user_id })),
                 postpone_records: postponeRecords.map((record) => ({

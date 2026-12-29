@@ -8,6 +8,7 @@ import quotationRouter from './quotation.route';
 import contractRouter from './contract.route';
 import todoRouter from './todo.route';
 import todoTypeRouter from './todoType.route';
+import recurringTodoRouter from './recurringTodo.route';
 import processRouter from './process.route';
 import processCategoryRouter from './processCategory.route';
 import experienceRouter from './experience.route';
@@ -58,6 +59,7 @@ export function initializeRoutes(app: Application): void {
     app.use(`${apiPrefix}/contract`, contractRouter);
     app.use(`${apiPrefix}/todo`, todoRouter);
     app.use(`${apiPrefix}/todo`, todoTypeRouter);
+    app.use(`${apiPrefix}/recurringTodo`, recurringTodoRouter);
     app.use(`${apiPrefix}/process`, processCategoryRouter);
     app.use(`${apiPrefix}/process`, processRouter);
     app.use(`${apiPrefix}/experience`, experienceRouter);

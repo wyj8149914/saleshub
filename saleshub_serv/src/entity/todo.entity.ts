@@ -65,6 +65,14 @@ export class Todo {
     @Column({ type: 'varchar', length: 500, nullable: true, comment: '备注' })
     remark: string | null;
 
+    @Column({
+        type: 'varchar',
+        length: 32,
+        nullable: true,
+        comment: '来源周期模板ID(inventory.recurring_todo.recurring_id,仅周期自动生成的实例有值)',
+    })
+    source_recurring_id: string | null;
+
     @Column({ type: 'varchar', length: 32, comment: '创建人用户ID' })
     user_id: string;
 

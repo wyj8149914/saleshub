@@ -56,6 +56,10 @@
             {{ detail.postpone_records.length > 0 ? `延期 ${detail.postpone_records.length} 次` : '无延期记录' }}
           </a-descriptions-item>
           <a-descriptions-item label="备注" :span="2">{{ detail.remark || '-' }}</a-descriptions-item>
+          <!-- 来源周期模板:周期自动生成的实例展示,提示删除单条不会阻止下周期再生 -->
+          <a-descriptions-item v-if="detail.source_recurring_id" label="来源" :span="2">
+            周期待办「{{ detail.source_recurring_title || '-' }}」(按周期自动生成)
+          </a-descriptions-item>
         </a-descriptions>
 
         <!-- 附件列表(后端无文件下载接口,仅展示 relation_id) -->

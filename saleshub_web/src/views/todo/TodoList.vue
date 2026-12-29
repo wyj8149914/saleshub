@@ -79,6 +79,8 @@
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'title'">
+            <!-- 周期自动生成的实例:标识提示"删单条无效,需到周期待办页停用模板" -->
+            <a-tag v-if="record.source_recurring_id" color="purple" class="recurring-tag">周期</a-tag>
             {{ record.title }}
           </template>
 
@@ -527,6 +529,10 @@ onMounted(() => {
 
 .executor-tag {
   margin-bottom: 4px;
+}
+
+.recurring-tag {
+  margin-right: 4px;
 }
 
 .remaining-text {

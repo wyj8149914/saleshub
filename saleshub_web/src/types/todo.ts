@@ -192,6 +192,8 @@ export interface Todo {
   attachments: string[] | null;
   /** 备注,可为 null */
   remark: string | null;
+  /** 来源周期模板 ID(仅周期自动生成的实例有值,列表用于「周期」标识) */
+  source_recurring_id: string | null;
   /** 创建人用户 ID */
   user_id: string;
   /** 执行人列表 */
@@ -251,6 +253,10 @@ export interface TodoDetail {
   attachments: string[] | null;
   /** 备注,可为 null */
   remark: string | null;
+  /** 来源周期模板 ID(仅周期自动生成的实例有值) */
+  source_recurring_id: string | null;
+  /** 来源周期模板名称(source_recurring_id 非空时用于详情来源展示) */
+  source_recurring_title: string | null;
   /** 创建人用户 ID */
   user_id: string;
   /** 执行人列表(按关联时间升序) */
