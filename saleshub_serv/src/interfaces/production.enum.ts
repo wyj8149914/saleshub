@@ -74,3 +74,17 @@ export const INSPECT_RESULT_VALUES: number[] = [
     InspectResult.Passed,
     InspectResult.Failed,
 ];
+
+/** 生产阶段:production_order 检验/包装阶段设置(整阶段一份,检验项不单独设置) */
+export enum ProductionPhase {
+    /** 检验阶段 */
+    Inspection = 1,
+    /** 包装阶段 */
+    Package = 2,
+}
+
+/** ProductionPhase 合法值列表(@IsIn 校验用) */
+export const PRODUCTION_PHASE_VALUES: number[] = [
+    ProductionPhase.Inspection,
+    ProductionPhase.Package,
+];

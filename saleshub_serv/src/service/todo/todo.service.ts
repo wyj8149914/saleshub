@@ -511,8 +511,9 @@ export class TodoService {
      * - 传入与当前相同的状态视为幂等操作,直接返回成功
      * - 标记完成时联动:关联的生产步骤未完成的,复用步骤完成流程同步完成
      *   (校验负责人/admin 权限、前序串行、备料出库,并推进订单状态);
-     *   联动被拦截时整体失败,待办保持未完成,保证两侧状态一致
-     * - 取消完成不回退生产步骤(备料出库等操作不可逆)
+     *   关联检验/包装阶段待办的,联动完成对应阶段(检验待办完成将检验项全部置为合格,
+     *   包装待办完成直接完成包装);联动被拦截时整体失败,待办保持未完成,保证两侧状态一致
+     * - 取消完成不回退生产步骤与阶段(出库等操作不可逆)
      *
      * @param dto 操作人、待办ID与目标完成状态
      */
@@ -551,6 +552,37 @@ export class TodoService {
                         operationType: 'TODO',
                         operationCode: 'complete_todo',
                         operationDesc: `待办事项「${todo.title}」标记为已完成,并联动完成生产步骤「${step.step_name}」`,
+                        operatorId: dto.user_id,
+                        targetType: 'todo',
+                        targetId: todo.todo_id,
+                        targetName: todo.title,
+                        oldValue: JSON.stringify({ is_completed: todo.is_completed }),
+                        newValue: JSON.stringify({ is_completed: dto.is_completed }),
+                    });
+                    return { result: 0, msg: 'success' };
+                }
+
+                // 检验/包装阶段待办:联动完成对应阶段
+                // (检验待办完成将检验项全部置为合格并完成检验,包装待办完成直接完成包装;
+                //  阶段已由生产订单侧完成时幂等跳过,仅补置待办完成)
+                // 联动被拦截时整体失败,待办保持未完成,保证两侧状态一致
+                const phaseResult = await productionOrderService.completePhaseByTodo({
+                    user_id: dto.user_id,
+                    todo_id: dto.todo_id,
+                });
+                if (phaseResult) {
+                    if (phaseResult.result !== 0) {
+                        // 联动被拦截(阶段未开始/已取消等):原样返回,待办保持未完成
+                        return phaseResult;
+                    }
+                    this.logger.info('待办完成联动生产阶段完成:', {
+                        todo_id: dto.todo_id,
+                        phase: phaseResult.phase_name,
+                    });
+                    await recordOperation({
+                        operationType: 'TODO',
+                        operationCode: 'complete_todo',
+                        operationDesc: `待办事项「${todo.title}」标记为已完成,并联动完成生产订单${phaseResult.phase_name}阶段`,
                         operatorId: dto.user_id,
                         targetType: 'todo',
                         targetId: todo.todo_id,

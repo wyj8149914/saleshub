@@ -22,6 +22,7 @@ import {
     TemplateIdDto,
     UpdateInspectionDto,
     UpdateInspectionTemplateDto,
+    UpdatePhaseSettingDto,
     UpdateProductionDto,
     UpdateStepDto,
     UpdateStepTemplateDto,
@@ -466,6 +467,24 @@ router.post(
     asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
         const dto = req.body as CompletePackageDto;
         res.locals.datas = await productionOrderService.completePackage(dto);
+        next();
+    })
+);
+
+/**
+ * POST /phase/update
+ * 检验/包装阶段设置:仅 admin;检验/包装各作为整阶段设置一份(检验项不单独设置),
+ * 检验设置到检验中为止、包装设置到包装中为止可改(可提前配置);
+ * 开启待办且负责人+截止日期齐全时自动联动待办,阶段完成时自动完结
+ * Body: user_id, production_id(必填), phase-1-检验/2-包装(必填),
+ *       deadline/owner_user_id/add_todo/todo_remark(可选,空字符串表示清空)
+ */
+router.post(
+    '/phase/update',
+    validationMiddleware(UpdatePhaseSettingDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = req.body as UpdatePhaseSettingDto;
+        res.locals.datas = await productionOrderService.updatePhaseSetting(dto);
         next();
     })
 );

@@ -18,6 +18,7 @@ import { StockOutItemEntryDto } from './stock.dto';
 import {
     INSPECT_RESULT_VALUES,
     MAKE_TYPE_VALUES,
+    PRODUCTION_PHASE_VALUES,
     PRODUCTION_STATUS_VALUES,
     STEP_TYPE_VALUES,
 } from '../interfaces/production.enum';
@@ -702,6 +703,56 @@ export class InspectionActionDto {
 }
 
 // ============ 包装 / 发货 ============
+
+/**
+ * 检验/包装阶段设置DTO(POST /production/phase/update)
+ *
+ * 检验/包装各作为整阶段设置一份(挂在生产订单上),检验项不单独设置;
+ * 仅更新传入字段;待办备注传空字符串表示清空;
+ * 开启待办且负责人+截止日期齐全时自动联动待办,阶段完成时自动完结
+ */
+export class UpdatePhaseSettingDto {
+    /** 操作人用户ID */
+    @IsString()
+    @IsNotEmpty({ message: '用户ID不能为空' })
+    user_id: string;
+
+    /** 生产订单ID */
+    @IsString()
+    @IsNotEmpty({ message: '生产订单ID不能为空' })
+    production_id: string;
+
+    /** 目标阶段:1-检验,2-包装 */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn(PRODUCTION_PHASE_VALUES, { message: '阶段只能为1-检验或2-包装' })
+    phase: number;
+
+    /** 截止日期 YYYY-MM-DD(可选) */
+    @IsString()
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '截止日期格式必须为YYYY-MM-DD' })
+    @IsOptional()
+    deadline?: string;
+
+    /** 负责人用户ID(可选,传空字符串表示清空) */
+    @IsString()
+    @MaxLength(32, { message: '负责人ID长度不能超过32' })
+    @IsOptional()
+    owner_user_id?: string;
+
+    /** 是否添加待办:1-否,2-是(可选) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn(YES_NO_VALUES, { message: '是否添加待办只能为1-否,2-是' })
+    @IsOptional()
+    add_todo?: number;
+
+    /** 待办备注(可选,传空字符串表示清空) */
+    @IsString()
+    @MaxLength(200, { message: '待办备注长度不能超过200' })
+    @IsOptional()
+    todo_remark?: string;
+}
 
 /**
  * 完成包装DTO(POST /production/package/complete)

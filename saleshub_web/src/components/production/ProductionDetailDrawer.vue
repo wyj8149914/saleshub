@@ -149,6 +149,43 @@
           <a-empty v-if="detail.steps.length === 0" description="暂无生产步骤" />
         </div>
 
+        <!-- 检验/包装阶段安排(整阶段一份设置,可提前配置;检验项不单独设置) -->
+        <div class="section-title">阶段安排</div>
+        <div class="phase-list block">
+          <div class="phase-card">
+            <span class="phase-name">检验</span>
+            <a-tag v-if="detail.inspection_setting.add_todo === 2" color="purple">待办</a-tag>
+            <span class="phase-meta">
+              <span>截止日期:{{ detail.inspection_setting.deadline || '-' }}</span>
+              <span>负责人:{{ detail.inspection_setting.owner_name || '-' }}</span>
+            </span>
+            <a-button
+              v-if="canEditPhase(ProductionPhase.INSPECTION)"
+              type="link"
+              size="small"
+              @click="openPhaseSetting(ProductionPhase.INSPECTION)"
+            >
+              设置
+            </a-button>
+          </div>
+          <div class="phase-card">
+            <span class="phase-name">包装</span>
+            <a-tag v-if="detail.package_setting.add_todo === 2" color="purple">待办</a-tag>
+            <span class="phase-meta">
+              <span>截止日期:{{ detail.package_setting.deadline || '-' }}</span>
+              <span>负责人:{{ detail.package_setting.owner_name || '-' }}</span>
+            </span>
+            <a-button
+              v-if="canEditPhase(ProductionPhase.PACKAGE)"
+              type="link"
+              size="small"
+              @click="openPhaseSetting(ProductionPhase.PACKAGE)"
+            >
+              设置
+            </a-button>
+          </div>
+        </div>
+
         <!-- 检验阶段(进入检验后展示) -->
         <template v-if="showInspection">
           <div class="section-title">
@@ -286,6 +323,21 @@
       @success="loadDetail"
     />
 
+    <!-- 检验/包装阶段设置弹窗 -->
+    <PhaseSettingModal
+      v-model:open="phaseSettingOpen"
+      :phase="phaseSettingTarget"
+      :production-id="productionId"
+      :production-no="detail?.production_no"
+      :setting="
+        phaseSettingTarget === ProductionPhase.INSPECTION
+          ? detail?.inspection_setting ?? null
+          : detail?.package_setting ?? null
+      "
+      :user-options="userOptions"
+      @success="loadDetail"
+    />
+
     <!-- 订单出库弹窗(待出库状态;出库成功后刷新详情) -->
     <ProductionStockOutModal v-model:open="stockOutOpen" :production-id="productionId" @success="loadDetail" />
 
@@ -373,6 +425,7 @@ import {
   MakeType,
   PRODUCTION_STATUS_COLORS,
   PRODUCTION_STATUS_LABELS,
+  ProductionPhase,
   ProductionStatus,
   STEP_TYPE_LABELS,
   StepType,
@@ -388,6 +441,7 @@ import type {
 import { useAuthStore } from '@/stores/auth';
 import MaterialAddRow from './MaterialAddRow.vue';
 import StepEditModal from './StepEditModal.vue';
+import PhaseSettingModal from './PhaseSettingModal.vue';
 import ProductionStockOutModal from './ProductionStockOutModal.vue';
 
 interface UserOption {
@@ -568,6 +622,32 @@ const handleAddStep = async () => {
   } finally {
     addStepLoading.value = false;
   }
+};
+
+// ============ 检验/包装阶段安排 ============
+
+/** 阶段设置弹窗可见性与目标阶段 */
+const phaseSettingOpen = ref(false);
+const phaseSettingTarget = ref<ProductionPhase>(ProductionPhase.INSPECTION);
+
+/**
+ * 阶段设置可编辑窗口(仅 admin,后端兜底校验):
+ * 检验阶段设置到检验中为止、包装阶段设置到包装中为止(可提前配置,阶段完成后待办已自动完结)
+ */
+const canEditPhase = (phase: ProductionPhase) => {
+  if (!isAdmin.value || !detail.value) return false;
+  const s = detail.value.production_status;
+  return phase === ProductionPhase.INSPECTION
+    ? s === ProductionStatus.PENDING || s === ProductionStatus.IN_PRODUCTION || s === ProductionStatus.INSPECTING
+    : s === ProductionStatus.PENDING ||
+        s === ProductionStatus.IN_PRODUCTION ||
+        s === ProductionStatus.INSPECTING ||
+        s === ProductionStatus.PACKAGING;
+};
+
+const openPhaseSetting = (phase: ProductionPhase) => {
+  phaseSettingTarget.value = phase;
+  phaseSettingOpen.value = true;
 };
 
 // ============ 备料补充零件 ============
@@ -937,6 +1017,39 @@ const inspectionColumns = [
 .bom-block {
   margin-top: 10px;
   padding-left: 30px;
+}
+
+/* 检验/包装阶段安排卡片 */
+.phase-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.phase-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+}
+
+.phase-name {
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.phase-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12px;
+  color: #52525b;
+}
+
+.phase-card .ant-btn {
+  margin-left: auto;
 }
 
 .bom-title {

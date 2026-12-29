@@ -34,6 +34,7 @@ import {
     ShipOrderDto,
     StepIdDto,
     UpdateInspectionDto,
+    UpdatePhaseSettingDto,
     UpdateProductionDto,
     UpdateStepDto,
 } from '../../dto/production.dto';
@@ -44,7 +45,12 @@ import { recordOperation } from '../log';
 import { stockService } from '../inventory';
 import { CommonStatus, YesNo } from '../../interfaces/common.enum';
 import { OrderStatus } from '../../interfaces/salesOrder.enum';
-import { ProductionStatus, StepType } from '../../interfaces/production.enum';
+import {
+    InspectResult,
+    ProductionPhase,
+    ProductionStatus,
+    StepType,
+} from '../../interfaces/production.enum';
 
 /** 列表条目 */
 interface ProductionListItem {
@@ -85,6 +91,34 @@ interface ProductionCreateResult {
     result: number;
     msg: string;
     datas?: { production_id: string; production_no: string };
+}
+
+/** 待办联动参数(生产步骤与检验/包装阶段设置共用) */
+interface LinkedTodoParams {
+    /** 当前关联待办ID(可为 null) */
+    todoId: string | null;
+    /** 是否添加待办:2-是 */
+    addTodo: number;
+    /** 负责人用户ID */
+    ownerUserId: string | null;
+    /** 截止日期 */
+    deadline: Date | null;
+    /** 待办标题 */
+    title: string;
+    /** 待办备注(空时用默认文案) */
+    remark: string;
+    /** 操作人用户ID(创建待办时记录创建人) */
+    operatorId: string;
+    /** 回写关联待办ID(创建后写入新ID,关闭时写 null) */
+    onTodoIdChange: (todoId: string | null) => Promise<void>;
+}
+
+/** 待办完成联动完成阶段入参(仅供待办中心完成待办时联动调用) */
+interface PhaseTodoCompleteDto {
+    /** 操作人用户ID */
+    user_id: string;
+    /** 待办ID */
+    todo_id: string;
 }
 
 export class ProductionOrderService {
@@ -473,9 +507,15 @@ export class ProductionOrderService {
             ];
             const specTextMap = await this.loadSpecTexts(allSpecIds);
 
-            // 负责人姓名
+            // 负责人姓名(步骤 + 检验/包装阶段设置)
             const ownerIds = [
-                ...new Set(steps.map((s) => s.owner_user_id).filter((id): id is string => !!id)),
+                ...new Set(
+                    [
+                        ...steps.map((s) => s.owner_user_id),
+                        production.inspection_owner_user_id,
+                        production.package_owner_user_id,
+                    ].filter((id): id is string => !!id)
+                ),
             ];
             const ownerMap = await this.loadUserNames(ownerIds);
 
@@ -518,6 +558,31 @@ export class ProductionOrderService {
                     supplier_note: step.supplier_note,
                     todo_remark: step.todo_remark,
                 })),
+                // 检验/包装阶段设置(整阶段一份,检验项不单独设置)
+                inspection_setting: {
+                    deadline: production.inspection_deadline
+                        ? dayjs(production.inspection_deadline).format('YYYY-MM-DD')
+                        : null,
+                    owner_user_id: production.inspection_owner_user_id,
+                    owner_name: production.inspection_owner_user_id
+                        ? (ownerMap.get(production.inspection_owner_user_id) ?? null)
+                        : null,
+                    add_todo: production.inspection_add_todo,
+                    todo_remark: production.inspection_todo_remark,
+                    todo_id: production.inspection_todo_id,
+                },
+                package_setting: {
+                    deadline: production.package_deadline
+                        ? dayjs(production.package_deadline).format('YYYY-MM-DD')
+                        : null,
+                    owner_user_id: production.package_owner_user_id,
+                    owner_name: production.package_owner_user_id
+                        ? (ownerMap.get(production.package_owner_user_id) ?? null)
+                        : null,
+                    add_todo: production.package_add_todo,
+                    todo_remark: production.package_todo_remark,
+                    todo_id: production.package_todo_id,
+                },
                 step_materials: stepMaterials.map((material) => ({
                     material_id: material.material_id,
                     step_id: material.step_id,
@@ -821,6 +886,22 @@ export class ProductionOrderService {
                         Todo,
                         {
                             todo_id: In(todoIds),
+                            status: CommonStatus.Normal,
+                            is_completed: YesNo.No,
+                        },
+                        { status: CommonStatus.Disabled, update_time: now }
+                    );
+                }
+                // 检验/包装阶段未完成的关联待办一并删除
+                const phaseTodoIds = [
+                    production.inspection_todo_id,
+                    production.package_todo_id,
+                ].filter((id): id is string => !!id);
+                if (phaseTodoIds.length) {
+                    await manager.update(
+                        Todo,
+                        {
+                            todo_id: In(phaseTodoIds),
                             status: CommonStatus.Normal,
                             is_completed: YesNo.No,
                         },
@@ -1405,6 +1486,299 @@ export class ProductionOrderService {
         }
     }
 
+    // ============ 检验/包装阶段设置 ============
+
+    /**
+     * 设置检验/包装阶段属性(POST /production/phase/update)
+     * - 仅 admin 可操作;检验/包装各作为整阶段设置一份(挂在生产订单上),检验项不单独设置
+     * - 可编辑窗口:检验阶段设置到检验中为止,包装阶段设置到包装中为止
+     *   (阶段完成后待办已自动完结,不再允许修改;进入阶段前可提前配置)
+     * - 仅更新传入字段;负责人与待办备注传空字符串表示清空
+     * - 开启待办且负责人+截止日期齐全时自动联动待办(标题:产品名称-工单编号-检验/包装,
+     *   阶段完成时自动完结),联动失败仅记录日志不影响主流程
+     *
+     * @param dto 生产订单ID、目标阶段与阶段属性
+     */
+    async updatePhaseSetting(dto: UpdatePhaseSettingDto): Promise<ProductionOpResult> {
+        try {
+            const denyMsg = await checkAdmin(dto.user_id, '仅管理员可设置阶段属性');
+            if (denyMsg) {
+                return { result: 1, msg: denyMsg };
+            }
+
+            const production = await this.productionRepository.findOne({
+                where: { production_id: dto.production_id, status: CommonStatus.Normal },
+            });
+            if (!production) {
+                return { result: 1, msg: '生产订单不存在或已停用' };
+            }
+
+            const isInspection = dto.phase === ProductionPhase.Inspection;
+            const phaseName = isInspection ? '检验' : '包装';
+            // 阶段设置可编辑窗口:检验到检验中为止,包装到包装中为止
+            const allowedStatuses = isInspection
+                ? [
+                      ProductionStatus.Pending,
+                      ProductionStatus.InProduction,
+                      ProductionStatus.Inspecting,
+                  ]
+                : [
+                      ProductionStatus.Pending,
+                      ProductionStatus.InProduction,
+                      ProductionStatus.Inspecting,
+                      ProductionStatus.Packaging,
+                  ];
+            if (!allowedStatuses.includes(production.production_status)) {
+                return { result: 1, msg: `${phaseName}阶段已结束,不可再修改${phaseName}设置` };
+            }
+
+            // 仅收集传入字段(owner_user_id/待办备注传空字符串表示清空)
+            const setting: {
+                deadline?: Date;
+                owner_user_id?: string | null;
+                add_todo?: number;
+                todo_remark?: string | null;
+            } = {};
+            if (dto.deadline) {
+                setting.deadline = new Date(`${dto.deadline}T00:00:00`);
+            }
+            if (dto.owner_user_id !== undefined) {
+                setting.owner_user_id = dto.owner_user_id || null;
+            }
+            if (dto.add_todo !== undefined) {
+                setting.add_todo = dto.add_todo;
+            }
+            if (dto.todo_remark !== undefined) {
+                setting.todo_remark = dto.todo_remark || null;
+            }
+            if (Object.keys(setting).length === 0) {
+                return { result: 1, msg: '未指定任何要修改的字段' };
+            }
+
+            // 映射到生产订单对应阶段字段
+            const fields = isInspection
+                ? ({
+                      deadline: 'inspection_deadline',
+                      owner_user_id: 'inspection_owner_user_id',
+                      add_todo: 'inspection_add_todo',
+                      todo_remark: 'inspection_todo_remark',
+                  } as const)
+                : ({
+                      deadline: 'package_deadline',
+                      owner_user_id: 'package_owner_user_id',
+                      add_todo: 'package_add_todo',
+                      todo_remark: 'package_todo_remark',
+                  } as const);
+            const patch: Partial<ProductionOrder> = { update_time: new Date() };
+            if (setting.deadline !== undefined) {
+                patch[fields.deadline] = setting.deadline;
+            }
+            if (setting.owner_user_id !== undefined) {
+                patch[fields.owner_user_id] = setting.owner_user_id;
+            }
+            if (setting.add_todo !== undefined) {
+                patch[fields.add_todo] = setting.add_todo;
+            }
+            if (setting.todo_remark !== undefined) {
+                patch[fields.todo_remark] = setting.todo_remark;
+            }
+            await this.productionRepository.update(
+                { production_id: production.production_id },
+                patch
+            );
+            this.logger.info('阶段设置修改完成:', {
+                production_id: production.production_id,
+                phase: dto.phase,
+                fields: Object.keys(setting),
+            });
+
+            // 重新读取后联动阶段待办
+            const updated = await this.productionRepository.findOne({
+                where: { production_id: production.production_id },
+            });
+            if (updated) {
+                await this.syncPhaseTodo(updated, dto.phase, dto.user_id);
+            }
+
+            await recordOperation({
+                operationType: 'PRODUCTION',
+                operationCode: 'update_phase_setting',
+                operationDesc: `生产订单「${production.production_no}」修改${phaseName}阶段设置(${Object.keys(setting).join(',')})`,
+                operatorId: dto.user_id,
+                targetType: 'production_order',
+                targetId: production.production_id,
+                targetName: production.production_no,
+                oldValue: JSON.stringify({
+                    deadline: isInspection
+                        ? production.inspection_deadline
+                        : production.package_deadline,
+                    owner_user_id: isInspection
+                        ? production.inspection_owner_user_id
+                        : production.package_owner_user_id,
+                    add_todo: isInspection
+                        ? production.inspection_add_todo
+                        : production.package_add_todo,
+                    todo_remark: isInspection
+                        ? production.inspection_todo_remark
+                        : production.package_todo_remark,
+                }),
+                newValue: JSON.stringify(setting),
+            });
+            return { result: 0, msg: 'success' };
+        } catch (error) {
+            this.logger.error('阶段设置修改失败:', error);
+            await recordOperation({
+                operationType: 'PRODUCTION',
+                operationCode: 'update_phase_setting',
+                operationDesc: '修改阶段设置失败',
+                operationResult: 2,
+                errorMsg: (error as Error).message,
+                operatorId: dto.user_id,
+                targetId: dto.production_id,
+            });
+            return { result: 1, msg: '保存失败' };
+        }
+    }
+
+    /**
+     * 待办完成联动完成检验/包装阶段(待办中心完成待办时由 TodoService 联动调用)
+     * - 检验阶段待办完成:全部检验项置为合格后完成检验(进入包装),
+     *   与生产订单侧完成检验不同,此处无需预先逐项判定,以负责人在待办中勾选完成为准
+     * - 包装阶段待办完成:直接完成包装(进入待出库,材料出库仍随订单出库统一执行)
+     * - 同步置完成本待办(与步骤联动 completeStep 行为一致)
+     * - 幂等:阶段已经由生产订单侧完成时不再重复推进,仅补置待办完成
+     * - 订单已取消或尚未进入对应阶段时拦截,待办保持未完成;取消完成不回退阶段(不可逆)
+     *
+     * @param dto 操作人与待办ID
+     * @returns 未关联检验/包装阶段的生产订单时返回 null(调用方继续原有流程);
+     *          否则返回操作结果,phase_name 为联动完成的阶段名(检验/包装)
+     */
+    async completePhaseByTodo(
+        dto: PhaseTodoCompleteDto
+    ): Promise<(ProductionOpResult & { phase_name: string }) | null> {
+        try {
+            // 1. 查找该待办关联的生产订单与阶段(检验/包装)
+            const production =
+                (await this.productionRepository.findOne({
+                    where: { inspection_todo_id: dto.todo_id, status: CommonStatus.Normal },
+                })) ??
+                (await this.productionRepository.findOne({
+                    where: { package_todo_id: dto.todo_id, status: CommonStatus.Normal },
+                }));
+            if (!production) {
+                return null;
+            }
+            const isInspection = production.inspection_todo_id === dto.todo_id;
+            const phaseName = isInspection ? '检验' : '包装';
+            // 阶段所在状态:检验-检验中,包装-包装中
+            const phaseStatus = isInspection
+                ? ProductionStatus.Inspecting
+                : ProductionStatus.Packaging;
+
+            // 2. 状态校验:已取消拦截;尚未进入阶段拦截;阶段已推进时幂等(仅补置待办完成)
+            if (production.production_status === ProductionStatus.Cancelled) {
+                return {
+                    result: 1,
+                    msg: `生产订单「${production.production_no}」已取消,${phaseName}待办不可完成`,
+                    phase_name: phaseName,
+                };
+            }
+            const now = new Date();
+            if (production.production_status !== phaseStatus) {
+                if (production.production_status > phaseStatus) {
+                    // 阶段已由生产订单侧完成:幂等跳过,仅同步置完成本待办
+                    this.logger.info('待办完成时阶段已推进,幂等跳过:', {
+                        todo_id: dto.todo_id,
+                        production_id: production.production_id,
+                        production_status: production.production_status,
+                    });
+                } else {
+                    return {
+                        result: 1,
+                        msg: `生产订单「${production.production_no}」尚未进入${phaseName}阶段,${phaseName}待办暂不可完成`,
+                        phase_name: phaseName,
+                    };
+                }
+            } else if (isInspection) {
+                // 3. 检验待办完成:全部检验项置为合格,事务内完成检验进入包装
+                await AppDataSource.transaction(async (manager) => {
+                    await manager.update(
+                        ProductionInspection,
+                        { production_id: production.production_id, status: CommonStatus.Normal },
+                        { is_passed: InspectResult.Passed, update_time: now }
+                    );
+                    await manager.update(
+                        ProductionOrder,
+                        { production_id: production.production_id },
+                        {
+                            production_status: ProductionStatus.Packaging,
+                            inspection_completed_time: now,
+                            update_time: now,
+                        }
+                    );
+                });
+                this.logger.info('待办完成联动检验完成:', {
+                    todo_id: dto.todo_id,
+                    production_id: production.production_id,
+                });
+                await recordOperation({
+                    operationType: 'PRODUCTION',
+                    operationCode: 'complete_inspection',
+                    operationDesc: `待办联动:生产订单「${production.production_no}」完成检验(检验项全部置为合格)`,
+                    operatorId: dto.user_id,
+                    targetType: 'production_order',
+                    targetId: production.production_id,
+                    targetName: production.production_no,
+                    newValue: JSON.stringify({
+                        production_status: ProductionStatus.Packaging,
+                        inspection_all_passed: true,
+                    }),
+                });
+            } else {
+                // 4. 包装待办完成:直接完成包装进入待出库(材料出库随订单出库统一执行)
+                await this.productionRepository.update(
+                    { production_id: production.production_id },
+                    {
+                        production_status: ProductionStatus.AwaitShip,
+                        package_completed_time: now,
+                        update_time: now,
+                    }
+                );
+                this.logger.info('待办完成联动包装完成:', {
+                    todo_id: dto.todo_id,
+                    production_id: production.production_id,
+                });
+                await recordOperation({
+                    operationType: 'PRODUCTION',
+                    operationCode: 'complete_package',
+                    operationDesc: `待办联动:生产订单「${production.production_no}」完成包装`,
+                    operatorId: dto.user_id,
+                    targetType: 'production_order',
+                    targetId: production.production_id,
+                    targetName: production.production_no,
+                    newValue: JSON.stringify({ production_status: ProductionStatus.AwaitShip }),
+                });
+            }
+
+            // 5. 同步置完成本待办(幂等路径与联动路径统一在此处理)
+            await this.todoRepository.update(
+                { todo_id: dto.todo_id, status: CommonStatus.Normal },
+                { is_completed: YesNo.Yes, completed_time: now, update_time: now }
+            );
+            return { result: 0, msg: 'success', phase_name: phaseName };
+        } catch (error) {
+            this.logger.error('待办完成联动阶段失败:', {
+                todo_id: dto.todo_id,
+                error: (error as Error).message,
+            });
+            return {
+                result: 1,
+                msg: '联动完成生产阶段失败',
+                phase_name: '阶段',
+            };
+        }
+    }
+
     // ============ 检验 ============
 
     /**
@@ -1652,6 +2026,17 @@ export class ProductionOrderService {
                     update_time: now,
                 }
             );
+            // 检验阶段待办自动完结(未完成时)
+            if (production.inspection_todo_id) {
+                await this.todoRepository.update(
+                    {
+                        todo_id: production.inspection_todo_id,
+                        status: CommonStatus.Normal,
+                        is_completed: YesNo.No,
+                    },
+                    { is_completed: YesNo.Yes, completed_time: now, update_time: now }
+                );
+            }
             this.logger.info('检验完成:', { production_id: production.production_id });
             await recordOperation({
                 operationType: 'PRODUCTION',
@@ -1833,6 +2218,17 @@ export class ProductionOrderService {
                     update_time: now,
                 }
             );
+            // 包装阶段待办自动完结(未完成时)
+            if (production.package_todo_id) {
+                await this.todoRepository.update(
+                    {
+                        todo_id: production.package_todo_id,
+                        status: CommonStatus.Normal,
+                        is_completed: YesNo.No,
+                    },
+                    { is_completed: YesNo.Yes, completed_time: now, update_time: now }
+                );
+            }
             this.logger.info('包装完成:', { production_id: production.production_id });
             await recordOperation({
                 operationType: 'PRODUCTION',
@@ -2096,33 +2492,28 @@ export class ProductionOrderService {
     }
 
     /**
-     * 待办联动:add_todo=2 且负责人+截止日期齐全时创建/更新待办,关闭时删除未完成待办
-     * 待办标题格式:产品名称-生产工单编号-步骤名称;备注取步骤todo_remark(未填时用默认文案)
-     * 联动失败仅记录日志,不影响步骤主流程
+     * 通用待办联动:add_todo=2 且负责人+截止日期齐全时创建/更新待办,关闭时删除未完成待办
+     * 已关联待办时更新标题/备注/截止日期并重置执行人;新建待办后通过回调回写关联ID
+     * 联动失败仅记录日志,不影响调用方主流程
      */
-    private async syncStepTodo(
-        step: ProductionStep,
-        production: ProductionOrder,
-        operatorId: string
-    ): Promise<void> {
+    private async syncLinkedTodo(params: LinkedTodoParams): Promise<void> {
         try {
-            const wantTodo = step.add_todo === YesNo.Yes && !!step.owner_user_id && !!step.deadline;
-            const title = await this.buildStepTodoTitle(production, step.step_name);
-            const remark = step.todo_remark || '生产订单自动生成';
+            const wantTodo =
+                params.addTodo === YesNo.Yes && !!params.ownerUserId && !!params.deadline;
 
             if (wantTodo) {
-                const deadline = step.deadline as Date;
+                const deadline = params.deadline as Date;
                 // 已关联待办:更新标题/备注/截止日期并重置执行人
-                if (step.todo_id) {
+                if (params.todoId) {
                     const todo = await this.todoRepository.findOne({
-                        where: { todo_id: step.todo_id, status: CommonStatus.Normal },
+                        where: { todo_id: params.todoId, status: CommonStatus.Normal },
                     });
                     if (todo) {
                         const now = new Date();
                         await this.todoRepository.update(todo.todo_id, {
-                            title,
+                            title: params.title,
                             deadline,
-                            remark,
+                            remark: params.remark,
                             update_time: now,
                         });
                         await this.todoExecutorRepository.delete({ todo_id: todo.todo_id });
@@ -2130,7 +2521,7 @@ export class ProductionOrderService {
                             this.todoExecutorRepository.create({
                                 relation_id: v7().replace(/-/g, ''),
                                 todo_id: todo.todo_id,
-                                user_id: step.owner_user_id as string,
+                                user_id: params.ownerUserId as string,
                                 create_time: now,
                                 update_time: now,
                             })
@@ -2145,15 +2536,15 @@ export class ProductionOrderService {
                 await this.todoRepository.save(
                     this.todoRepository.create({
                         todo_id: todoId,
-                        title,
+                        title: params.title,
                         type_id: null,
                         priority: 1,
                         deadline,
                         is_completed: YesNo.No,
                         completed_time: null,
                         attachments: null,
-                        remark,
-                        user_id: operatorId,
+                        remark: params.remark,
+                        user_id: params.operatorId,
                         status: CommonStatus.Normal,
                         create_time: now,
                         update_time: now,
@@ -2163,19 +2554,16 @@ export class ProductionOrderService {
                     this.todoExecutorRepository.create({
                         relation_id: v7().replace(/-/g, ''),
                         todo_id: todoId,
-                        user_id: step.owner_user_id as string,
+                        user_id: params.ownerUserId as string,
                         create_time: now,
                         update_time: now,
                     })
                 );
-                await this.stepRepository.update(
-                    { step_id: step.step_id },
-                    { todo_id: todoId, update_time: now }
-                );
-            } else if (step.todo_id) {
+                await params.onTodoIdChange(todoId);
+            } else if (params.todoId) {
                 // 关闭添加待办:未完成待办删除,已完成保留
                 const todo = await this.todoRepository.findOne({
-                    where: { todo_id: step.todo_id, status: CommonStatus.Normal },
+                    where: { todo_id: params.todoId, status: CommonStatus.Normal },
                 });
                 if (todo && todo.is_completed === YesNo.No) {
                     await this.todoRepository.update(todo.todo_id, {
@@ -2183,17 +2571,84 @@ export class ProductionOrderService {
                         update_time: new Date(),
                     });
                 }
-                await this.stepRepository.update(
-                    { step_id: step.step_id },
-                    { todo_id: null, update_time: new Date() }
-                );
+                await params.onTodoIdChange(null);
             }
         } catch (error) {
-            this.logger.error('步骤待办联动失败:', {
-                step_id: step.step_id,
+            this.logger.error('待办联动失败:', {
+                title: params.title,
                 error: (error as Error).message,
             });
         }
+    }
+
+    /**
+     * 步骤待办联动:add_todo=2 且负责人+截止日期齐全时创建/更新待办,关闭时删除未完成待办
+     * 待办标题格式:产品名称-生产工单编号-步骤名称;备注取步骤todo_remark(未填时用默认文案)
+     */
+    private async syncStepTodo(
+        step: ProductionStep,
+        production: ProductionOrder,
+        operatorId: string
+    ): Promise<void> {
+        const title = await this.buildStepTodoTitle(production, step.step_name);
+        await this.syncLinkedTodo({
+            todoId: step.todo_id,
+            addTodo: step.add_todo,
+            ownerUserId: step.owner_user_id,
+            deadline: step.deadline,
+            title,
+            remark: step.todo_remark || '生产订单自动生成',
+            operatorId,
+            onTodoIdChange: async (todoId) => {
+                await this.stepRepository.update(
+                    { step_id: step.step_id },
+                    { todo_id: todoId, update_time: new Date() }
+                );
+            },
+        });
+    }
+
+    /**
+     * 检验/包装阶段待办联动:阶段设置开启待办且负责人+截止日期齐全时创建/更新待办,
+     * 关闭时删除未完成待办;待办标题格式:产品名称-生产工单编号-检验/包装
+     */
+    private async syncPhaseTodo(
+        production: ProductionOrder,
+        phase: ProductionPhase,
+        operatorId: string
+    ): Promise<void> {
+        const isInspection = phase === ProductionPhase.Inspection;
+        const phaseName = isInspection ? '检验' : '包装';
+        const title = await this.buildStepTodoTitle(production, phaseName);
+        await this.syncLinkedTodo({
+            todoId: isInspection ? production.inspection_todo_id : production.package_todo_id,
+            addTodo: isInspection ? production.inspection_add_todo : production.package_add_todo,
+            ownerUserId: isInspection
+                ? production.inspection_owner_user_id
+                : production.package_owner_user_id,
+            deadline: isInspection ? production.inspection_deadline : production.package_deadline,
+            title,
+            remark:
+                (isInspection
+                    ? production.inspection_todo_remark
+                    : production.package_todo_remark) || '生产订单自动生成',
+            operatorId,
+            onTodoIdChange: (todoId) =>
+                this.updatePhaseTodoId(production.production_id, phase, todoId),
+        });
+    }
+
+    /** 回写阶段关联待办ID到生产订单 */
+    private async updatePhaseTodoId(
+        productionId: string,
+        phase: ProductionPhase,
+        todoId: string | null
+    ): Promise<void> {
+        const patch: Partial<ProductionOrder> =
+            phase === ProductionPhase.Inspection
+                ? { inspection_todo_id: todoId, update_time: new Date() }
+                : { package_todo_id: todoId, update_time: new Date() };
+        await this.productionRepository.update({ production_id: productionId }, patch);
     }
 
     /**

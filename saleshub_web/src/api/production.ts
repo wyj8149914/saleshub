@@ -6,6 +6,7 @@ import type {
   InspectionUpdatePayload,
   MaterialAddPayload,
   PackageCompletePayload,
+  PhaseUpdatePayload,
   ProductionCreatePayload,
   ProductionDetail,
   ProductionListQuery,
@@ -146,6 +147,14 @@ export const productionApi = {
   /** 完成包装(仅 admin;仅标记完成,材料出库随订单出库统一执行;完成后待出库) */
   completePackage(payload: PackageCompletePayload) {
     return http.post('/saleshub/production/package/complete', payload);
+  },
+
+  /**
+   * 检验/包装阶段设置(仅 admin;整阶段一份,检验项不单独设置)
+   * 检验设置到检验中为止、包装设置到包装中为止可改;开启待办且负责人+截止日期齐全时自动联动待办
+   */
+  updatePhaseSetting(payload: PhaseUpdatePayload) {
+    return http.post('/saleshub/production/phase/update', payload);
   },
 
   // ============ 生产步骤模板 ============

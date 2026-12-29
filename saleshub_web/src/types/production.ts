@@ -83,6 +83,14 @@ export const INSPECT_RESULT_LABELS: Record<number, string> = {
   [InspectResult.FAILED]: '不合格',
 };
 
+/** 生产阶段:1-检验,2-包装(阶段设置用,整阶段一份,检验项不单独设置) */
+export enum ProductionPhase {
+  /** 检验阶段 */
+  INSPECTION = 1,
+  /** 包装阶段 */
+  PACKAGE = 2,
+}
+
 // ============ 生产订单 ============
 
 /** 生产订单列表项 */
@@ -188,6 +196,20 @@ export interface InspectionRow {
   sort_order: number;
 }
 
+/** 检验/包装阶段设置(整阶段一份,挂在生产订单上,检验项不单独设置) */
+export interface PhaseSetting {
+  /** 截止日期 YYYY-MM-DD,未填为 null */
+  deadline: string | null;
+  owner_user_id: string | null;
+  owner_name: string | null;
+  /** 是否添加待办:1-否,2-是(负责人+截止日期齐全后自动生成待办,阶段完成自动完结) */
+  add_todo: number;
+  /** 待办备注(生成待办时写入待办备注,选填) */
+  todo_remark: string | null;
+  /** 关联待办 ID,自动生成 */
+  todo_id: string | null;
+}
+
 /** 生产订单详情 */
 export interface ProductionDetail extends ProductionOrder {
   update_time: string;
@@ -200,7 +222,11 @@ export interface ProductionDetail extends ProductionOrder {
   step_materials: StepMaterialRow[];
   /** BOM 展开清单(供备料查漏) */
   bom_items: BomRow[];
+  /** 检验阶段设置(整阶段一份) */
+  inspection_setting: PhaseSetting;
   inspections: InspectionRow[];
+  /** 包装阶段设置(整阶段一份) */
+  package_setting: PhaseSetting;
   package_materials: MaterialRow[];
 }
 
@@ -341,6 +367,18 @@ export interface InspectionUpdatePayload {
 export interface PackageCompletePayload {
   user_id: string;
   production_id: string;
+}
+
+/** 检验/包装阶段设置参数(仅 admin;仅更新传入字段,空字符串表示清空) */
+export interface PhaseUpdatePayload {
+  user_id: string;
+  production_id: string;
+  /** 目标阶段:1-检验,2-包装 */
+  phase: ProductionPhase;
+  deadline?: string;
+  owner_user_id?: string;
+  add_todo?: number;
+  todo_remark?: string;
 }
 
 /** 生产订单保存/编辑模板项 */

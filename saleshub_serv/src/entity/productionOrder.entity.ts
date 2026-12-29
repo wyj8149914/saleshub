@@ -61,6 +61,66 @@ export class ProductionOrder {
     })
     package_completed_time: Date | null;
 
+    // ============ 检验/包装阶段设置(整阶段一份,检验项不单独设置) ============
+
+    @Column({ type: 'date', nullable: true, comment: '检验阶段截止日期' })
+    inspection_deadline: Date | null;
+
+    @Column({ type: 'varchar', length: 32, nullable: true, comment: '检验阶段负责人用户ID' })
+    inspection_owner_user_id: string | null;
+
+    @Column({
+        type: 'int',
+        default: 2,
+        comment: '检验阶段是否添加待办:1-否,2-是(默认添加,负责人+截止日期齐全后自动生成待办)',
+    })
+    inspection_add_todo: number;
+
+    @Column({
+        type: 'varchar',
+        length: 200,
+        nullable: true,
+        comment: '检验阶段待办备注(生成待办时写入待办备注,选填)',
+    })
+    inspection_todo_remark: string | null;
+
+    @Column({
+        type: 'varchar',
+        length: 32,
+        nullable: true,
+        comment: '检验阶段关联待办ID(inventory.todo.todo_id)',
+    })
+    inspection_todo_id: string | null;
+
+    @Column({ type: 'date', nullable: true, comment: '包装阶段截止日期' })
+    package_deadline: Date | null;
+
+    @Column({ type: 'varchar', length: 32, nullable: true, comment: '包装阶段负责人用户ID' })
+    package_owner_user_id: string | null;
+
+    @Column({
+        type: 'int',
+        default: 2,
+        comment: '包装阶段是否添加待办:1-否,2-是(默认添加,负责人+截止日期齐全后自动生成待办)',
+    })
+    package_add_todo: number;
+
+    @Column({
+        type: 'varchar',
+        length: 200,
+        nullable: true,
+        comment: '包装阶段待办备注(生成待办时写入待办备注,选填)',
+    })
+    package_todo_remark: string | null;
+
+    @Column({
+        type: 'varchar',
+        length: 32,
+        nullable: true,
+        comment: '包装阶段关联待办ID(inventory.todo.todo_id)',
+    })
+    package_todo_id: string | null;
+
     @Column({ type: 'varchar', length: 500, nullable: true, comment: '备注' })
     remark: string | null;
 
