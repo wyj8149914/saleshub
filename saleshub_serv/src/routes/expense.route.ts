@@ -6,6 +6,7 @@ import {
     BindInvoiceDto,
     CreateExpenseDto,
     ExpenseIdDto,
+    ExportExpenseDto,
     ListExpenseDto,
     StockInExpenseDto,
     UpdateExpenseDto,
@@ -68,6 +69,42 @@ router.get(
         const result = await expenseService.list(dto);
         res.locals.datas = result;
         next();
+    })
+);
+
+/**
+ * GET /export
+ * 导出支出费用单列表Excel:按列表页相同查询条件导出全部匹配费用单(不分页),
+ * 含采购明细行(每行明细一条记录,费用单有多行明细时单据字段纵向合并),
+ * 以 xlsx 二进制流直接返回,不走统一 JSON 响应出口
+ * (responseEncrypt/notFound 已按 headersSent 跳过已写出的响应)
+ * Query: 同 /list 的筛选条件(均可选,不含分页参数)
+ */
+router.get(
+    '/export',
+    validationMiddleware(ExportExpenseDto),
+    asyncHandler(async (req: Request, res: Response, next: NextFunction) => {
+        const dto = plainToInstance(ExportExpenseDto, req.query);
+        const result = await expenseService.exportExcel(dto);
+
+        if (result.result !== 0 || !result.file) {
+            res.locals.datas = { result: result.result, msg: result.msg };
+            next();
+            return;
+        }
+
+        // 中文文件名按 RFC 5987 编码,filename 为 ASCII 兜底
+        res.setHeader(
+            'Content-Type',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        );
+        res.setHeader(
+            'Content-Disposition',
+            `attachment; filename="expenses.xlsx"; filename*=UTF-8''${encodeURIComponent(
+                result.file.filename
+            )}`
+        );
+        res.send(result.file.buffer);
     })
 );
 

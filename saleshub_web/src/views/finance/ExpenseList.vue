@@ -48,6 +48,12 @@
           </template>
           新建费用单
         </a-button>
+        <a-button type="primary" :loading="exporting" @click="handleExport">
+          <template #icon>
+            <DownloadOutlined />
+          </template>
+          导出Excel
+        </a-button>
       </a-space>
     </div>
 
@@ -199,9 +205,10 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import { message } from 'ant-design-vue';
-import { PlusOutlined } from '@ant-design/icons-vue';
+import { DownloadOutlined, PlusOutlined } from '@ant-design/icons-vue';
 import type { ColumnsType } from 'ant-design-vue/es/table';
 import { expenseApi } from '@/api/expense';
+import { downloadBlob, parseDispositionFilename } from '@/utils/download';
 import {
   EXPENSE_CATEGORY_LABELS,
   EXPENSE_CHANNEL_LABELS,
@@ -210,7 +217,7 @@ import {
   ExpenseType,
   ExpenseStockInStatus,
 } from '@/types/expense';
-import type { Expense, ExpenseListQuery } from '@/types/expense';
+import type { Expense, ExpenseListQuery, ExpenseExportQuery } from '@/types/expense';
 import ExpenseFormModal from '@/components/expense/ExpenseFormModal.vue';
 import ExpenseDetailDrawer from '@/components/expense/ExpenseDetailDrawer.vue';
 import ExpenseBindInvoiceModal from '@/components/expense/ExpenseBindInvoiceModal.vue';
@@ -275,6 +282,34 @@ const paymentMethodOptions = Object.entries(EXPENSE_PAYMENT_METHOD_LABELS).map((
   value: Number(value),
 }));
 
+/** 组装当前筛选条件(列表查询与 Excel 导出共用,不含分页参数) */
+const buildFilterQuery = (): ExpenseExportQuery => {
+  const query: ExpenseExportQuery = {};
+  if (filterExpenseType.value !== undefined) {
+    query.expense_type = filterExpenseType.value;
+  }
+  if (filterChannel.value !== undefined) {
+    query.channel = filterChannel.value;
+  }
+  if (filterCategory.value !== undefined) {
+    query.category = filterCategory.value;
+  }
+  if (filterPaymentMethod.value !== undefined) {
+    query.payment_method = filterPaymentMethod.value;
+  }
+  if (filterDateRange.value?.[0]) {
+    query.start_date = filterDateRange.value[0];
+  }
+  if (filterDateRange.value?.[1]) {
+    query.end_date = filterDateRange.value[1];
+  }
+  const keyword = filterKeyword.value.trim();
+  if (keyword) {
+    query.keyword = keyword;
+  }
+  return query;
+};
+
 /** 加载费用单列表(服务端分页);翻页/筛选/刷新共用 */
 const loadList = async () => {
   loading.value = true;
@@ -282,29 +317,8 @@ const loadList = async () => {
     const query: ExpenseListQuery = {
       pageIndex: pageIndex.value,
       pageSize: pageSize.value,
+      ...buildFilterQuery(),
     };
-    if (filterExpenseType.value !== undefined) {
-      query.expense_type = filterExpenseType.value;
-    }
-    if (filterChannel.value !== undefined) {
-      query.channel = filterChannel.value;
-    }
-    if (filterCategory.value !== undefined) {
-      query.category = filterCategory.value;
-    }
-    if (filterPaymentMethod.value !== undefined) {
-      query.payment_method = filterPaymentMethod.value;
-    }
-    if (filterDateRange.value?.[0]) {
-      query.start_date = filterDateRange.value[0];
-    }
-    if (filterDateRange.value?.[1]) {
-      query.end_date = filterDateRange.value[1];
-    }
-    const keyword = filterKeyword.value.trim();
-    if (keyword) {
-      query.keyword = keyword;
-    }
 
     const res = await expenseApi.list(query);
     records.value = res.datas.items || [];
@@ -313,6 +327,34 @@ const loadList = async () => {
     // 错误已由全局拦截器提示
   } finally {
     loading.value = false;
+  }
+};
+
+// ============ Excel 导出 ============
+/** 导出进行中状态,防止重复触发 */
+const exporting = ref(false);
+
+/** 按当前筛选条件导出全部费用单 Excel(含采购明细行,单据字段合并) */
+const handleExport = async () => {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const res = await expenseApi.exportExcel(buildFilterQuery());
+    // 服务端出错时返回 JSON(而非 xlsx 流),解析错误信息提示
+    if (res.data.type === 'application/json') {
+      const text = await res.data.text();
+      message.error((JSON.parse(text) as { msg?: string }).msg || '导出失败');
+      return;
+    }
+    const filename = parseDispositionFilename(
+      res.headers['content-disposition'] as string | undefined,
+      '支出费用导出.xlsx',
+    );
+    downloadBlob(res.data, filename);
+  } catch {
+    // 网络等错误已由全局拦截器提示
+  } finally {
+    exporting.value = false;
   }
 };
 

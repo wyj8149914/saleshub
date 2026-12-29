@@ -80,6 +80,9 @@ export interface ExpenseListQuery {
   keyword?: string;
 }
 
+/** 支出费用单导出查询参数(筛选条件与列表查询一致,不分页) */
+export type ExpenseExportQuery = Omit<ExpenseListQuery, 'pageIndex' | 'pageSize'>;
+
 /** 采购明细行提交结构(create/update 共用) */
 export interface ExpenseItemPayload {
   /** 库存零件 ID */

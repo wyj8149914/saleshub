@@ -1,6 +1,7 @@
-import { http } from '@/utils/request';
+import { http, request } from '@/utils/request';
 import type {
   ExpenseListQuery,
+  ExpenseExportQuery,
   ExpenseCreatePayload,
   ExpenseUpdatePayload,
   ExpenseBindInvoicePayload,
@@ -18,6 +19,18 @@ export const expenseApi = {
   /** 分页查询支出费用单列表(左联发票表带出发票号码/价税合计,不含采购明细) */
   list(query: ExpenseListQuery) {
     return http.get<ExpensePageData>('/saleshub/expense/list', { params: query });
+  },
+
+  /**
+   * 按列表查询条件导出支出费用单 Excel(不分页,含采购明细行:每行明细一条记录,单据字段纵向合并)
+   * 以二进制流返回(responseType blob);服务端出错时返回 JSON,调用方需按 blob.type 区分
+   */
+  exportExcel(query: ExpenseExportQuery) {
+    return request.get<Blob>('/saleshub/expense/export', {
+      params: query,
+      responseType: 'blob',
+      timeout: 60000,
+    });
   },
 
   /** 查询支出费用单详情(含采购明细行 items 与关联发票摘要) */

@@ -306,6 +306,66 @@ export class ListExpenseDto extends PageDto {
 }
 
 /**
+ * 支出费用单列表导出DTO(GET /expense/export,Query 参数)
+ *
+ * 筛选条件与列表查询(ListExpenseDto)完全一致,按条件导出全部匹配费用单,不分页
+ */
+export class ExportExpenseDto {
+    /** 费用类型:1-有发票采购,2-无发票支出(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn(EXPENSE_TYPE_VALUES, { message: '费用类型只能为1-有发票采购或2-无发票支出' })
+    @IsOptional()
+    expense_type: number;
+
+    /** 采购来源渠道:1-淘宝,2-京东,3-1688,4-拼多多,5-抖音,6-线下,99-其他(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2, 3, 4, 5, 6, 99], {
+        message: '采购来源渠道只能为1-淘宝,2-京东,3-1688,4-拼多多,5-抖音,6-线下,99-其他',
+    })
+    @IsOptional()
+    channel: number;
+
+    /** 支出分类:1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,6-软件服务费,7-其他(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2, 3, 4, 5, 6, 7], {
+        message:
+            '支出分类只能为1-办公资产费,2-差旅费,3-成本费,4-接待费,5-快递费,6-软件服务费,7-其他',
+    })
+    @IsOptional()
+    category: number;
+
+    /** 付款方式:1-借款代付,2-对公转账,3-个人代付,4-微信,5-支付宝,99-其他(可选,不传则不过滤) */
+    @Type(() => Number)
+    @IsInt()
+    @IsIn([1, 2, 3, 4, 5, 99], {
+        message: '付款方式只能为1-借款代付,2-对公转账,3-个人代付,4-微信,5-支付宝,99-其他',
+    })
+    @IsOptional()
+    payment_method: number;
+
+    /** 支出日期起(含),格式 YYYY-MM-DD(可选) */
+    @IsString()
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '支出日期起格式必须为YYYY-MM-DD' })
+    @IsOptional()
+    start_date: string;
+
+    /** 支出日期止(含),格式 YYYY-MM-DD(可选) */
+    @IsString()
+    @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: '支出日期止格式必须为YYYY-MM-DD' })
+    @IsOptional()
+    end_date: string;
+
+    /** 关键字,对费用单编号/收款方模糊匹配(可选) */
+    @IsString()
+    @MaxLength(100, { message: '关键字长度不能超过100' })
+    @IsOptional()
+    keyword: string;
+}
+
+/**
  * 支出费用单详情请求DTO(GET /expense/detail,Query 参数)
  */
 export class ExpenseIdDto {

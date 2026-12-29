@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
-import { EntityManager } from 'typeorm';
+import ExcelJS from 'exceljs';
+import { EntityManager, SelectQueryBuilder } from 'typeorm';
 import { v7 } from 'uuid';
 import { AppDataSource } from '../../config/database.config';
 import { Expense, ExpenseItem } from '../../entity/expense.entity';
@@ -9,6 +10,7 @@ import {
     BindInvoiceDto,
     CreateExpenseDto,
     ExpenseIdDto,
+    ExportExpenseDto,
     ListExpenseDto,
     StockInExpenseDto,
     UpdateExpenseDto,
@@ -113,6 +115,128 @@ interface ExpenseDetailResult {
     msg: string;
     datas?: ExpenseDetailData;
 }
+
+/** 支出费用单导出结果(成功时携带 Excel 文件二进制与下载文件名) */
+interface ExportExpenseResult {
+    result: number;
+    msg: string;
+    file?: { buffer: Buffer; filename: string };
+}
+
+/** 支出费用单导出数据行(单据字段 + 关联发票摘要 + 采购明细行;无明细时明细字段为 null) */
+interface ExpenseExportRow {
+    expense_id: string;
+    expense_no: string;
+    expense_title: string | null;
+    expense_type: number;
+    /** 关联发票号码与价税合计(未关联发票或发票已作废时为 null) */
+    invoice_number: string | null;
+    invoice_total_amount: string | null;
+    channel: number | null;
+    order_no: string | null;
+    amount: string;
+    expense_date: string | null;
+    category: number | null;
+    payee: string | null;
+    payment_method: number | null;
+    stock_in_status: number;
+    remark: string | null;
+    create_time: string | null;
+    /** 采购明细行主键(null 表示该费用单无正常状态明细,LEFT JOIN 未命中) */
+    item_relation_id: string | null;
+    item_name: string | null;
+    spec_name: string | null;
+    quantity: number | null;
+    item_price: string | null;
+    item_remark: string | null;
+}
+
+/** 费用类型文案(expense_type → Excel 展示) */
+const EXPENSE_TYPE_TEXT: Record<number, string> = { 1: '有发票采购', 2: '无发票支出' };
+
+/** 采购渠道文案(channel → Excel 展示) */
+const EXPENSE_CHANNEL_TEXT: Record<number, string> = {
+    1: '淘宝',
+    2: '京东',
+    3: '1688',
+    4: '拼多多',
+    5: '抖音',
+    6: '线下',
+    99: '其他',
+};
+
+/** 支出分类文案(category → Excel 展示) */
+const EXPENSE_CATEGORY_TEXT: Record<number, string> = {
+    1: '办公资产费',
+    2: '差旅费',
+    3: '成本费',
+    4: '接待费',
+    5: '快递费',
+    6: '软件服务费',
+    7: '其他',
+};
+
+/** 付款方式文案(payment_method → Excel 展示) */
+const EXPENSE_PAYMENT_METHOD_TEXT: Record<number, string> = {
+    1: '借款代付',
+    2: '对公转账',
+    3: '个人代付',
+    4: '微信',
+    5: '支付宝',
+    99: '其他',
+};
+
+/** 入库状态文案(stock_in_status → Excel 展示) */
+const EXPENSE_STOCK_IN_TEXT: Record<number, string> = { 1: '未入库', 2: '已入库' };
+
+/**
+ * 字段值转 Excel 单元格值:数值型字符串转数字(便于 Excel 求和),空值转 null
+ */
+function toCellValue(value: unknown): string | number | null {
+    if (value === undefined || value === null) {
+        return null;
+    }
+    if (typeof value === 'number') {
+        return value;
+    }
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (trimmed === '') {
+            return null;
+        }
+        const num = Number(trimmed);
+        return Number.isFinite(num) ? num : trimmed;
+    }
+    return String(value);
+}
+
+/** 支出费用单导出列定义(前15列为费用单字段,后6列为采购明细行字段) */
+const EXPENSE_EXPORT_COLUMNS: { header: string; width: number }[] = [
+    { header: '费用单编号', width: 14 },
+    { header: '费用名称', width: 20 },
+    { header: '费用类型', width: 12 },
+    { header: '发票号码', width: 24 },
+    { header: '发票价税合计', width: 12 },
+    { header: '采购渠道', width: 10 },
+    { header: '电商订单号', width: 20 },
+    { header: '支出金额', width: 12 },
+    { header: '支出日期', width: 12 },
+    { header: '支出分类', width: 12 },
+    { header: '收款方', width: 20 },
+    { header: '付款方式', width: 12 },
+    { header: '入库状态', width: 10 },
+    { header: '备注', width: 24 },
+    { header: '创建时间', width: 20 },
+    { header: '零件名称', width: 24 },
+    { header: '规格', width: 16 },
+    { header: '数量', width: 8 },
+    { header: '单价', width: 10 },
+    { header: '行金额', width: 12 },
+    { header: '明细备注', width: 20 },
+];
+
+/** 费用单字段列数(第1~15列),费用单有多行采购明细时这些列纵向合并为一个单元格 */
+const EXPENSE_COLUMN_COUNT = 15;
 
 export class ExpenseService {
     private expenseRepository = AppDataSource.getRepository(Expense);
@@ -503,41 +627,7 @@ export class ExpenseService {
                 ])
                 .where('expense.status = :status', { status: CommonStatus.Normal });
 
-            if (dto.expense_type) {
-                queryBuilder.andWhere('expense.expense_type = :expenseType', {
-                    expenseType: dto.expense_type,
-                });
-            }
-            if (dto.channel) {
-                queryBuilder.andWhere('expense.channel = :channel', { channel: dto.channel });
-            }
-            if (dto.category) {
-                queryBuilder.andWhere('expense.category = :category', { category: dto.category });
-            }
-            if (dto.payment_method) {
-                queryBuilder.andWhere('expense.payment_method = :paymentMethod', {
-                    paymentMethod: dto.payment_method,
-                });
-            }
-            if (dto.start_date) {
-                queryBuilder.andWhere('expense.expense_date >= :startDate', {
-                    startDate: dto.start_date,
-                });
-            }
-            if (dto.end_date) {
-                // 结束日期含当天:与「止日期次日零点」比较
-                queryBuilder.andWhere('expense.expense_date < :endDate', {
-                    endDate: dayjs(dto.end_date).add(1, 'day').format('YYYY-MM-DD'),
-                });
-            }
-            if (dto.keyword) {
-                queryBuilder.andWhere(
-                    '(expense.expense_no LIKE :keyword OR expense.payee LIKE :keyword)',
-                    {
-                        keyword: `%${dto.keyword}%`,
-                    }
-                );
-            }
+            this.applyListFilters(queryBuilder, dto);
 
             const start = (dto.pageIndex - 1) * dto.pageSize;
             const total = await queryBuilder.getCount();
@@ -551,6 +641,204 @@ export class ExpenseService {
         } catch (error) {
             this.logger.error('查询支出费用单列表失败:', error);
             return { result: 1, msg: '查询失败' };
+        }
+    }
+
+    /**
+     * 应用列表/导出共用的可选筛选条件(在 status=1 基础查询上追加)
+     * - 费用类型、采购来源渠道、支出分类、付款方式、支出日期区间(含起止当天)、关键字
+     *
+     * @param queryBuilder 已带基础查询的查询构建器
+     * @param dto 列表或导出查询参数,筛选字段均可选
+     */
+    private applyListFilters(
+        queryBuilder: SelectQueryBuilder<Expense>,
+        dto: ListExpenseDto | ExportExpenseDto
+    ): void {
+        if (dto.expense_type) {
+            queryBuilder.andWhere('expense.expense_type = :expenseType', {
+                expenseType: dto.expense_type,
+            });
+        }
+        if (dto.channel) {
+            queryBuilder.andWhere('expense.channel = :channel', { channel: dto.channel });
+        }
+        if (dto.category) {
+            queryBuilder.andWhere('expense.category = :category', { category: dto.category });
+        }
+        if (dto.payment_method) {
+            queryBuilder.andWhere('expense.payment_method = :paymentMethod', {
+                paymentMethod: dto.payment_method,
+            });
+        }
+        if (dto.start_date) {
+            queryBuilder.andWhere('expense.expense_date >= :startDate', {
+                startDate: dto.start_date,
+            });
+        }
+        if (dto.end_date) {
+            // 结束日期含当天:与「止日期次日零点」比较
+            queryBuilder.andWhere('expense.expense_date < :endDate', {
+                endDate: dayjs(dto.end_date).add(1, 'day').format('YYYY-MM-DD'),
+            });
+        }
+        if (dto.keyword) {
+            queryBuilder.andWhere(
+                '(expense.expense_no LIKE :keyword OR expense.payee LIKE :keyword)',
+                {
+                    keyword: `%${dto.keyword}%`,
+                }
+            );
+        }
+    }
+
+    /**
+     * 按查询条件导出支出费用单Excel(GET /expense/export)
+     * - 筛选条件与列表查询完全一致(不分页),导出全部匹配的正常状态费用单
+     * - 每行采购明细一行;有多行明细时费用单字段(前15列)纵向合并为一个单元格;
+     *   无明细(类型2或未配明细)的费用单占一行,明细列为空
+     * - 排序与列表一致(创建时间降序),同一费用单的明细行按创建时间升序
+     *
+     * @param dto 列表页查询条件
+     */
+    async exportExcel(dto: ExportExpenseDto): Promise<ExportExpenseResult> {
+        try {
+            const queryBuilder = this.expenseRepository
+                .createQueryBuilder('expense')
+                .leftJoin(
+                    Invoice,
+                    'invoice',
+                    'invoice.invoice_id = expense.invoice_id AND invoice.status = :invoiceStatus',
+                    { invoiceStatus: CommonStatus.Normal }
+                )
+                // 正常状态采购明细行联查零件与规格名称(无明细时明细字段为 null)
+                .leftJoin(
+                    ExpenseItem,
+                    'ei',
+                    'ei.expense_id = expense.expense_id AND ei.status = :itemStatus',
+                    { itemStatus: CommonStatus.Normal }
+                )
+                .leftJoin(InventoryItem, 'item', 'item.item_id = ei.item_id')
+                .leftJoin(InventoryItemSpec, 'spec', 'spec.spec_id = ei.spec_id')
+                .select([
+                    'expense.expense_id AS expense_id',
+                    'expense.expense_no AS expense_no',
+                    'expense.expense_title AS expense_title',
+                    'expense.expense_type AS expense_type',
+                    'invoice.invoice_number AS invoice_number',
+                    'invoice.total_amount AS invoice_total_amount',
+                    'expense.channel AS channel',
+                    'expense.order_no AS order_no',
+                    'expense.amount AS amount',
+                    "to_char(expense.expense_date, 'YYYY-MM-DD') AS expense_date",
+                    'expense.category AS category',
+                    'expense.payee AS payee',
+                    'expense.payment_method AS payment_method',
+                    'expense.stock_in_status AS stock_in_status',
+                    'expense.remark AS remark',
+                    "to_char(expense.create_time, 'YYYY-MM-DD HH24:MI:SS') AS create_time",
+                    'ei.relation_id AS item_relation_id',
+                    'item.name AS item_name',
+                    'spec.spec AS spec_name',
+                    'ei.quantity AS quantity',
+                    'ei.price AS item_price',
+                    'ei.remark AS item_remark',
+                ])
+                .where('expense.status = :status', { status: CommonStatus.Normal });
+            this.applyListFilters(queryBuilder, dto);
+
+            const rows = await queryBuilder
+                .orderBy('expense.create_time', 'DESC')
+                .addOrderBy('ei.create_time', 'ASC')
+                .getRawMany<ExpenseExportRow>();
+
+            // 同一费用单的多行明细在查询结果中相邻,按费用单分组以便纵向合并单据字段列
+            const groups = new Map<string, ExpenseExportRow[]>();
+            for (const row of rows) {
+                const list = groups.get(row.expense_id);
+                if (list) {
+                    list.push(row);
+                } else {
+                    groups.set(row.expense_id, [row]);
+                }
+            }
+
+            const workbook = new ExcelJS.Workbook();
+            const sheet = workbook.addWorksheet('支出费用列表');
+            sheet.columns = EXPENSE_EXPORT_COLUMNS.map((col) => ({
+                header: col.header,
+                width: col.width,
+            }));
+            // 表头加粗居中,冻结首行便于滚动查看
+            const headerRow = sheet.getRow(1);
+            headerRow.font = { bold: true };
+            headerRow.alignment = { horizontal: 'center', vertical: 'middle' };
+            sheet.views = [{ state: 'frozen', ySplit: 1 }];
+
+            let currentRow = 2;
+            for (const group of groups.values()) {
+                const first = group[0];
+                // 费用单字段值(多明细行时写在合并区域首行;时间列为 to_char 结果)
+                const expenseValues: (string | number | null)[] = [
+                    first.expense_no,
+                    first.expense_title,
+                    EXPENSE_TYPE_TEXT[first.expense_type] ?? null,
+                    first.invoice_number,
+                    toCellValue(first.invoice_total_amount),
+                    first.channel != null ? (EXPENSE_CHANNEL_TEXT[first.channel] ?? null) : null,
+                    first.order_no,
+                    toCellValue(first.amount),
+                    first.expense_date,
+                    first.category != null ? (EXPENSE_CATEGORY_TEXT[first.category] ?? null) : null,
+                    first.payee,
+                    first.payment_method != null
+                        ? (EXPENSE_PAYMENT_METHOD_TEXT[first.payment_method] ?? null)
+                        : null,
+                    EXPENSE_STOCK_IN_TEXT[first.stock_in_status] ?? null,
+                    first.remark,
+                    first.create_time,
+                ];
+
+                const startRow = currentRow;
+                for (const row of group) {
+                    // 明细行字段;无明细的费用单(item_relation_id 为 null)明细列留空
+                    const itemValues: (string | number | null)[] = row.item_relation_id
+                        ? [
+                              row.item_name,
+                              row.spec_name,
+                              toCellValue(row.quantity),
+                              toCellValue(row.item_price),
+                              // 行金额 = 数量×单价(单价未确定时留空)
+                              row.quantity != null && row.item_price != null
+                                  ? Number(row.item_price) * row.quantity
+                                  : null,
+                              row.item_remark,
+                          ]
+                        : [null, null, null, null, null, null];
+                    sheet.addRow([...expenseValues, ...itemValues]);
+                    currentRow++;
+                }
+
+                // 多明细行时,费用单字段列纵向合并为一个单元格(值保留首行)
+                if (group.length > 1) {
+                    for (let col = 1; col <= EXPENSE_COLUMN_COUNT; col++) {
+                        sheet.mergeCells(startRow, col, currentRow - 1, col);
+                    }
+                }
+            }
+
+            const filename = `支出费用导出_${dayjs().format('YYYYMMDDHHmmss')}.xlsx`;
+            const arrayBuffer = (await workbook.xlsx.writeBuffer()) as unknown as ArrayBuffer;
+            this.logger.info('支出费用单导出完成:', { count: groups.size, filename });
+
+            return {
+                result: 0,
+                msg: 'success',
+                file: { buffer: Buffer.from(arrayBuffer), filename },
+            };
+        } catch (error) {
+            this.logger.error('支出费用单导出失败:', error);
+            return { result: 1, msg: '导出失败' };
         }
     }
 
