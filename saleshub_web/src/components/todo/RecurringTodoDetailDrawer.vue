@@ -8,30 +8,6 @@
   >
     <a-spin :spinning="loading">
       <template v-if="detail">
-        <!-- 头部操作:停用/启用(popconfirm)/编辑 -->
-        <div class="action-bar">
-          <a-space>
-            <a-popconfirm
-              :title="
-                detail.is_enabled === RecurringEnabled.ENABLED
-                  ? '停用后将暂停自动生成,已生成的待办保留,确认停用吗?'
-                  : '启用后若已错过本周期,下次扫描会自动补上当前周期待办,确认启用吗?'
-              "
-              ok-text="确认"
-              cancel-text="取消"
-              @confirm="handleSetEnabled"
-            >
-              <a-button
-                :type="detail.is_enabled === RecurringEnabled.ENABLED ? 'default' : 'primary'"
-                :danger="detail.is_enabled === RecurringEnabled.ENABLED"
-              >
-                {{ detail.is_enabled === RecurringEnabled.ENABLED ? '停用' : '启用' }}
-              </a-button>
-            </a-popconfirm>
-            <a-button @click="emit('edit', detail.recurring_id)">编辑</a-button>
-          </a-space>
-        </div>
-
         <!-- 基本信息 -->
         <a-descriptions title="基本信息" :column="2" size="small" bordered>
           <a-descriptions-item label="事项名称" :span="2">{{ detail.title }}</a-descriptions-item>
@@ -105,13 +81,12 @@
 
 <script setup lang="ts">
 /**
- * 周期待办模板详情抽屉
+ * 周期待办模板详情抽屉(纯展示)
  * 展示模板全部字段、执行人(姓名由父级传入的用户映射翻译)与已生成实例列表;
- * 操作行提供停用/启用(popconfirm 二次确认)与编辑入口(编辑由父级打开表单弹窗)
+ * 停用/启用与编辑操作在列表页操作栏完成,抽屉数据可由父级在操作后调 loadDetail 刷新
  */
 import dayjs from 'dayjs';
 import { ref, watch } from 'vue';
-import { message } from 'ant-design-vue';
 import { recurringTodoApi } from '@/api/recurringTodo';
 import { useAuthStore } from '@/stores/auth';
 import {
@@ -133,8 +108,6 @@ interface Props {
 
 interface Emits {
   (e: 'update:open', value: boolean): void;
-  (e: 'success'): void;
-  (e: 'edit', recurringId: string): void;
 }
 
 const props = defineProps<Props>();
@@ -175,28 +148,6 @@ const formatDatePart = (date: string | null): string => {
   return date.slice(0, 10);
 };
 
-/** 停用/启用:popconfirm 确认后调接口并刷新详情与列表 */
-const handleSetEnabled = async () => {
-  if (!detail.value) return;
-  const target =
-    detail.value.is_enabled === RecurringEnabled.ENABLED ? RecurringEnabled.DISABLED : RecurringEnabled.ENABLED;
-  const userId = authStore.user?.user_id ?? '';
-  try {
-    const res = await recurringTodoApi.setEnabled({
-      user_id: userId,
-      recurring_id: detail.value.recurring_id,
-      is_enabled: target,
-    });
-    if (res.result === 0) {
-      message.success(target === RecurringEnabled.ENABLED ? '已启用' : '已停用');
-      emit('success');
-      loadDetail();
-    }
-  } catch {
-    // 失败已由全局拦截器提示
-  }
-};
-
 /** 加载模板详情 */
 const loadDetail = async () => {
   loading.value = true;
@@ -226,10 +177,6 @@ defineExpose({ loadDetail });
 </script>
 
 <style scoped lang="scss">
-.action-bar {
-  margin-bottom: 16px;
-}
-
 .section-gap {
   margin-top: 16px;
 }

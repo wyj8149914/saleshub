@@ -184,7 +184,6 @@ export class RecurringTodoService {
     private recurringRepository = AppDataSource.getRepository(RecurringTodo);
     private templateExecutorRepository = AppDataSource.getRepository(RecurringTodoExecutor);
     private todoRepository = AppDataSource.getRepository(Todo);
-    private todoExecutorRepository = AppDataSource.getRepository(TodoExecutor);
     private typeRepository = AppDataSource.getRepository(TodoType);
     private logger = getLogger('RECURRING_TODO_SERV');
 

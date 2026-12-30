@@ -113,6 +113,25 @@
           <template v-else-if="column.key === 'action'">
             <a-space :size="0">
               <a-button type="link" size="small" @click="openDetail(record as RecurringTodoRow)">详情</a-button>
+              <!-- 停用/启用:popconfirm 二次确认,停用暂停生成可恢复 -->
+              <a-popconfirm
+                :title="
+                  (record as RecurringTodoRow).is_enabled === RecurringEnabled.ENABLED
+                    ? '停用后将暂停自动生成,已生成的待办保留,确认停用吗?'
+                    : '启用后下次扫描会自动补上当前周期待办,确认启用吗?'
+                "
+                ok-text="确认"
+                cancel-text="取消"
+                @confirm="handleSetEnabled(record as RecurringTodoRow)"
+              >
+                <a-button
+                  type="link"
+                  size="small"
+                  :danger="(record as RecurringTodoRow).is_enabled === RecurringEnabled.ENABLED"
+                >
+                  {{ (record as RecurringTodoRow).is_enabled === RecurringEnabled.ENABLED ? '停用' : '启用' }}
+                </a-button>
+              </a-popconfirm>
               <a-button type="link" size="small" @click="openForm(record as RecurringTodoRow)">编辑</a-button>
               <!-- 删除:popconfirm 明示后果(停止未来生成,已生成实例保留) -->
               <a-popconfirm
@@ -138,14 +157,12 @@
       @success="loadList"
     />
 
-    <!-- 详情抽屉(内含停用/启用与编辑入口) -->
+    <!-- 详情抽屉(纯展示) -->
     <RecurringTodoDetailDrawer
       ref="detailDrawerRef"
       v-model:open="detailOpen"
       :recurring-id="detailId"
       :user-name-map="userNameMap"
-      @success="handleDetailChanged"
-      @edit="handleDetailEdit"
     />
   </div>
 </template>
@@ -154,7 +171,7 @@
 /**
  * 周期待办列表页(仅管理员):周期模板管理
  * 分页查询 + 筛选(生成周期/待办类型/启用状态/关键字);
- * 入口:新建/编辑(弹窗)、详情(抽屉,内含停用/启用/编辑入口)、删除(popconfirm 软删除)
+ * 入口:新建/编辑(弹窗)、详情(抽屉,纯展示)、停用/启用(popconfirm)、删除(popconfirm 软删除)
  * 生成的待办实例在「待办事项」列表中查看与处理,本页只管理模板
  */
 import { onMounted, ref } from 'vue';
@@ -190,7 +207,7 @@ const columns = [
   { title: '下次生成日期', dataIndex: 'next_generate_date', key: 'next_generate_date', width: 120 },
   { title: '启用状态', key: 'is_enabled', width: 90 },
   { title: '创建日期', key: 'create_time', width: 110 },
-  { title: '操作', key: 'action', width: 150, fixed: 'right' as const },
+  { title: '操作', key: 'action', width: 200, fixed: 'right' as const },
 ];
 
 // ============ 列表状态 ============
@@ -335,17 +352,28 @@ const openDetail = (record: RecurringTodoRow) => {
   detailOpen.value = true;
 };
 
-/** 详情内操作(停用/启用/编辑)成功后刷新列表与详情 */
-const handleDetailChanged = () => {
-  loadList();
-  detailDrawerRef.value?.loadDetail();
-};
-
-/** 详情抽屉内点击编辑:按 ID 找到列表行打开编辑弹窗 */
-const handleDetailEdit = (recurringId: string) => {
-  const record = records.value.find((r) => r.recurring_id === recurringId);
-  if (record) {
-    openForm(record);
+/**
+ * 停用/启用:popconfirm 确认后调接口刷新列表;
+ * 详情抽屉开着同一条模板时同步刷新抽屉内容
+ */
+const handleSetEnabled = async (record: RecurringTodoRow) => {
+  const target = record.is_enabled === RecurringEnabled.ENABLED ? RecurringEnabled.DISABLED : RecurringEnabled.ENABLED;
+  const userId = authStore.user?.user_id ?? '';
+  try {
+    const res = await recurringTodoApi.setEnabled({
+      user_id: userId,
+      recurring_id: record.recurring_id,
+      is_enabled: target,
+    });
+    if (res.result === 0) {
+      message.success(target === RecurringEnabled.ENABLED ? '已启用' : '已停用');
+      loadList();
+      if (detailOpen.value && detailId.value === record.recurring_id) {
+        detailDrawerRef.value?.loadDetail();
+      }
+    }
+  } catch {
+    // 失败已由全局拦截器提示
   }
 };
 
