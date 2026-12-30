@@ -31,6 +31,29 @@
       padding: 0;
     }
 
+    /* html 画布兜底:防 iframe 加载瞬间与内容区域外露白;
+       color-scheme 必须声明在根元素上才决定文档滚动条配色,
+       并做成与侧边栏一致的细深色滚动条 */
+    html {
+      background: #0c0e14;
+      color-scheme: dark;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(232, 234, 237, 0.18) transparent;
+    }
+
+    html::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    html::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    html::-webkit-scrollbar-thumb {
+      background: rgba(232, 234, 237, 0.18);
+      border-radius: 3px;
+    }
+
     body {
       font-family: var(--font);
       background: var(--bg);
@@ -314,14 +337,216 @@
     </div>
     <h1>更新日志</h1>
     <p>了解 SalesHub 前端各版本的新功能与改进</p>
-    <span class="current-version">当前版本 v0.14.0</span>
+    <span class="current-version">当前版本 v0.21.0</span>
   </header>
 
   <main class="container">
+    <!-- v0.21.0 -->
+    <article class="release">
+      <div class="release-header">
+        <span class="release-version latest">v0.21.0</span>
+        <time class="release-date" datetime="2026-12-30">2026 年 12 月 30 日</time>
+      </div>
+      <div class="release-body">
+        <div class="section">
+          <div class="section-title added">新增</div>
+          <ul>
+            <li>数据统计看板:汇总展示发票、支出与收入经营数据</li>
+            <li>周期待办:每周/每月/每季/每年周期自动生成待办,截止日自动落在周日/月末/季末/年末</li>
+            <li>创建模板当天立即生成本周期首条待办,宕机恢复只补当前周期,删除单条实例不会被重新生成</li>
+            <li>仅管理员维护周期模板:列表操作栏停用/启用、编辑、删除,详情抽屉查看已生成实例;待办列表加「周期」标识</li>
+            <li>生产检验/包装阶段支持设置负责人与截止日期,自动生成对应待办</li>
+            <li>支出费用单列表支持按查询条件导出 Excel</li>
+            <li>合同发票绑定增加独占校验,合同列表分页加载</li>
+            <li>发票用途新增「其他」分类</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <!-- v0.20.0 -->
+    <article class="release">
+      <div class="release-header">
+        <span class="release-version">v0.20.0</span>
+        <time class="release-date" datetime="2026-12-20">2026 年 12 月 20 日</time>
+      </div>
+      <div class="release-body">
+        <div class="section">
+          <div class="section-title added">新增</div>
+          <ul>
+            <li>合同管理:五类合同台账(收入/支出/人力/资产/其他),按分类独立页面</li>
+            <li>收入/支出合同为完整商务字段与发票关联,合同编号按公司规则自动生成</li>
+            <li>执行中/已终止双状态手动切换</li>
+            <li>催款提醒:收入合同预催款日期进入 15 天窗口显示橙色感叹号,过期转红</li>
+            <li>发票新增对公转账标识,业务属性支持编辑</li>
+            <li>生产步骤待办支持备注填写并调整待办名称格式</li>
+          </ul>
+        </div>
+        <div class="section">
+          <div class="section-title changed">改进</div>
+          <ul>
+            <li>修复发票日期边界解析问题</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <!-- v0.19.0 -->
+    <article class="release">
+      <div class="release-header">
+        <span class="release-version">v0.19.0</span>
+        <time class="release-date" datetime="2026-12-11">2026 年 12 月 11 日</time>
+      </div>
+      <div class="release-body">
+        <div class="section">
+          <div class="section-title added">新增</div>
+          <ul>
+            <li>生产订单出库流程改造:状态更名为待出库/已出库,列表新增出库入口</li>
+            <li>按产品出库重构为明细批量出库,出库仓库分配规则修正</li>
+            <li>生产订单支持编辑与删除</li>
+            <li>完成待办联动完成对应生产步骤(校验前序串行与备料出库后推进订单)</li>
+            <li>销售订单新增取消功能,状态语义调整</li>
+            <li>盘点重构为按仓库明细批量盘点,修正总库存计算</li>
+          </ul>
+        </div>
+        <div class="section">
+          <div class="section-title changed">改进</div>
+          <ul>
+            <li>登录过期提示移至 401 拦截并复用去重</li>
+            <li>零件/产品列表排序改为 GBK 顺序,前端并发报错去重</li>
+          </ul>
+        </div>
+        <div class="section">
+          <div class="section-title tech">技术</div>
+          <ul>
+            <li>销售服务迁移至 sale 目录</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <!-- v0.18.0 -->
+    <article class="release">
+      <div class="release-header">
+        <span class="release-version">v0.18.0</span>
+        <time class="release-date" datetime="2026-12-08">2026 年 12 月 8 日</time>
+      </div>
+      <div class="release-body">
+        <div class="section">
+          <div class="section-title added">新增</div>
+          <ul>
+            <li>生产订单全流程:生产制作/检验/包装/发货,发货联动生产订单与销售订单状态</li>
+            <li>发票列表按查询条件导出 Excel(含明细条目),支持导出原始文件 ZIP 包</li>
+            <li>销售订单客户信息对齐报价单(快照冗余客户名称/地址/联系人/联系方式)</li>
+            <li>报价单 PDF 版式调整,禁止客户重名</li>
+            <li>支出费用默认支付方式改为借款代付,产品价格文案改为预售价</li>
+          </ul>
+        </div>
+        <div class="section">
+          <div class="section-title changed">改进</div>
+          <ul>
+            <li>发票列表销售方名称超长截断</li>
+          </ul>
+        </div>
+        <div class="section">
+          <div class="section-title tech">技术</div>
+          <ul>
+            <li>后端状态常量统一为共享枚举,接口目录统一为 interfaces</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <!-- v0.17.0 -->
+    <article class="release">
+      <div class="release-header">
+        <span class="release-version">v0.17.0</span>
+        <time class="release-date" datetime="2026-12-04">2026 年 12 月 4 日</time>
+      </div>
+      <div class="release-body">
+        <div class="section">
+          <div class="section-title added">新增</div>
+          <ul>
+            <li>流程管理:流程预览知识库(按线性顺序组织的节点序列),节点图片改单张并新增流程图预览</li>
+            <li>经验记录:经验沉淀条目,归属经验分类</li>
+            <li>销售管理:客户档案主数据管理与报价单(明细多行编辑、成交自动生成销售订单、PDF 服务端实时渲染)</li>
+            <li>发票进销项区分:销项发票识别记录留档并支持销售订单关联,进项发票保持原有全部功能</li>
+            <li>发票价税合计金额精确筛选</li>
+          </ul>
+        </div>
+        <div class="section">
+          <div class="section-title changed">改进</div>
+          <ul>
+            <li>侧边栏菜单重构并支持收起展开,分组手风琴式展开</li>
+            <li>发票批量识别上限统一调整为 100</li>
+          </ul>
+        </div>
+        <div class="section">
+          <div class="section-title tech">技术</div>
+          <ul>
+            <li>前端构建体积优化:antd 按需引入与产物预压缩</li>
+            <li>按业务对象拆分实体与路由,订单编号改为按日递增</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <!-- v0.16.0 -->
+    <article class="release">
+      <div class="release-header">
+        <span class="release-version">v0.16.0</span>
+        <time class="release-date" datetime="2026-11-29">2026 年 11 月 29 日</time>
+      </div>
+      <div class="release-body">
+        <div class="section">
+          <div class="section-title added">新增</div>
+          <ul>
+            <li>零件新增单位字段,数量展示带单位后缀</li>
+            <li>零件列表支持按规格名称搜索,规格重名校验</li>
+            <li>产品新增型号字段</li>
+            <li>入库/出库记录支持编辑,统一图片上传展示方式</li>
+            <li>费用单支持解绑发票,采购明细单价改为可选</li>
+          </ul>
+        </div>
+        <div class="section">
+          <div class="section-title changed">改进</div>
+          <ul>
+            <li>发票列表与详情展示上传识别人员姓名与购买产品名称</li>
+            <li>OCR 发票查重排除已作废发票</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <!-- v0.15.0 -->
+    <article class="release">
+      <div class="release-header">
+        <span class="release-version">v0.15.0</span>
+        <time class="release-date" datetime="2026-11-13">2026 年 11 月 13 日</time>
+      </div>
+      <div class="release-body">
+        <div class="section">
+          <div class="section-title added">新增</div>
+          <ul>
+            <li>待办管理:待办事项列表(筛选/类型 tab/排序),新建/编辑支持多执行人、自定义类型、附件与备注</li>
+            <li>待办完成/取消完成、延期记录与软删除,剩余天数超期红标</li>
+            <li>发票报销管理:报销状态管理与批量报销,筛选下拉改为表格 tab 切换</li>
+            <li>日志审计:登录日志与操作日志查询页面(仅管理员),业务写操作自动记录</li>
+          </ul>
+        </div>
+        <div class="section">
+          <div class="section-title changed">改进</div>
+          <ul>
+            <li>费用单支持按采购明细整单入库</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
     <!-- v0.14.0 -->
     <article class="release">
       <div class="release-header">
-        <span class="release-version latest">v0.14.0</span>
+        <span class="release-version">v0.14.0</span>
         <time class="release-date" datetime="2026-11-01">2026 年 11 月 1 日</time>
       </div>
       <div class="release-body">
@@ -452,7 +677,7 @@
     <!-- v0.9.0 -->
     <article class="release">
       <div class="release-header">
-        <span class="release-version latest">v0.9.0</span>
+        <span class="release-version">v0.9.0</span>
         <time class="release-date" datetime="2026-07-07">2026 年 7 月 7 日</time>
       </div>
       <div class="release-body">
@@ -730,6 +955,41 @@
               </tr>
             </thead>
             <tbody>
+              <tr>
+                <td>v0.21.0</td>
+                <td>2026-12-30</td>
+                <td>数据统计看板、周期待办、检验包装待办联动</td>
+              </tr>
+              <tr>
+                <td>v0.20.0</td>
+                <td>2026-12-20</td>
+                <td>合同管理台账、发票对公转账标识</td>
+              </tr>
+              <tr>
+                <td>v0.19.0</td>
+                <td>2026-12-11</td>
+                <td>生产出库流程改造、待办联动生产步骤</td>
+              </tr>
+              <tr>
+                <td>v0.18.0</td>
+                <td>2026-12-08</td>
+                <td>生产订单全流程、发票导出</td>
+              </tr>
+              <tr>
+                <td>v0.17.0</td>
+                <td>2026-12-04</td>
+                <td>流程管理、客户档案与报价单、销项发票</td>
+              </tr>
+              <tr>
+                <td>v0.16.0</td>
+                <td>2026-11-29</td>
+                <td>零件单位与型号、出入库记录编辑</td>
+              </tr>
+              <tr>
+                <td>v0.15.0</td>
+                <td>2026-11-13</td>
+                <td>待办管理、发票报销、日志审计</td>
+              </tr>
               <tr>
                 <td>v0.14.0</td>
                 <td>2026-11-01</td>

@@ -901,7 +901,10 @@ function handleLogout() {
   min-height: 0;
 }
 
-.changelog-modal :deep(.ant-modal-content) {
+/* 更新日志弹窗皮肤:modal 内容被 Teleport 到 body,scoped 属性落不到弹窗内部节点,
+   须用 :global 并借助 wrap-class-name(changelog-modal-wrap)做作用域钩子;
+   选择器带一层 .ant-modal 抬高优先级,仅作用于本弹窗,不污染 antd 全局样式 */
+:global(.changelog-modal-wrap .ant-modal .ant-modal-content) {
   background: #0c0e14;
   border: 1px solid #252b38;
   border-radius: 12px;
@@ -910,29 +913,29 @@ function handleLogout() {
   overflow: hidden;
 }
 
-.changelog-modal :deep(.ant-modal-header) {
+:global(.changelog-modal-wrap .ant-modal .ant-modal-header) {
   background: #141820;
   border-bottom: 1px solid #252b38;
   margin-bottom: 0;
   padding: 14px 20px;
 }
 
-.changelog-modal :deep(.ant-modal-title) {
+:global(.changelog-modal-wrap .ant-modal .ant-modal-title) {
   color: #e8eaed;
   font-weight: 600;
 }
 
-.changelog-modal :deep(.ant-modal-close) {
+:global(.changelog-modal-wrap .ant-modal .ant-modal-close) {
   top: 14px;
   color: #8b93a7;
 }
 
-.changelog-modal :deep(.ant-modal-close:hover) {
+:global(.changelog-modal-wrap .ant-modal .ant-modal-close:hover) {
   color: #e8eaed;
   background: rgba(255, 255, 255, 0.06);
 }
 
-.changelog-modal :deep(.ant-modal-body) {
+:global(.changelog-modal-wrap .ant-modal .ant-modal-body) {
   padding: 0;
   overflow: hidden;
   background: #0c0e14;
